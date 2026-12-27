@@ -1,76 +1,94 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
+import { aplicarShaderPersonaje, subdividirOrganico } from './efectos.js';
 
-// Vestuario elegante y llanero de gala / casual chic (lino, liquiliqui, sastrería tropical)
-const COLORES_ELEGANTE = [
-  0xf8f3e6, // liquiliqui marfil clásico
-  0xefe6d2, // lino crema sabana
-  0x1d354f, // azul medianoche sastrería
-  0x20473a, // verde esmeralda llanero
-  0x7c2939, // vino tinto elegante
-  0xd8c3a5, // camel / beige lino
-  0xf4f6f9, // blanco puro camisa/guayabera
-  0x2c3645, // azul pizarra gala
-  0x3b4d3e, // oliva señorial
-  0xc86446, // terracota elegante
+// Paletas coherentes de moda tropical moderna y llanera contemporánea (Casanare / GTA VI)
+const COLORES_CASUAL_HOMBRE = [
+  0xf6f3ec, // blanco lino fresco
+  0xe7dec9, // arena sabana
+  0x2c4a66, // azul marino moderno
+  0x3d6b5e, // verde salvia tropical
+  0x5c7ea0, // azul cielo denim
+  0x2b3038, // gris carbón urbano
+  0xb8684c, // terracota suave
+  0xd8b98a, // beige guayabera
+  0x485848, // oliva claro
 ];
 
-// Ropa deportiva llamativa para personas haciendo running
+const COLORES_VESTIDO_MUJER = [
+  0xe66a5c, // coral tropical
+  0xf4ece0, // crema veraniego
+  0x2e8c82, // turquesa caribe
+  0xd9a036, // mostaza sol
+  0x8b2f45, // vino elegante
+  0x4e79a7, // azul brisa
+  0x3c7d5a, // verde esmeralda
+  0xd9809c, // rosa palo suave
+];
+
+const COLORES_LLANERO = [
+  0xf8f4ea, // liquiliqui / camisa marfil
+  0xefe6d4, // crema lino
+  0xded2bc, // arena elegante
+  0xeaf0f5, // blanco camisa
+  0x2f4b5e, // azul llanero sobrio
+];
+
 const COLORES_DEPORTIVO = [
-  0x1de6b5, // menta neón
-  0xff4f7b, // fucsia running
-  0xff7b24, // naranja deportivo
-  0x2aa8ff, // azul eléctrico
-  0xb9e826, // lima neón
-  0xffd22e, // amarillo fosforescente
+  0x18c4a4, // turquesa running
+  0xe8486c, // fucsia deportivo
+  0xf27628, // naranja atlético
+  0x2a8ae6, // azul eléctrico
+  0x8dc63f, // verde lima
+  0xf0c22e, // amarillo deportivo
 ];
 
 const COLORES_PANTALON = [
-  0x1d2b3a, // azul marino vestir
-  0x1f362d, // verde bosque llanero
-  0x23262c, // negro sastre
-  0x6b5842, // caqui elegante
-  0x324558, // azul pizarra
-  0x8c7b65, // lino arena
+  0x243b55, // jean índigo clásico
+  0x365578, // jean azul medio
+  0x23272e, // negro urbano
+  0x6e5c47, // chino caqui
+  0x223830, // verde bosque oscuro
+  0x8c7d68, // dril arena
 ];
 
 const TONOS_PIEL = [
-  0xe4b48c,
-  0xd69d72,
-  0xc4875d,
+  0xe3b18a,
+  0xd59b72,
+  0xc4865c,
   0xab6f49,
-  0x8d5838,
+  0x8d5738,
 ];
 
 const COLORES_CABELLO = [
-  0x1a1410,
-  0x2c1f17,
-  0x463020,
-  0x211915,
-  0x63462c,
+  0x181310,
+  0x2a1e16,
+  0x422d1e,
+  0x1f1814,
+  0x5e4128,
 ];
 
 const COLORES_MALETA_DELIVERY = [
-  0xff5e1a, // naranja domicilios
-  0x18b360, // verde express
-  0xe62929, // rojo pedidos
-  0xf2ba24, // amarillo rápido
+  0xf05a1a, // naranja domicilios
+  0x18a65a, // verde express
+  0xd92b2b, // rojo pedidos
+  0xebb224, // amarillo rápido
 ];
 
 const COLORES_BOLSA_COMPRA = [
-  0xd94878, // rosa boutique
-  0x1f8fb8, // azul galería
-  0xdfa826, // dorado elegante
-  0x1e8f58, // esmeralda mercado
-  0xf2ebe0, // papel kraft crema
-  0xd45234, // coral tienda
+  0xd64f78, // rosa boutique
+  0x2284ad, // azul galería
+  0xdba62a, // dorado elegante
+  0x208454, // esmeralda
+  0xeee5d5, // papel kraft crema
+  0xcf5638, // coral tienda
 ];
 
 const COLORES_MORRAL = [
-  0x3d281c, // cuero café
-  0x252c35, // negro ejecutivo
-  0x543827, // cuero miel
-  0x264438, // verde oscuro
+  0x3e2a1e, // cuero café
+  0x262d36, // negro urbano
+  0x573c2a, // cuero miel
+  0x2b453a, // verde oscuro
 ];
 
 const _cTmp = new THREE.Color();
@@ -78,9 +96,10 @@ const _mat4 = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
 const _esc = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
-const _quatOsc = new THREE.Quaternion();
+const _quat2 = new THREE.Quaternion();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _ejeY = new THREE.Vector3(0, 1, 0);
+const _vLocal = new THREE.Vector3();
 
 function fusionarGeos(partes, conColor = false, conUv = false) {
   const pos = [];
@@ -103,7 +122,7 @@ function fusionarGeos(partes, conColor = false, conUv = false) {
       norm.push(n.getX(i), n.getY(i), n.getZ(i));
       if (conUv) {
         if (u) {
-          uv.push(u.getX(i) * 2.0, u.getY(i) * 2.0);
+          uv.push(u.getX(i) * 1.8, u.getY(i) * 1.8);
         } else {
           uv.push(0, 0);
         }
@@ -123,305 +142,367 @@ function fusionarGeos(partes, conColor = false, conUv = false) {
 }
 
 function crearGeometriasPeatonHD() {
-  // 1. Torso de alta costura / liquiliqui llanero entallado (16 segs, cuello Mao, hombros suaves y faldón)
-  const torso = fusionarGeos(
+  // 1. Torso masculino anatómico (Lathe esculpido + LoopSubdivision: hombros, pecho, cintura y cadera continua)
+  const perfilHombre = [
+    new THREE.Vector2(0.0, 0.80),
+    new THREE.Vector2(0.168, 0.82),
+    new THREE.Vector2(0.164, 0.94),
+    new THREE.Vector2(0.150, 1.06),
+    new THREE.Vector2(0.168, 1.21),
+    new THREE.Vector2(0.196, 1.35),
+    new THREE.Vector2(0.184, 1.43),
+    new THREE.Vector2(0.105, 1.465),
+    new THREE.Vector2(0.078, 1.485),
+    new THREE.Vector2(0.0, 1.485),
+  ];
+  const latheHBase = new THREE.LatheGeometry(perfilHombre, 18);
+  const latheH = subdividirOrganico(latheHBase, 1);
+  if (latheH !== latheHBase) latheHBase.dispose();
+
+  const torsoHombre = fusionarGeos(
     [
       {
-        geo: new THREE.CylinderGeometry(0.190, 0.148, 0.45, 16),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.20, 0)
-          .multiply(new THREE.Matrix4().makeScale(1.16, 1, 0.72)),
+        geo: latheH,
+        matriz: new THREE.Matrix4().makeScale(1.16, 1.0, 0.70),
       },
       {
-        geo: new THREE.CylinderGeometry(0.152, 0.178, 0.18, 16),
+        geo: new THREE.SphereGeometry(0.080, 14, 10),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.90, 0)
-          .multiply(new THREE.Matrix4().makeScale(1.16, 1, 0.74)),
+          .makeTranslation(-0.190, 1.385, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.06, 0.94, 0.86)),
       },
       {
-        geo: new THREE.CylinderGeometry(0.088, 0.106, 0.082, 14),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.445, 0),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.082, 12, 10),
+        geo: new THREE.SphereGeometry(0.080, 14, 10),
         matriz: new THREE.Matrix4()
-          .makeTranslation(-0.195, 1.38, 0)
-          .multiply(new THREE.Matrix4().makeScale(1.0, 0.94, 0.9)),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.082, 12, 10),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0.195, 1.38, 0)
-          .multiply(new THREE.Matrix4().makeScale(1.0, 0.94, 0.9)),
+          .makeTranslation(0.190, 1.385, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.06, 0.94, 0.86)),
       },
     ],
     false,
     true
   );
+  latheH.dispose();
 
-  // 2. Detalles de sastrería llanera elegante (cinturón de cuero, hebilla dorada, botones dorados y pañuelo rabo e' gallo)
-  const galaPartes = [
-    {
-      geo: new THREE.CylinderGeometry(0.160, 0.160, 0.052, 16),
-      matriz: new THREE.Matrix4()
-        .makeTranslation(0, 0.96, 0)
-        .multiply(new THREE.Matrix4().makeScale(1.16, 1, 0.76)),
-      color: 0x3b2214,
-    },
-    {
-      geo: new THREE.BoxGeometry(0.072, 0.054, 0.028),
-      matriz: new THREE.Matrix4().makeTranslation(0, 0.96, -0.125),
-      color: 0xf0c248,
-    },
-    // Pañuelo elegante de seda rojo rabo e' gallo al cuello
-    {
-      geo: new THREE.TorusGeometry(0.090, 0.022, 8, 16),
-      matriz: new THREE.Matrix4()
-        .makeTranslation(0, 1.445, 0)
-        .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
-      color: 0xd02a24,
-    },
-    {
-      geo: new THREE.ConeGeometry(0.092, 0.19, 10),
-      matriz: new THREE.Matrix4()
-        .makeTranslation(0, 1.34, -0.126)
-        .multiply(new THREE.Matrix4().makeRotationX(Math.PI - 0.16))
-        .multiply(new THREE.Matrix4().makeScale(1.12, 1, 0.38)),
-      color: 0xd02a24,
-    },
+  // 2. Silueta femenina con vestido veraniego fluido (cintura estilizada + falda con vuelo suave + LoopSubdivision)
+  const perfilVestido = [
+    new THREE.Vector2(0.0, 0.50),
+    new THREE.Vector2(0.245, 0.51),
+    new THREE.Vector2(0.215, 0.68),
+    new THREE.Vector2(0.180, 0.86),
+    new THREE.Vector2(0.132, 1.03),
+    new THREE.Vector2(0.158, 1.19),
+    new THREE.Vector2(0.168, 1.32),
+    new THREE.Vector2(0.152, 1.41),
+    new THREE.Vector2(0.088, 1.445),
+    new THREE.Vector2(0.0, 1.445),
   ];
-  for (let b = 0; b < 4; b++) {
-    galaPartes.push({
-      geo: new THREE.SphereGeometry(0.013, 8, 6),
-      matriz: new THREE.Matrix4().makeTranslation(0, 1.34 - b * 0.092, -0.138),
-      color: 0xf0c248,
-    });
-  }
-  const detalleGala = fusionarGeos(galaPartes, true, false);
-  galaPartes.forEach((p) => p.geo.dispose());
+  const latheVBase = new THREE.LatheGeometry(perfilVestido, 20);
+  const latheV = subdividirOrganico(latheVBase, 1);
+  if (latheV !== latheVBase) latheVBase.dispose();
 
-  // 3. Cabeza esculpida suave HD (18x14 segs + cuello + nariz + orejas)
+  const torsoVestido = fusionarGeos(
+    [
+      {
+        geo: latheV,
+        matriz: new THREE.Matrix4().makeScale(1.08, 1.0, 0.78),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.068, 14, 10),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(-0.164, 1.365, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.02, 0.92, 0.86)),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.068, 14, 10),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0.164, 1.365, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.02, 0.92, 0.86)),
+      },
+    ],
+    false,
+    true
+  );
+  latheV.dispose();
+
+  // 3. Cinturón fino de cuero con hebilla metálica discreta (sin cono rojo gigante)
+  const cinturon = fusionarGeos(
+    [
+      {
+        geo: new THREE.TorusGeometry(0.160, 0.021, 8, 22),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 0.955, 0)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5))
+          .multiply(new THREE.Matrix4().makeScale(1.16, 0.74, 1.0)),
+        color: 0x3b2316,
+      },
+      {
+        geo: new THREE.TorusGeometry(0.023, 0.006, 6, 14),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 0.955, -0.124)
+          .multiply(new THREE.Matrix4().makeScale(1.15, 0.85, 0.7)),
+        color: 0xe8c15a,
+      },
+    ],
+    true,
+    false
+  );
+
+  // 4. Cabeza orgánica suavizada (cuello + cráneo + nariz suave + orejas)
   const piel = fusionarGeos(
     [
       {
-        geo: new THREE.CylinderGeometry(0.058, 0.068, 0.12, 12),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.46, 0),
+        geo: new THREE.CylinderGeometry(0.056, 0.066, 0.13, 14),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.485, 0),
       },
       {
-        geo: new THREE.SphereGeometry(0.138, 18, 14),
+        geo: new THREE.SphereGeometry(0.134, 22, 16),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.60, 0)
-          .multiply(new THREE.Matrix4().makeScale(0.94, 1.08, 0.98)),
+          .makeTranslation(0, 1.61, 0)
+          .multiply(new THREE.Matrix4().makeScale(0.92, 1.07, 0.97)),
       },
       {
-        geo: new THREE.ConeGeometry(0.019, 0.044, 7),
+        geo: new THREE.CapsuleGeometry(0.013, 0.022, 5, 8),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.595, -0.14)
-          .multiply(new THREE.Matrix4().makeRotationX(-Math.PI * 0.42)),
+          .makeTranslation(0, 1.602, -0.132)
+          .multiply(new THREE.Matrix4().makeRotationX(-0.32)),
       },
       {
-        geo: new THREE.SphereGeometry(0.028, 8, 8),
+        geo: new THREE.SphereGeometry(0.026, 10, 8),
         matriz: new THREE.Matrix4()
-          .makeTranslation(-0.132, 1.60, 0)
-          .multiply(new THREE.Matrix4().makeScale(0.6, 1.1, 0.8)),
+          .makeTranslation(-0.125, 1.61, 0)
+          .multiply(new THREE.Matrix4().makeScale(0.55, 1.08, 0.78)),
       },
       {
-        geo: new THREE.SphereGeometry(0.028, 8, 8),
+        geo: new THREE.SphereGeometry(0.026, 10, 8),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0.132, 1.60, 0)
-          .multiply(new THREE.Matrix4().makeScale(0.6, 1.1, 0.8)),
+          .makeTranslation(0.125, 1.61, 0)
+          .multiply(new THREE.Matrix4().makeScale(0.55, 1.08, 0.78)),
       },
     ],
     false,
     false
   );
 
-  // 4. Cabello suave redondeado (sin bloques cuadrados)
-  const cabello = fusionarGeos(
+  // 5. Cabello corto moderno suavizado
+  const cabelloCorto = fusionarGeos(
     [
       {
-        geo: new THREE.SphereGeometry(0.146, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+        geo: new THREE.SphereGeometry(0.142, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.62, 0.014)
+          .makeTranslation(0, 1.63, 0.014)
           .multiply(new THREE.Matrix4().makeRotationX(0.24)),
       },
       {
-        geo: new THREE.SphereGeometry(0.118, 14, 10),
+        geo: new THREE.SphereGeometry(0.112, 16, 10),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.545, 0.055)
-          .multiply(new THREE.Matrix4().makeScale(1.06, 0.84, 0.78)),
+          .makeTranslation(0, 1.56, 0.052)
+          .multiply(new THREE.Matrix4().makeScale(1.04, 0.80, 0.74)),
       },
     ],
     false,
     false
   );
 
-  // 5. Sombrero llanero pelo e' guama HD (24 segmentos con ala curvada, cinta negra y ribete dorado)
+  // 6. Cabello largo ondulado orgánico (para mujeres)
+  const cabelloLargo = fusionarGeos(
+    [
+      {
+        geo: new THREE.SphereGeometry(0.146, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 1.632, 0.016)
+          .multiply(new THREE.Matrix4().makeRotationX(0.18)),
+      },
+      {
+        geo: new THREE.CapsuleGeometry(0.095, 0.24, 8, 14),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 1.44, 0.075)
+          .multiply(new THREE.Matrix4().makeScale(1.28, 1.0, 0.65))
+          .multiply(new THREE.Matrix4().makeRotationX(0.16)),
+      },
+      {
+        geo: new THREE.CapsuleGeometry(0.044, 0.21, 6, 12),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(-0.105, 1.48, 0.025)
+          .multiply(new THREE.Matrix4().makeRotationZ(0.12)),
+      },
+      {
+        geo: new THREE.CapsuleGeometry(0.044, 0.21, 6, 12),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0.105, 1.48, 0.025)
+          .multiply(new THREE.Matrix4().makeRotationZ(-0.12)),
+      },
+    ],
+    false,
+    false
+  );
+
+  // 7. Sombrero llanero pelo e' guama (28 segs suaves con curva lateral natural)
   const ptsSomb = [
-    new THREE.Vector2(0.0, 0.155),
-    new THREE.Vector2(0.105, 0.168),
-    new THREE.Vector2(0.148, 0.132),
-    new THREE.Vector2(0.162, 0.018),
-    new THREE.Vector2(0.285, 0.0),
-    new THREE.Vector2(0.358, 0.026),
-    new THREE.Vector2(0.372, 0.044),
+    new THREE.Vector2(0.0, 0.148),
+    new THREE.Vector2(0.095, 0.162),
+    new THREE.Vector2(0.140, 0.128),
+    new THREE.Vector2(0.155, 0.018),
+    new THREE.Vector2(0.270, 0.0),
+    new THREE.Vector2(0.342, 0.025),
+    new THREE.Vector2(0.356, 0.042),
   ];
-  const lathe = new THREE.LatheGeometry(ptsSomb, 24);
-  const posS = lathe.attributes.position;
+  const latheSomb = new THREE.LatheGeometry(ptsSomb, 28);
+  const posS = latheSomb.attributes.position;
   for (let i = 0; i < posS.count; i++) {
     const sx = posS.getX(i);
     const sy = posS.getY(i);
     const sz = posS.getZ(i);
     const r = Math.hypot(sx, sz);
-    if (r > 0.18) {
-      const f = (r - 0.18) / 0.19;
+    if (r > 0.17) {
+      const f = (r - 0.17) / 0.186;
       const cl = (sx * sx) / (r * r + 1e-5);
       posS.setY(i, sy + f * cl * 0.048 - f * (1 - cl) * 0.014);
     }
   }
-  lathe.translate(0, 1.685, 0);
+  latheSomb.computeVertexNormals();
+  latheSomb.translate(0, 1.695, 0);
   const sombrero = fusionarGeos(
     [
-      { geo: lathe, color: 0xeee0ba },
+      { geo: latheSomb, color: 0xeee0ba },
       {
-        geo: new THREE.CylinderGeometry(0.160, 0.166, 0.036, 20),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.714, 0),
-        color: 0x1a1512,
+        geo: new THREE.CylinderGeometry(0.154, 0.160, 0.034, 24),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.722, 0),
+        color: 0x201914,
       },
       {
-        geo: new THREE.TorusGeometry(0.164, 0.005, 6, 20),
+        geo: new THREE.TorusGeometry(0.158, 0.0045, 6, 24),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.698, 0)
+          .makeTranslation(0, 1.706, 0)
           .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
-        color: 0xf0c248,
+        color: 0xe8c15a,
       },
     ],
     true,
     false
   );
+  latheSomb.dispose();
 
-  // 6. Gorra / visera deportiva para runners
+  // 8. Gorra deportiva curvada suave (sin visera cuadrada)
   const gorra = fusionarGeos(
     [
       {
-        geo: new THREE.SphereGeometry(0.148, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.64, 0),
+        geo: new THREE.SphereGeometry(0.145, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.648, 0),
       },
       {
-        geo: new THREE.BoxGeometry(0.20, 0.022, 0.14),
+        geo: new THREE.CylinderGeometry(0.115, 0.125, 0.016, 16, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.65, -0.15)
-          .multiply(new THREE.Matrix4().makeRotationX(0.14)),
+          .makeTranslation(0, 1.652, -0.105)
+          .multiply(new THREE.Matrix4().makeRotationY(Math.PI))
+          .multiply(new THREE.Matrix4().makeRotationX(-0.14))
+          .multiply(new THREE.Matrix4().makeScale(1.0, 1.0, 1.25)),
       },
     ],
     false,
     false
   );
 
-  // 7. Gafas de sol aviador con marco dorado elegante
+  // 9. Gafas de sol modernas
   const gafas = fusionarGeos(
     [
       {
-        geo: new THREE.BoxGeometry(0.04, 0.01, 0.012),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.62, -0.140),
-        color: 0xf0c248,
+        geo: new THREE.CapsuleGeometry(0.004, 0.032, 4, 8),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 1.628, -0.136)
+          .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
+        color: 0xe8c15a,
       },
       {
-        geo: new THREE.CylinderGeometry(0.036, 0.032, 0.014, 12),
+        geo: new THREE.CylinderGeometry(0.034, 0.030, 0.012, 14),
         matriz: new THREE.Matrix4()
-          .makeTranslation(-0.048, 1.615, -0.136)
+          .makeTranslation(-0.046, 1.624, -0.132)
           .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
-        color: 0x0f1924,
+        color: 0x0f1824,
       },
       {
-        geo: new THREE.CylinderGeometry(0.036, 0.032, 0.014, 12),
+        geo: new THREE.CylinderGeometry(0.034, 0.030, 0.012, 14),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0.048, 1.615, -0.136)
+          .makeTranslation(0.046, 1.624, -0.132)
           .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
-        color: 0x0f1924,
+        color: 0x0f1824,
       },
     ],
     true,
     false
   );
 
-  // 8. Maleta térmica de repartidor a domicilio / morral de cuero
+  // 10. Maleta térmica redondeada / morral urbano (subdividido suavemente)
+  const malBase = subdividirOrganico(new THREE.BoxGeometry(0.36, 0.42, 0.26, 2, 2, 2), 1);
   const maleta = fusionarGeos(
-    [
-      {
-        geo: new THREE.BoxGeometry(0.38, 0.44, 0.30),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.24, 0.27),
-      },
-    ],
+    [{ geo: malBase, matriz: new THREE.Matrix4().makeTranslation(0, 1.22, 0.25) }],
     false,
     false
   );
+  malBase.dispose();
 
-  // 9. Bolsa boutique elegante de compras con asas redondeadas
+  // 11. Bolsa boutique elegante de compras (pivota con la mano derecha)
+  const bolBase = subdividirOrganico(new THREE.BoxGeometry(0.12, 0.30, 0.26, 2, 2, 2), 1);
   const bolsaCompra = fusionarGeos(
     [
+      { geo: bolBase, matriz: new THREE.Matrix4().makeTranslation(0.285, 0.67, -0.04) },
       {
-        geo: new THREE.BoxGeometry(0.13, 0.33, 0.28),
-        matriz: new THREE.Matrix4().makeTranslation(0.295, 0.67, -0.04),
-      },
-      {
-        geo: new THREE.TorusGeometry(0.062, 0.011, 6, 12, Math.PI),
+        geo: new THREE.TorusGeometry(0.058, 0.010, 8, 14, Math.PI),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0.295, 0.835, -0.04)
+          .makeTranslation(0.285, 0.82, -0.04)
           .multiply(new THREE.Matrix4().makeRotationY(Math.PI * 0.5)),
       },
     ],
     false,
     false
   );
+  bolBase.dispose();
 
-  // 10. Carreta ambulante rodante HD (ruedas con radios, toldo curvo rayado, frutas esféricas suaves)
+  // 12. Carreta ambulante rodante HD (ruedas de radios, toldo curvo y frutas suaves)
   const carMovPartes = [
     {
-      geo: new THREE.BoxGeometry(0.88, 0.28, 1.22),
+      geo: new THREE.BoxGeometry(0.86, 0.26, 1.20),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.66, -1.08),
       color: 0xa46636,
     },
     {
-      geo: new THREE.BoxGeometry(0.94, 0.07, 1.28),
-      matriz: new THREE.Matrix4().makeTranslation(0, 0.82, -1.08),
+      geo: new THREE.BoxGeometry(0.92, 0.06, 1.26),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.81, -1.08),
       color: 0x734521,
     },
     {
-      geo: new THREE.CylinderGeometry(0.025, 0.025, 0.58, 8),
+      geo: new THREE.CylinderGeometry(0.022, 0.022, 0.56, 10),
       matriz: new THREE.Matrix4()
-        .makeTranslation(-0.30, 0.84, -0.35)
+        .makeTranslation(-0.29, 0.84, -0.36)
         .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
       color: 0x262d36,
     },
     {
-      geo: new THREE.CylinderGeometry(0.025, 0.025, 0.58, 8),
+      geo: new THREE.CylinderGeometry(0.022, 0.022, 0.56, 10),
       matriz: new THREE.Matrix4()
-        .makeTranslation(0.30, 0.84, -0.35)
+        .makeTranslation(0.29, 0.84, -0.36)
         .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
       color: 0x262d36,
     },
-    // Toldo elegante de vendedor ambulante con mastil cromado
     {
-      geo: new THREE.CylinderGeometry(0.024, 0.026, 1.58, 8),
+      geo: new THREE.CylinderGeometry(0.022, 0.024, 1.56, 10),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.48, -1.16),
       color: 0xd8dfe6,
     },
     {
-      geo: new THREE.ConeGeometry(0.92, 0.34, 14),
+      geo: new THREE.ConeGeometry(0.92, 0.34, 20),
       matriz: new THREE.Matrix4().makeTranslation(0, 2.28, -1.16),
-      color: 0xd9382e,
+      color: 0xd63a30,
     },
     {
-      geo: new THREE.TorusGeometry(0.90, 0.032, 6, 16),
+      geo: new THREE.TorusGeometry(0.90, 0.028, 8, 22),
       matriz: new THREE.Matrix4()
         .makeTranslation(0, 2.12, -1.16)
         .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
       color: 0xf6ebd4,
     },
   ];
-  for (const sx of [-0.49, 0.49]) {
-    const gr = new THREE.TorusGeometry(0.28, 0.042, 8, 18);
+  for (const sx of [-0.48, 0.48]) {
+    const gr = new THREE.TorusGeometry(0.28, 0.040, 10, 22);
     gr.rotateY(Math.PI * 0.5);
     carMovPartes.push({
       geo: gr,
@@ -429,7 +510,7 @@ function crearGeometriasPeatonHD() {
       color: 0x1b2026,
     });
     for (let r = 0; r < 4; r++) {
-      const sp = new THREE.CylinderGeometry(0.012, 0.012, 0.52, 5);
+      const sp = new THREE.CylinderGeometry(0.011, 0.011, 0.52, 6);
       sp.rotateX((r * Math.PI) / 4);
       carMovPartes.push({
         geo: sp,
@@ -439,15 +520,15 @@ function crearGeometriasPeatonHD() {
     }
   }
   for (const [fx, fy, fz, fr, colF] of [
-    [-0.22, 0.94, -0.82, 0.135, 0xffbd24],
-    [0.18, 0.96, -0.86, 0.145, 0xff8a1c],
-    [-0.18, 0.96, -1.24, 0.160, 0x2a8e46],
-    [0.20, 0.94, -1.26, 0.145, 0xe83b2e],
-    [0.0, 1.02, -1.04, 0.135, 0xffd630],
-    [-0.02, 0.94, -1.42, 0.130, 0x72b838],
+    [-0.22, 0.93, -0.82, 0.135, 0xffbd24],
+    [0.18, 0.95, -0.86, 0.145, 0xff8a1c],
+    [-0.18, 0.95, -1.24, 0.155, 0x2a8e46],
+    [0.20, 0.93, -1.26, 0.145, 0xe83b2e],
+    [0.0, 1.01, -1.04, 0.135, 0xffd630],
+    [-0.02, 0.93, -1.42, 0.130, 0x72b838],
   ]) {
     carMovPartes.push({
-      geo: new THREE.SphereGeometry(fr, 10, 8),
+      geo: new THREE.SphereGeometry(fr, 14, 10),
       matriz: new THREE.Matrix4().makeTranslation(fx, fy, fz),
       color: colF,
     });
@@ -455,79 +536,130 @@ function crearGeometriasPeatonHD() {
   const carretaMovil = fusionarGeos(carMovPartes, true, false);
   carMovPartes.forEach((p) => p.geo.dispose());
 
-  // 11. Pierna anatómica suave HD (12 segmentos) + calzado de cuero separado en instCalzado
-  const pierna = fusionarGeos(
+  // 13. Extremidades en 2 SEGMENTOS ARTICULADOS (pivote en cadera/rodilla y hombro/codo)
+  // Muslo: pivote en cadera (0,0,0), longitud hasta rodilla = 0.42
+  const muslo = fusionarGeos(
     [
       {
-        geo: new THREE.CapsuleGeometry(0.074, 0.29, 6, 12),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.20, 0),
-      },
-      {
-        geo: new THREE.CapsuleGeometry(0.060, 0.25, 6, 12),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.53, 0.008),
+        geo: new THREE.CapsuleGeometry(0.078, 0.28, 8, 14),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.21, 0),
       },
     ],
     false,
     true
   );
 
-  // Calzado elegante / bota de cuero llanero bruñido (acompaña cada pierna)
-  const calzado = fusionarGeos(
+  // Pantorrilla: pivote en rodilla (0,0,0), llega hasta tobillo (-0.38)
+  const pantorrilla = fusionarGeos(
     [
       {
-        geo: new THREE.CylinderGeometry(0.066, 0.060, 0.17, 10),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.71, 0.005),
-        color: 0x3b2214,
+        geo: new THREE.CapsuleGeometry(0.060, 0.24, 8, 14),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.18, 0),
       },
+    ],
+    false,
+    true
+  );
+
+  // Calzado moderno (tenis urbanos / botas llaneras): pivote en rodilla, ubicado en el pie (-0.39)
+  const calzadoTenis = fusionarGeos(
+    [
       {
-        geo: new THREE.CapsuleGeometry(0.056, 0.13, 6, 10),
+        geo: new THREE.CapsuleGeometry(0.056, 0.135, 8, 12),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, -0.80, -0.042)
+          .makeTranslation(0, -0.375, -0.044)
           .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
-        color: 0x3b2214,
+        color: 0xf4f5f7,
       },
       {
-        geo: new THREE.BoxGeometry(0.095, 0.026, 0.23),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.838, -0.038),
-        color: 0x171514,
+        geo: new THREE.CapsuleGeometry(0.048, 0.14, 6, 10),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, -0.415, -0.042)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5))
+          .multiply(new THREE.Matrix4().makeScale(1.06, 1.02, 0.34)),
+        color: 0x262b32,
       },
     ],
     true,
     false
   );
 
-  // 12. Brazo anatómico suave HD con mano esculpida
-  const brazo = fusionarGeos(
+  const calzadoBota = fusionarGeos(
     [
       {
-        geo: new THREE.CapsuleGeometry(0.052, 0.20, 6, 12),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.14, 0),
+        geo: new THREE.CylinderGeometry(0.064, 0.058, 0.16, 12),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.295, 0.002),
+        color: 0x452817,
       },
       {
-        geo: new THREE.CapsuleGeometry(0.044, 0.21, 6, 12),
+        geo: new THREE.CapsuleGeometry(0.054, 0.135, 8, 12),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, -0.39, -0.022)
-          .multiply(new THREE.Matrix4().makeRotationX(0.12)),
+          .makeTranslation(0, -0.38, -0.042)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+        color: 0x452817,
+      },
+      {
+        geo: new THREE.CapsuleGeometry(0.048, 0.14, 6, 10),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, -0.418, -0.040)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5))
+          .multiply(new THREE.Matrix4().makeScale(1.06, 1.02, 0.34)),
+        color: 0x1a1715,
+      },
+    ],
+    true,
+    false
+  );
+
+  // Brazo superior (manga): pivote en hombro (0,0,0), llega hasta codo (-0.27)
+  const brazoSup = fusionarGeos(
+    [
+      {
+        geo: new THREE.CapsuleGeometry(0.055, 0.17, 8, 14),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.135, 0),
       },
     ],
     false,
     true
   );
 
+  // Antebrazo + mano en tono de piel real: pivote en codo (0,0,0)
+  const antebrazo = fusionarGeos(
+    [
+      {
+        geo: new THREE.CapsuleGeometry(0.044, 0.18, 8, 14),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.12, 0),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.046, 12, 10),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, -0.245, 0)
+          .multiply(new THREE.Matrix4().makeScale(0.82, 1.12, 0.78)),
+      },
+    ],
+    false,
+    false
+  );
+
   return {
-    torso,
-    detalleGala,
+    torsoHombre,
+    torsoVestido,
+    cinturon,
     piel,
-    cabello,
+    cabelloCorto,
+    cabelloLargo,
     sombrero,
     gorra,
     gafas,
     maleta,
     bolsaCompra,
     carretaMovil,
-    pierna,
-    calzado,
-    brazo,
+    muslo,
+    pantorrilla,
+    calzadoTenis,
+    calzadoBota,
+    brazoSup,
+    antebrazo,
   };
 }
 
@@ -538,7 +670,7 @@ function interpolarAngulo(a, b, t) {
 }
 
 export class SistemaPeatones {
-  constructor(escena, mundo, calidad, envMap = null, texTela = null) {
+  constructor(escena, mundo, calidad, envMap = null, texTela = null, texTelaRelieve = null) {
     this.escena = escena;
     this.mundo = mundo;
     this.calidad = calidad;
@@ -552,58 +684,81 @@ export class SistemaPeatones {
     this.objetivoActivos = calidad.maxPeatones ?? 68;
 
     this.geos = crearGeometriasPeatonHD();
-    this.matRopa = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: texTela || null,
-      roughness: 0.56,
-      metalness: 0.04,
-      envMap,
-      envMapIntensity: 0.65,
-    });
-    this.matPiel = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.50,
-      metalness: 0.02,
-      envMap,
-      envMapIntensity: 0.42,
-    });
-    this.matDetalle = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      roughness: 0.34,
-      metalness: 0.22,
-      envMap,
-      envMapIntensity: 0.95,
-    });
+    this.matRopa = aplicarShaderPersonaje(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: texTela || null,
+        bumpMap: texTelaRelieve || null,
+        bumpScale: 0.012,
+        roughness: 0.60,
+        metalness: 0.03,
+        envMap,
+        envMapIntensity: 0.55,
+      }),
+      { fuerzaRim: 0.92, fuerzaWrap: 0.85 }
+    );
+    this.matPiel = aplicarShaderPersonaje(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.48,
+        metalness: 0.02,
+        envMap,
+        envMapIntensity: 0.38,
+      }),
+      { fuerzaRim: 1.05, fuerzaWrap: 1.35, tinteSubsurface: 0xffc6a0 }
+    );
+    this.matDetalle = aplicarShaderPersonaje(
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        roughness: 0.38,
+        metalness: 0.18,
+        envMap,
+        envMapIntensity: 0.85,
+      }),
+      { fuerzaRim: 0.85, fuerzaWrap: 0.65 }
+    );
 
-    this.instTorso = new THREE.InstancedMesh(this.geos.torso, this.matRopa, this.capacidadMax);
-    this.instGala = new THREE.InstancedMesh(this.geos.detalleGala, this.matDetalle, this.capacidadMax);
+    this.instTorsoHombre = new THREE.InstancedMesh(this.geos.torsoHombre, this.matRopa, this.capacidadMax);
+    this.instTorsoVestido = new THREE.InstancedMesh(this.geos.torsoVestido, this.matRopa, this.capacidadMax);
+    this.instCinturon = new THREE.InstancedMesh(this.geos.cinturon, this.matDetalle, this.capacidadMax);
     this.instPiel = new THREE.InstancedMesh(this.geos.piel, this.matPiel, this.capacidadMax);
-    this.instCabello = new THREE.InstancedMesh(this.geos.cabello, this.matPiel, this.capacidadMax);
+    this.instCabelloCorto = new THREE.InstancedMesh(this.geos.cabelloCorto, this.matPiel, this.capacidadMax);
+    this.instCabelloLargo = new THREE.InstancedMesh(this.geos.cabelloLargo, this.matPiel, this.capacidadMax);
     this.instSombrero = new THREE.InstancedMesh(this.geos.sombrero, this.matDetalle, this.capacidadMax);
     this.instGorra = new THREE.InstancedMesh(this.geos.gorra, this.matRopa, this.capacidadMax);
     this.instGafas = new THREE.InstancedMesh(this.geos.gafas, this.matDetalle, this.capacidadMax);
     this.instMaleta = new THREE.InstancedMesh(this.geos.maleta, this.matRopa, this.capacidadMax);
     this.instBolsa = new THREE.InstancedMesh(this.geos.bolsaCompra, this.matRopa, this.capacidadMax);
     this.instCarreta = new THREE.InstancedMesh(this.geos.carretaMovil, this.matDetalle, this.capacidadMax);
-    this.instPierna = new THREE.InstancedMesh(this.geos.pierna, this.matRopa, this.capacidadMax * 2);
-    this.instCalzado = new THREE.InstancedMesh(this.geos.calzado, this.matDetalle, this.capacidadMax * 2);
-    this.instBrazo = new THREE.InstancedMesh(this.geos.brazo, this.matRopa, this.capacidadMax * 2);
+
+    // Extremidades en 2 segmentos articulados (muslo + pantorrilla + calzado; brazo superior + antebrazo de piel)
+    this.instMuslo = new THREE.InstancedMesh(this.geos.muslo, this.matRopa, this.capacidadMax * 2);
+    this.instPantorrilla = new THREE.InstancedMesh(this.geos.pantorrilla, this.matRopa, this.capacidadMax * 2);
+    this.instTenis = new THREE.InstancedMesh(this.geos.calzadoTenis, this.matDetalle, this.capacidadMax * 2);
+    this.instBotas = new THREE.InstancedMesh(this.geos.calzadoBota, this.matDetalle, this.capacidadMax * 2);
+    this.instBrazoSup = new THREE.InstancedMesh(this.geos.brazoSup, this.matRopa, this.capacidadMax * 2);
+    this.instAntebrazo = new THREE.InstancedMesh(this.geos.antebrazo, this.matPiel, this.capacidadMax * 2);
 
     this.todasInst = [
-      this.instTorso,
-      this.instGala,
+      this.instTorsoHombre,
+      this.instTorsoVestido,
+      this.instCinturon,
       this.instPiel,
-      this.instCabello,
+      this.instCabelloCorto,
+      this.instCabelloLargo,
       this.instSombrero,
       this.instGorra,
       this.instGafas,
       this.instMaleta,
       this.instBolsa,
       this.instCarreta,
-      this.instPierna,
-      this.instCalzado,
-      this.instBrazo,
+      this.instMuslo,
+      this.instPantorrilla,
+      this.instTenis,
+      this.instBotas,
+      this.instBrazoSup,
+      this.instAntebrazo,
     ];
 
     for (const im of this.todasInst) {
@@ -615,16 +770,20 @@ export class SistemaPeatones {
 
     _cTmp.setHex(0xffffff);
     for (let i = 0; i < this.capacidadMax; i++) {
-      this.instTorso.setColorAt(i, _cTmp);
+      this.instTorsoHombre.setColorAt(i, _cTmp);
+      this.instTorsoVestido.setColorAt(i, _cTmp);
       this.instPiel.setColorAt(i, _cTmp);
-      this.instCabello.setColorAt(i, _cTmp);
+      this.instCabelloCorto.setColorAt(i, _cTmp);
+      this.instCabelloLargo.setColorAt(i, _cTmp);
       this.instGorra.setColorAt(i, _cTmp);
       this.instMaleta.setColorAt(i, _cTmp);
       this.instBolsa.setColorAt(i, _cTmp);
     }
     for (let i = 0; i < this.capacidadMax * 2; i++) {
-      this.instPierna.setColorAt(i, _cTmp);
-      this.instBrazo.setColorAt(i, _cTmp);
+      this.instMuslo.setColorAt(i, _cTmp);
+      this.instPantorrilla.setColorAt(i, _cTmp);
+      this.instBrazoSup.setColorAt(i, _cTmp);
+      this.instAntebrazo.setColorAt(i, _cTmp);
     }
 
     this.tramos = [];
@@ -636,6 +795,7 @@ export class SistemaPeatones {
     this._centroCz = null;
     this._cooldownRed = 0;
     this._semilla = 4242;
+    this._tiempo = 0;
   }
 
   establecerEntorno(envMap) {
@@ -878,7 +1038,7 @@ export class SistemaPeatones {
         rol = 'corredor';
       } else if (rRol < 0.60 && !tramo.esParque) {
         rol = 'vendedor_carreta';
-      } else if (rRol < 0.74) {
+      } else if (rRol < 0.72) {
         rol = 'domiciliario';
       }
 
@@ -886,7 +1046,11 @@ export class SistemaPeatones {
       const esCorredor = rol === 'corredor';
       const esComprador = rol === 'comprador';
       const esVendedor = rol === 'vendedor_carreta';
-      const esLlaneroElegante = !esDomiciliario && !esCorredor && (esVendedor || this._rand() < 0.65);
+
+      // Variedad realista de vestuario tropical moderno + mujeres con vestido + llaneros auténticos
+      const esMujer = !esDomiciliario && !esVendedor && this._rand() < 0.44;
+      const usaVestido = esMujer && !esCorredor && this._rand() < 0.72;
+      const esLlanero = !esMujer && !esDomiciliario && !esCorredor && (esVendedor || this._rand() < 0.36);
 
       const colorDelivery =
         COLORES_MALETA_DELIVERY[Math.floor(this._rand() * COLORES_MALETA_DELIVERY.length)];
@@ -894,13 +1058,23 @@ export class SistemaPeatones {
         ? colorDelivery
         : esCorredor
           ? COLORES_DEPORTIVO[Math.floor(this._rand() * COLORES_DEPORTIVO.length)]
-          : COLORES_ELEGANTE[Math.floor(this._rand() * COLORES_ELEGANTE.length)];
-      const pantalon = esCorredor
-        ? 0x1b2129
-        : COLORES_PANTALON[Math.floor(this._rand() * COLORES_PANTALON.length)];
+          : usaVestido
+            ? COLORES_VESTIDO_MUJER[Math.floor(this._rand() * COLORES_VESTIDO_MUJER.length)]
+            : esLlanero
+              ? COLORES_LLANERO[Math.floor(this._rand() * COLORES_LLANERO.length)]
+              : COLORES_CASUAL_HOMBRE[Math.floor(this._rand() * COLORES_CASUAL_HOMBRE.length)];
+
       const piel = TONOS_PIEL[Math.floor(this._rand() * TONOS_PIEL.length)];
+      const pantalon = esCorredor
+        ? 0x1d232b
+        : usaVestido
+          ? piel
+          : COLORES_PANTALON[Math.floor(this._rand() * COLORES_PANTALON.length)];
+      // Pantorrilla en tono de piel real para runners (pantaloneta) y vestidos veraniegos
+      const colorPantorrilla = esCorredor || usaVestido ? piel : pantalon;
       const cabello = COLORES_CABELLO[Math.floor(this._rand() * COLORES_CABELLO.length)];
-      const tieneMorral = rol === 'caminante' && this._rand() < 0.22;
+
+      const tieneMorral = rol === 'caminante' && !usaVestido && this._rand() < 0.24;
       const colorMaleta = esDomiciliario
         ? colorDelivery
         : COLORES_MORRAL[Math.floor(this._rand() * COLORES_MORRAL.length)];
@@ -910,12 +1084,12 @@ export class SistemaPeatones {
         COLORES_DEPORTIVO[Math.floor(this._rand() * COLORES_DEPORTIVO.length)];
 
       const velBase = esCorredor
-        ? 3.25 + this._rand() * 0.85
+        ? 3.3 + this._rand() * 0.85
         : esVendedor
-          ? 0.85 + this._rand() * 0.25
+          ? 0.88 + this._rand() * 0.24
           : esDomiciliario
-            ? 1.55 + this._rand() * 0.45
-            : 1.15 + this._rand() * 0.48;
+            ? 1.55 + this._rand() * 0.42
+            : 1.18 + this._rand() * 0.45;
 
       return {
         rol,
@@ -926,23 +1100,29 @@ export class SistemaPeatones {
         z,
         yaw: Math.atan2(-tramo.ux, -tramo.uz),
         velBase,
+        velSuave: velBase,
         fase: this._rand() * Math.PI * 2,
-        escala: 0.93 + this._rand() * 0.13,
-        esLlaneroElegante,
-        conSombrero: esVendedor || (esLlaneroElegante && this._rand() < 0.68),
-        conGorra: esCorredor && this._rand() < 0.72,
-        conGafas: this._rand() < 0.56,
+        escala: esMujer ? 0.90 + this._rand() * 0.08 : 0.96 + this._rand() * 0.11,
+        esMujer,
+        usaVestido,
+        esLlanero,
+        usaBotas: esLlanero || (!esCorredor && !usaVestido && this._rand() < 0.22),
+        conCinturon: !usaVestido && !esCorredor,
+        conSombrero: esVendedor || (esLlanero && this._rand() < 0.78),
+        conGorra: (esCorredor && this._rand() < 0.74) || (esDomiciliario && this._rand() < 0.55),
+        conGafas: this._rand() < 0.42,
         esDomiciliario,
         tieneMorral,
         colorMaleta,
         colorGorra,
         colorBolsa,
-        llevaBolsa: esComprador && this._rand() < 0.58,
+        llevaBolsa: (esComprador && this._rand() < 0.62) || (esMujer && !esCorredor && this._rand() < 0.35),
         estadoCompra: 'calle',
         tienda: null,
         temporizadorTienda: 2.0 + this._rand() * 5.0,
         camisa,
         pantalon,
+        colorPantorrilla,
         piel,
         cabello,
         pausa: 0,
@@ -959,6 +1139,7 @@ export class SistemaPeatones {
       return;
     }
 
+    this._tiempo += dt;
     this._cooldownRed -= dt;
     const celdaFoco = this.mundo.proyeccion
       ? this.mundo.proyeccion.celdaDe(focoX, focoZ)
@@ -987,7 +1168,9 @@ export class SistemaPeatones {
       creados++;
     }
 
+    const suavVel = 1 - Math.exp(-Math.min(0.1, dt) * 7.5);
     const maxDespawn2 = 195 * 195;
+
     for (let i = this.peatones.length - 1; i >= 0; i--) {
       const p = this.peatones[i];
       if ((p.x - focoX) ** 2 + (p.z - focoZ) ** 2 > maxDespawn2) {
@@ -1007,12 +1190,13 @@ export class SistemaPeatones {
             p.estadoCompra = 'adentro';
             p.temporizadorTienda = 2.8 + this._rand() * 3.8;
           } else {
-            const paso = Math.min(dist, p.velBase * dt);
+            p.velSuave += (p.velBase - p.velSuave) * suavVel;
+            const paso = Math.min(dist, p.velSuave * dt);
             p.x += (dxT / dist) * paso;
             p.z += (dzT / dist) * paso;
             p.y = this.mundo.alturaTerreno(p.x, p.z) + 0.41;
-            p.yaw = interpolarAngulo(p.yaw, Math.atan2(-dxT, -dzT), Math.min(1, dt * 10));
-            p.fase += p.velBase * dt * 4.3;
+            p.yaw = interpolarAngulo(p.yaw, Math.atan2(-dxT, -dzT), Math.min(1, dt * 9));
+            p.fase += p.velSuave * dt * 4.5;
           }
           continue;
         } else if (p.estadoCompra === 'adentro') {
@@ -1033,12 +1217,13 @@ export class SistemaPeatones {
             p.tienda = null;
             p.temporizadorTienda = 10.0 + this._rand() * 12.0;
           } else {
-            const paso = Math.min(dist, p.velBase * dt);
+            p.velSuave += (p.velBase - p.velSuave) * suavVel;
+            const paso = Math.min(dist, p.velSuave * dt);
             p.x += (dxS / dist) * paso;
             p.z += (dzS / dist) * paso;
             p.y = this.mundo.alturaTerreno(p.x, p.z) + 0.41;
-            p.yaw = interpolarAngulo(p.yaw, Math.atan2(-dxS, -dzS), Math.min(1, dt * 10));
-            p.fase += p.velBase * dt * 4.3;
+            p.yaw = interpolarAngulo(p.yaw, Math.atan2(-dxS, -dzS), Math.min(1, dt * 9));
+            p.fase += p.velSuave * dt * 4.5;
           }
           continue;
         }
@@ -1065,15 +1250,19 @@ export class SistemaPeatones {
         p.pausa = 1.0 + this._rand() * 2.0;
       }
 
-      let vel = p.pausa > 0 ? 0 : p.velBase;
-      if (jugador && vel > 0) {
+      let velObj = p.pausa > 0 ? 0 : p.velBase;
+      if (jugador && velObj > 0) {
         const dJ2 = (jugador.x - p.x) ** 2 + (jugador.z - p.z) ** 2;
         if (dJ2 < 2.6 * 2.6) {
-          vel = 0;
+          velObj = 0;
         }
       }
 
-      p.s += vel * dt;
+      // Amortiguación exponencial de velocidad para arranques y paradas sin tirones
+      p.velSuave += (velObj - p.velSuave) * suavVel;
+      if (p.velSuave < 0.02 && velObj === 0) p.velSuave = 0;
+
+      p.s += p.velSuave * dt;
       let reciclar = false;
       while (p.s >= p.tramo.largo) {
         const exc = p.s - p.tramo.largo;
@@ -1092,31 +1281,37 @@ export class SistemaPeatones {
 
       const nx = p.tramo.x0 + p.tramo.ux * p.s;
       const nz = p.tramo.z0 + p.tramo.uz * p.s;
-      p.x = THREE.MathUtils.lerp(p.x, nx, Math.min(1, dt * 10));
-      p.z = THREE.MathUtils.lerp(p.z, nz, Math.min(1, dt * 10));
+      const suavPos = 1 - Math.exp(-Math.min(0.1, dt) * 12);
+      p.x += (nx - p.x) * suavPos;
+      p.z += (nz - p.z) * suavPos;
       p.y = this.mundo.alturaTerreno(p.x, p.z) + p.tramo.yOff;
 
-      if (vel > 0.05) {
+      if (p.velSuave > 0.05) {
         const yawObj = Math.atan2(-p.tramo.ux, -p.tramo.uz);
-        p.yaw = interpolarAngulo(p.yaw, yawObj, Math.min(1, dt * 8));
-        p.fase += vel * dt * (p.rol === 'corredor' ? 3.5 : 4.3);
+        p.yaw = interpolarAngulo(p.yaw, yawObj, 1 - Math.exp(-Math.min(0.1, dt) * 8.5));
+        p.fase += p.velSuave * dt * (p.rol === 'corredor' ? 3.6 : 4.5);
       }
     }
 
     const n = Math.min(this.peatones.length, this.capacidadMax);
+    const ocultarIndice = (inst, idx) => {
+      _esc.set(0, 0, 0);
+      _quat.identity();
+      _pos.set(0, -100, 0);
+      _mat4.compose(_pos, _quat, _esc);
+      inst.setMatrixAt(idx, _mat4);
+    };
+
     for (let i = 0; i < n; i++) {
       const p = this.peatones[i];
-      const oculto = p.estadoCompra === 'adentro';
-      if (oculto) {
-        _esc.set(0, 0, 0);
-        _pos.set(p.x, p.y, p.z);
-        _quat.identity();
-        _mat4.compose(_pos, _quat, _esc);
+      if (p.estadoCompra === 'adentro') {
         for (const im of [
-          this.instTorso,
-          this.instGala,
+          this.instTorsoHombre,
+          this.instTorsoVestido,
+          this.instCinturon,
           this.instPiel,
-          this.instCabello,
+          this.instCabelloCorto,
+          this.instCabelloLargo,
           this.instSombrero,
           this.instGorra,
           this.instGafas,
@@ -1124,73 +1319,105 @@ export class SistemaPeatones {
           this.instBolsa,
           this.instCarreta,
         ]) {
-          im.setMatrixAt(i, _mat4);
+          ocultarIndice(im, i);
         }
-        this.instPierna.setMatrixAt(i * 2, _mat4);
-        this.instPierna.setMatrixAt(i * 2 + 1, _mat4);
-        this.instCalzado.setMatrixAt(i * 2, _mat4);
-        this.instCalzado.setMatrixAt(i * 2 + 1, _mat4);
-        this.instBrazo.setMatrixAt(i * 2, _mat4);
-        this.instBrazo.setMatrixAt(i * 2 + 1, _mat4);
+        for (const im of [
+          this.instMuslo,
+          this.instPantorrilla,
+          this.instTenis,
+          this.instBotas,
+          this.instBrazoSup,
+          this.instAntebrazo,
+        ]) {
+          ocultarIndice(im, i * 2);
+          ocultarIndice(im, i * 2 + 1);
+        }
         continue;
       }
 
       const esCorredor = p.rol === 'corredor';
       const esVendedor = p.rol === 'vendedor_carreta';
-      const enMov = p.pausa <= 0 ? 1 : 0;
-      const ampOsc = esCorredor ? 0.86 : 0.52;
-      const osc = Math.sin(p.fase) * ampOsc * enMov;
-      const rebote = Math.abs(Math.sin(p.fase)) * (esCorredor ? 0.095 : 0.034) * enMov;
+      const factorMov = THREE.MathUtils.clamp(p.velSuave / Math.max(0.6, p.velBase), 0, 1);
+      const sPaso = Math.sin(p.fase);
+      const cPaso = Math.cos(p.fase);
+      const resp = Math.sin(this._tiempo * 2.0 + i * 0.9);
+      const ampCadera = (esCorredor ? 0.78 : 0.48) * factorMov;
+      const rebote = Math.abs(sPaso) * (esCorredor ? 0.088 : 0.036) * factorMov + resp * 0.008 * (1 - factorMov);
       const e = p.escala;
 
-      _euler.set(esCorredor && enMov ? -0.14 : 0, p.yaw, 0);
+      // Torsión natural del torso + inclinación atlética en carrera + balanceo lateral sutil
+      const pitchTorso = (esCorredor ? -0.15 : -0.04) * factorMov;
+      const yawTorso = p.yaw + sPaso * (esCorredor ? 0.11 : 0.065) * factorMov;
+      const rollTorso = -sPaso * 0.028 * factorMov;
+
+      _euler.set(pitchTorso, yawTorso, rollTorso);
       _quat.setFromEuler(_euler);
       _pos.set(p.x, p.y + rebote, p.z);
       _esc.set(e, e, e);
       _mat4.compose(_pos, _quat, _esc);
 
-      this.instTorso.setMatrixAt(i, _mat4);
-      this.instPiel.setMatrixAt(i, _mat4);
-      this.instCabello.setMatrixAt(i, _mat4);
-
-      const ponerOculto = (inst) => {
-        _esc.set(0, 0, 0);
-        _mat4.compose(_pos, _quat, _esc);
-        inst.setMatrixAt(i, _mat4);
-        _esc.set(e, e, e);
-      };
-
-      if (p.esLlaneroElegante) {
-        this.instGala.setMatrixAt(i, _mat4);
+      if (p.usaVestido) {
+        this.instTorsoVestido.setMatrixAt(i, _mat4);
+        _cTmp.setHex(p.camisa);
+        this.instTorsoVestido.setColorAt(i, _cTmp);
+        ocultarIndice(this.instTorsoHombre, i);
       } else {
-        ponerOculto(this.instGala);
+        this.instTorsoHombre.setMatrixAt(i, _mat4);
+        _cTmp.setHex(p.camisa);
+        this.instTorsoHombre.setColorAt(i, _cTmp);
+        ocultarIndice(this.instTorsoVestido, i);
+      }
+
+      if (p.conCinturon) {
+        this.instCinturon.setMatrixAt(i, _mat4);
+      } else {
+        ocultarIndice(this.instCinturon, i);
+      }
+
+      // Cabeza ligeramente estabilizada con mirada curiosa cuando el peatón se detiene
+      const miradaIdle = Math.sin(this._tiempo * 0.8 + i * 1.7) * 0.18 * (1 - factorMov);
+      _euler.set(pitchTorso * 0.3, p.yaw + miradaIdle, 0);
+      _quat2.setFromEuler(_euler);
+      _mat4.compose(_pos, _quat2, _esc);
+
+      this.instPiel.setMatrixAt(i, _mat4);
+      _cTmp.setHex(p.piel);
+      this.instPiel.setColorAt(i, _cTmp);
+
+      _cTmp.setHex(p.cabello);
+      if (p.esMujer) {
+        this.instCabelloLargo.setMatrixAt(i, _mat4);
+        this.instCabelloLargo.setColorAt(i, _cTmp);
+        ocultarIndice(this.instCabelloCorto, i);
+      } else {
+        this.instCabelloCorto.setMatrixAt(i, _mat4);
+        this.instCabelloCorto.setColorAt(i, _cTmp);
+        ocultarIndice(this.instCabelloLargo, i);
       }
 
       if (p.conSombrero) {
-        _mat4.compose(_pos, _quat, _esc);
         this.instSombrero.setMatrixAt(i, _mat4);
       } else {
-        ponerOculto(this.instSombrero);
+        ocultarIndice(this.instSombrero, i);
       }
 
       if (p.conGorra) {
-        _mat4.compose(_pos, _quat, _esc);
         this.instGorra.setMatrixAt(i, _mat4);
         _cTmp.setHex(p.colorGorra);
         this.instGorra.setColorAt(i, _cTmp);
       } else {
-        ponerOculto(this.instGorra);
+        ocultarIndice(this.instGorra, i);
       }
 
       if (p.conGafas) {
-        _mat4.compose(_pos, _quat, _esc);
         this.instGafas.setMatrixAt(i, _mat4);
       } else {
-        ponerOculto(this.instGafas);
+        ocultarIndice(this.instGafas, i);
       }
 
+      // Maleta/morral y bolsa siguen el torso
       if (p.esDomiciliario || p.tieneMorral) {
-        const em = p.esDomiciliario ? e * 1.05 : e * 0.68;
+        const em = p.esDomiciliario ? e * 1.02 : e * 0.66;
         _esc.set(em, em, em);
         _mat4.compose(_pos, _quat, _esc);
         this.instMaleta.setMatrixAt(i, _mat4);
@@ -1198,7 +1425,7 @@ export class SistemaPeatones {
         this.instMaleta.setColorAt(i, _cTmp);
         _esc.set(e, e, e);
       } else {
-        ponerOculto(this.instMaleta);
+        ocultarIndice(this.instMaleta, i);
       }
 
       if (p.llevaBolsa) {
@@ -1207,86 +1434,147 @@ export class SistemaPeatones {
         _cTmp.setHex(p.colorBolsa);
         this.instBolsa.setColorAt(i, _cTmp);
       } else {
-        ponerOculto(this.instBolsa);
+        ocultarIndice(this.instBolsa, i);
       }
 
       if (esVendedor) {
-        _quatOsc.setFromAxisAngle(_ejeY, p.yaw);
+        _quat2.setFromAxisAngle(_ejeY, p.yaw);
         _pos.set(p.x, p.y, p.z);
-        _mat4.compose(_pos, _quatOsc, _esc);
+        _mat4.compose(_pos, _quat2, _esc);
         this.instCarreta.setMatrixAt(i, _mat4);
       } else {
-        ponerOculto(this.instCarreta);
+        ocultarIndice(this.instCarreta, i);
       }
 
-      _cTmp.setHex(p.camisa);
-      this.instTorso.setColorAt(i, _cTmp);
-      _cTmp.setHex(p.piel);
-      this.instPiel.setColorAt(i, _cTmp);
-      _cTmp.setHex(p.cabello);
-      this.instCabello.setColorAt(i, _cTmp);
-
+      // Articulación real en 2 segmentos: Cadera -> Rodilla (con flexión orgánica en fase de balanceo)
       const cy = Math.cos(p.yaw);
       const sy = Math.sin(p.yaw);
+      const lMuslo = 0.41 * e;
+      const caderaY = p.y + rebote + 0.85 * e;
 
-      _cTmp.setHex(p.pantalon);
       for (let lado = 0; lado < 2; lado++) {
         const signo = lado === 0 ? -1 : 1;
-        const offX = 0.098 * signo * e;
-        _pos.set(p.x + cy * offX, p.y + rebote + 0.84 * e, p.z - sy * offX);
-        _euler.set(osc * signo, p.yaw, 0);
-        _quatOsc.setFromEuler(_euler);
-        _mat4.compose(_pos, _quatOsc, _esc);
         const idxP = i * 2 + lado;
-        this.instPierna.setMatrixAt(idxP, _mat4);
-        this.instPierna.setColorAt(idxP, _cTmp);
-        this.instCalzado.setMatrixAt(idxP, _mat4);
+        const offX = (p.usaVestido ? 0.088 : 0.102) * signo * e;
+        const cxHip = p.x + cy * offX;
+        const czHip = p.z - sy * offX;
+
+        const angCadera = sPaso * ampCadera * signo;
+        // Flexión de rodilla hacia atrás al levantar la pierna
+        const faseRodilla = signo < 0 ? -cPaso : cPaso;
+        const flexRodilla = -Math.max(0, faseRodilla) * (esCorredor ? 1.08 : 0.62) * factorMov;
+
+        _pos.set(cxHip, caderaY, czHip);
+        _euler.set(angCadera, p.yaw, 0);
+        _quat2.setFromEuler(_euler);
+        _mat4.compose(_pos, _quat2, _esc);
+        this.instMuslo.setMatrixAt(idxP, _mat4);
+        _cTmp.setHex(p.pantalon);
+        this.instMuslo.setColorAt(idxP, _cTmp);
+
+        // Posición exacta de la rodilla rotada por la cadera
+        _vLocal.set(0, -lMuslo, 0).applyQuaternion(_quat2);
+        _pos.set(cxHip + _vLocal.x, caderaY + _vLocal.y, czHip + _vLocal.z);
+        _euler.set(angCadera + flexRodilla, p.yaw, 0);
+        _quat2.setFromEuler(_euler);
+        _mat4.compose(_pos, _quat2, _esc);
+        this.instPantorrilla.setMatrixAt(idxP, _mat4);
+        _cTmp.setHex(p.colorPantorrilla);
+        this.instPantorrilla.setColorAt(idxP, _cTmp);
+
+        if (p.usaBotas) {
+          this.instBotas.setMatrixAt(idxP, _mat4);
+          ocultarIndice(this.instTenis, idxP);
+        } else {
+          this.instTenis.setMatrixAt(idxP, _mat4);
+          ocultarIndice(this.instBotas, idxP);
+        }
       }
 
-      _cTmp.setHex(p.camisa);
+      // Articulación real en 2 segmentos: Hombro (manga) -> Codo (antebrazo y mano en tono de piel real)
+      const lBrazoSup = 0.27 * e;
+      const hombroY = p.y + rebote + (p.usaVestido ? 1.35 : 1.38) * e;
+      const radioHombro = (p.usaVestido ? 0.185 : 0.212) * e;
+      const cyT = Math.cos(yawTorso);
+      const syT = Math.sin(yawTorso);
+
       for (let lado = 0; lado < 2; lado++) {
         const signo = lado === 0 ? -1 : 1;
-        const offX = 0.218 * signo * e;
-        _pos.set(p.x + cy * offX, p.y + rebote + 1.37 * e, p.z - sy * offX);
-        const angBrazo = esVendedor
-          ? 0.92
-          : p.llevaBolsa && lado === 1
-            ? 0.14
-            : -osc * (esCorredor ? 1.15 : 0.85) * signo;
-        _euler.set(angBrazo, p.yaw, 0);
-        _quatOsc.setFromEuler(_euler);
-        _mat4.compose(_pos, _quatOsc, _esc);
         const idxB = i * 2 + lado;
-        this.instBrazo.setMatrixAt(idxB, _mat4);
-        this.instBrazo.setColorAt(idxB, _cTmp);
+        const offX = radioHombro * signo;
+        const hx = p.x + cyT * offX;
+        const hz = p.z - syT * offX;
+
+        let angHombro;
+        let flexCodo;
+        if (esVendedor) {
+          angHombro = 0.62;
+          flexCodo = 0.45;
+        } else if (p.llevaBolsa && lado === 1) {
+          angHombro = 0.08 + sPaso * 0.06 * factorMov;
+          flexCodo = 0.18;
+        } else {
+          angHombro = -sPaso * (esCorredor ? 0.96 : 0.54) * factorMov * signo;
+          const faseCodo = signo < 0 ? -sPaso : sPaso;
+          flexCodo = esCorredor
+            ? 0.92 + Math.max(0, faseCodo) * 0.42 * factorMov
+            : 0.16 + Math.max(0, faseCodo) * 0.34 * factorMov;
+        }
+
+        _pos.set(hx, hombroY, hz);
+        _euler.set(angHombro, yawTorso, signo * 0.055);
+        _quat2.setFromEuler(_euler);
+        _mat4.compose(_pos, _quat2, _esc);
+        this.instBrazoSup.setMatrixAt(idxB, _mat4);
+        _cTmp.setHex(p.camisa);
+        this.instBrazoSup.setColorAt(idxB, _cTmp);
+
+        // Posición exacta del codo para unir el antebrazo de piel
+        _vLocal.set(0, -lBrazoSup, 0).applyQuaternion(_quat2);
+        _pos.set(hx + _vLocal.x, hombroY + _vLocal.y, hz + _vLocal.z);
+        _euler.set(angHombro + flexCodo, yawTorso, signo * 0.03);
+        _quat2.setFromEuler(_euler);
+        _mat4.compose(_pos, _quat2, _esc);
+        this.instAntebrazo.setMatrixAt(idxB, _mat4);
+        _cTmp.setHex(p.piel);
+        this.instAntebrazo.setColorAt(idxB, _cTmp);
       }
     }
 
-    this.instTorso.count = n;
-    this.instGala.count = n;
+    this.instTorsoHombre.count = n;
+    this.instTorsoVestido.count = n;
+    this.instCinturon.count = n;
     this.instPiel.count = n;
-    this.instCabello.count = n;
+    this.instCabelloCorto.count = n;
+    this.instCabelloLargo.count = n;
     this.instSombrero.count = n;
     this.instGorra.count = n;
     this.instGafas.count = n;
     this.instMaleta.count = n;
     this.instBolsa.count = n;
     this.instCarreta.count = n;
-    this.instPierna.count = n * 2;
-    this.instCalzado.count = n * 2;
-    this.instBrazo.count = n * 2;
+    this.instMuslo.count = n * 2;
+    this.instPantorrilla.count = n * 2;
+    this.instTenis.count = n * 2;
+    this.instBotas.count = n * 2;
+    this.instBrazoSup.count = n * 2;
+    this.instAntebrazo.count = n * 2;
 
     if (n > 0) {
       for (const im of this.todasInst) im.instanceMatrix.needsUpdate = true;
       for (const im of [
-        this.instTorso,
+        this.instTorsoHombre,
+        this.instTorsoVestido,
         this.instPiel,
-        this.instCabello,
+        this.instCabelloCorto,
+        this.instCabelloLargo,
         this.instGorra,
         this.instMaleta,
         this.instBolsa,
-        this.instPierna,
-        this.instBrazo,
+        this.instMuslo,
+        this.instPantorrilla,
+        this.instBrazoSup,
+        this.instAntebrazo,
       ]) {
         if (im.instanceColor) im.instanceColor.needsUpdate = true;
       }

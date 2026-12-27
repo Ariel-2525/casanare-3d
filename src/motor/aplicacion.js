@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import gsap from 'gsap';
 import {
   calidadInicial,
   esDispositivoMovil,
@@ -7,6 +8,7 @@ import {
   obtenerNiebla,
 } from './calidad.js';
 import { cargarIndice, cargarManifest, cargarMinimapa } from './carga.js';
+import { GestorPostprocesado, configurarRimAmbiente } from './efectos.js';
 import { ControladorEntrada } from './entrada.js';
 import {
   AMBIENTES,
@@ -239,7 +241,8 @@ export class AplicacionCasanare {
       this.mundo,
       this.calidad,
       this.entornoRT?.texture || null,
-      this.texturas.telaElegante
+      this.texturas.telaElegante,
+      this.texturas.telaRelieve
     );
     this.fauna = new SistemaFauna(
       this.escena,
@@ -280,6 +283,10 @@ export class AplicacionCasanare {
       this.controls.dispose();
       this.controls = null;
     }
+    if (this.post) {
+      this.post.disponer();
+      this.post = null;
+    }
     if (this.entornoRT) {
       this.entornoRT.dispose();
       this.entornoRT = null;
@@ -301,11 +308,20 @@ export class AplicacionCasanare {
       antialias: this.calidad.antialias,
       powerPreference: 'high-performance',
       alpha: false,
+      stencil: false,
     });
     this.renderizador.outputColorSpace = THREE.SRGBColorSpace;
     this.renderizador.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderizador.toneMappingExposure = this.ambiente.exposicion;
     this.renderizador.setSize(window.innerWidth, window.innerHeight);
+
+    this.post = new GestorPostprocesado(
+      this.renderizador,
+      this.escena,
+      this.camara,
+      this.calidad,
+      this.ambiente
+    );
 
     this._regenerarEntorno();
 
@@ -356,25 +372,45 @@ export class AplicacionCasanare {
       this.cielo.uniforms.uSolDir.value.set(...amb.dirSol).normalize();
       this.cielo.uniforms.uSolColor.value.setHex(amb.colorSol);
       if (this.cielo.uniforms.uNoche) {
-        this.cielo.uniforms.uNoche.value = amb.esNoche ?? 0.0;
+        gsap.to(this.cielo.uniforms.uNoche, {
+          value: amb.esNoche ?? 0.0,
+          duration: 0.65,
+          ease: 'power2.out',
+          overwrite: true,
+        });
       }
     }
 
     this.luzHemisferio.color.setHex(amb.hemisferioCielo);
     this.luzHemisferio.groundColor.setHex(amb.hemisferioSuelo);
-    this.luzHemisferio.intensity = amb.intensidadHemi;
+    gsap.to(this.luzHemisferio, {
+      intensity: amb.intensidadHemi,
+      duration: 0.65,
+      ease: 'power2.out',
+      overwrite: true,
+    });
 
     this.luzSol.color.setHex(amb.colorSol);
-    this.luzSol.intensity = amb.intensidadSol;
+    gsap.to(this.luzSol, {
+      intensity: amb.intensidadSol,
+      duration: 0.65,
+      ease: 'power2.out',
+      overwrite: true,
+    });
     this.luzSol.position.set(
       amb.dirSol[0] * 420,
       amb.dirSol[1] * 420,
       amb.dirSol[2] * 420
     );
 
+    configurarRimAmbiente(amb);
+
     if (this.renderizador) {
       this.renderizador.toneMappingExposure = amb.exposicion;
       this._regenerarEntorno();
+    }
+    if (this.post) {
+      this.post.actualizarAmbiente(amb);
     }
     if (this.mundo) {
       this.mundo.establecerAmbienteLuz(amb);
@@ -408,6 +444,9 @@ export class AplicacionCasanare {
         this.luzSol.shadow.map = null;
       }
     }
+    if (this.post) {
+      this.post.redimensionar(window.innerWidth, Math.max(1, window.innerHeight));
+    }
     this._actualizarAtmosfera();
 
     for (const btn of this.dom.botonesCalidad) {
@@ -430,6 +469,8 @@ export class AplicacionCasanare {
       this.controls.target.copy(targetPrev);
       this.camara.position.copy(posPrev);
       this.controls.update();
+    } else if (this.post) {
+      this.post._construir(this.calidad, this.ambiente);
     }
     this._aplicarCalidadAlRender();
     if (this.trafico) this.trafico.cambiarCalidad(this.calidad);
@@ -518,8 +559,18 @@ export class AplicacionCasanare {
     if (this.modo !== 'explorador') return;
     this.indicePresetCam = (this.indicePresetCam + 1) % PRESETS_CAMARA.length;
     const preset = PRESETS_CAMARA[this.indicePresetCam];
-    this.camExplorador.pitch = preset.pitchBase;
-    this.zoomExplorador = 1.0;
+    gsap.to(this.camExplorador, {
+      pitch: preset.pitchBase,
+      duration: 0.48,
+      ease: 'power3.out',
+      overwrite: true,
+    });
+    gsap.to(this, {
+      zoomExplorador: 1.0,
+      duration: 0.48,
+      ease: 'power3.out',
+      overwrite: 'auto',
+    });
     this._actualizarEtiquetaCamara();
     this._mostrarToast(`Cámara: ${preset.nombre}`);
   }
@@ -1439,11 +1490,18 @@ export class AplicacionCasanare {
       this._actualizarTelemetria();
     }
 
-    this.renderizador.render(this.escena, this.camara);
+    if (this.post && this.post.activo) {
+      this.post.renderizar(dt);
+    } else {
+      this.renderizador.render(this.escena, this.camara);
+    }
   }
 
   disponer() {
     cancelAnimationFrame(this._rafId);
+    gsap.killTweensOf(this.luzHemisferio);
+    gsap.killTweensOf(this.luzSol);
+    gsap.killTweensOf(this.camExplorador);
     if (this.entrada) this.entrada.disponer();
     if (this.trafico) this.trafico.disponer();
     if (this.peatones) this.peatones.disponer();
@@ -1451,6 +1509,7 @@ export class AplicacionCasanare {
     if (this.mundo) this.mundo.disponer();
     if (this.personajes) this.personajes.disponer();
     if (this.controls) this.controls.dispose();
+    if (this.post) this.post.disponer();
     if (this.entornoRT) this.entornoRT.dispose();
     if (this.cielo) {
       this.cielo.mesh.geometry.dispose();

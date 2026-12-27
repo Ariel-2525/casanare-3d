@@ -1709,66 +1709,121 @@ function texturaSombraContacto() {
 }
 
 /**
- * Trama fina de lino y sastrería elegante (mapa neutral para teñir con color/instanceColor).
+ * Textura HD 512px de tejido moderno y sastrería suave (sin patrón cuadriculado).
+ * Incluye sombreado orgánico de caída de prenda y micro-trama fina de algodón/lino.
  */
 function texturaTelaElegante(anisotropia) {
   return crearCanvasTex(
-    256,
-    256,
+    512,
+    512,
     (ctx, w, h) => {
       const rand = prng(911);
-      ctx.fillStyle = '#f3f2ef';
+      ctx.fillStyle = '#f5f4f1';
       ctx.fillRect(0, 0, w, h);
 
-      // Urdimbre y trama muy fina de lino natural
-      for (let y = 0; y < h; y += 3) {
-        ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(130,124,112,0.06)';
-        ctx.fillRect(0, y, w, 1);
+      // Pliegues suaves verticales y diagonales de tela natural (caída realista)
+      for (let i = 0; i < 18; i++) {
+        const cx = (i / 18) * w;
+        const grad = ctx.createLinearGradient(cx - 24, 0, cx + 24, 0);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.5, i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(65,58,50,0.055)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(cx - 24, 0, 48, h);
       }
-      for (let x = 0; x < w; x += 3) {
-        ctx.fillStyle = x % 6 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(120,115,105,0.05)';
-        ctx.fillRect(x, 0, 1, h);
-      }
-      // Variación muy suave de fibras de tela
-      for (let i = 0; i < 1800; i++) {
+
+      // Micro-fibra suave de algodón / lino sin líneas pixeladas
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 4800; i++) {
         const x = rand() * w;
         const y = rand() * h;
-        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(60,55,48,0.06)';
-        ctx.fillRect(x, y, 2, 1);
+        const len = 3 + rand() * 7;
+        const horiz = rand() > 0.5;
+        ctx.strokeStyle = rand() > 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(72,66,58,0.045)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(horiz ? x + len : x, horiz ? y : y + len);
+        ctx.stroke();
       }
     },
-    { anisotropia: Math.min(4, anisotropia) }
+    { anisotropia: Math.min(8, anisotropia) }
   );
 }
 
 /**
- * Pelaje orgánico suave para fauna (perros, ardillas, capibaras) — tono neutro multiplicable.
+ * Mapa de relieve suave para tela de vestuario (pliegues orgánicos y micro-textura).
  */
-function texturaPelajeOrganico(anisotropia) {
+function texturaTelaRelieve(anisotropia) {
   return crearCanvasTex(
     256,
     256,
     (ctx, w, h) => {
+      const rand = prng(914);
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 14; i++) {
+        const x = (i / 14) * w;
+        const g = ctx.createLinearGradient(x - 16, 0, x + 16, 0);
+        g.addColorStop(0, 'rgba(128,128,128,0)');
+        g.addColorStop(0.5, i % 2 === 0 ? 'rgba(165,165,165,0.35)' : 'rgba(95,95,95,0.35)');
+        g.addColorStop(1, 'rgba(128,128,128,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(x - 16, 0, 32, h);
+      }
+      for (let i = 0; i < 1800; i++) {
+        const v = Math.floor(116 + rand() * 26);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(rand() * w, rand() * h, 2, 2);
+      }
+    },
+    { srgb: false, anisotropia: Math.min(4, anisotropia) }
+  );
+}
+
+/**
+ * Pelaje orgánico HD 512px para fauna (perros, ardillas, capibaras) — acabado aterciopelado.
+ */
+function texturaPelajeOrganico(anisotropia) {
+  return crearCanvasTex(
+    512,
+    512,
+    (ctx, w, h) => {
       const rand = prng(912);
-      ctx.fillStyle = '#ece9e4';
+      ctx.fillStyle = '#f0ede7';
       ctx.fillRect(0, 0, w, h);
 
+      // Manchas suaves tonales para evitar aspecto uniforme plástico
+      for (let i = 0; i < 65; i++) {
+        const cx = rand() * w;
+        const cy = rand() * h;
+        const rad = 22 + rand() * 54;
+        const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+        const claro = rand() > 0.45;
+        g.addColorStop(0, claro ? 'rgba(255,252,245,0.16)' : 'rgba(60,44,30,0.12)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       ctx.lineCap = 'round';
-      for (let i = 0; i < 4200; i++) {
+      for (let i = 0; i < 7500; i++) {
         const x = rand() * w;
         const y = rand() * h;
-        const len = 3 + rand() * 6;
-        const ang = Math.PI * 0.5 + (rand() - 0.5) * 0.45;
+        const len = 5 + rand() * 10;
+        const ang = Math.PI * 0.5 + (rand() - 0.5) * 0.36;
         ctx.strokeStyle =
-          rand() > 0.48 ? 'rgba(255,255,255,0.22)' : 'rgba(52,38,24,0.16)';
-        ctx.lineWidth = 1.0 + rand() * 0.8;
+          rand() > 0.48 ? 'rgba(255,255,255,0.20)' : 'rgba(52,38,24,0.13)';
+        ctx.lineWidth = 1.2 + rand() * 0.9;
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
         ctx.stroke();
       }
     },
-    { anisotropia: Math.min(4, anisotropia) }
+    { anisotropia: Math.min(8, anisotropia) }
   );
 }
 
@@ -1817,6 +1872,7 @@ export function crearBancoTexturas(anisotropia = 8) {
     valla2: texturaVallaPublicitaria(2, anisotropia),
     valla3: texturaVallaPublicitaria(3, anisotropia),
     telaElegante: texturaTelaElegante(anisotropia),
+    telaRelieve: texturaTelaRelieve(anisotropia),
     pelajeOrganico: texturaPelajeOrganico(anisotropia),
     mobiliarioRelieve: texturaRelieveMobiliario(anisotropia),
     loteUrbano: texturaLoteUrbano(anisotropia),
