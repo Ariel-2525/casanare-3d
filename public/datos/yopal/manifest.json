@@ -1,0 +1,72 @@
+{
+  "id": "yopal",
+  "nombre": "Yopal",
+  "descripcion": "Capital de Casanare, extendida entre el piedemonte y la margen del río Cravo Sur.",
+  "atajo": "3",
+  "origen": {
+    "lat": 5.3378,
+    "lon": -72.3958,
+    "nombre": "Centro de Yopal",
+    "alturaBase": 337.22
+  },
+  "proyeccion": {
+    "metrosLat": 111320.0,
+    "metrosLon": 110837.2654,
+    "celda": 256,
+    "muestrasTerreno": 17
+  },
+  "limites": {
+    "minX": -4096,
+    "maxX": 4608,
+    "minZ": -2560,
+    "maxZ": 6144,
+    "minCx": -16,
+    "maxCx": 17,
+    "minCz": -10,
+    "maxCz": 23
+  },
+  "puntos": [
+    {
+      "nombre": "Centro de Yopal",
+      "lat": 5.3378,
+      "lon": -72.3958,
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "nombre": "Alcaldía de Yopal",
+      "lat": 5.340046,
+      "lon": -72.401596,
+      "x": -642.4,
+      "z": -250.0
+    },
+    {
+      "nombre": "Parque Santander",
+      "lat": 5.349389,
+      "lon": -72.400755,
+      "x": -549.2,
+      "z": -1290.1
+    },
+    {
+      "nombre": "Parque La Iguana",
+      "lat": 5.35469,
+      "lon": -72.402738,
+      "x": -769.0,
+      "z": -1880.2
+    }
+  ],
+  "estadisticas": {
+    "celdas": 1156,
+    "edificios": 34873,
+    "manzanas": 2817,
+    "aceras": 19386,
+    "vias": 3532,
+    "fuentes": {
+      "osm": 10654,
+      "microsoft": 6878,
+      "open-buildings": 16471,
+      "relleno": 870
+    }
+  },
+  "generado": "2026-12-27T15:47:33.029771+00:00"
+}

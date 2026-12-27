@@ -1,0 +1,54 @@
+{
+  "nombre": "Casanare 3D",
+  "generado": "2026-12-27T15:47:33.445072+00:00",
+  "ciudades": [
+    {
+      "id": "tauramena",
+      "nombre": "Tauramena",
+      "descripcion": "Casco urbano en el piedemonte casanareño, junto al Parque Centenario.",
+      "atajo": "1",
+      "origen": {
+        "lat": 5.01653,
+        "lon": -72.75151,
+        "nombre": "Parque Centenario",
+        "alturaBase": 464.59
+      },
+      "celdas": 272,
+      "edificios": 7594,
+      "manzanas": 455,
+      "aceras": 3619
+    },
+    {
+      "id": "aguazul",
+      "nombre": "Aguazul",
+      "descripcion": "Cabecera urbana sobre la vía Marginal de la Selva, alrededor del Parque Los Canaguaros.",
+      "atajo": "2",
+      "origen": {
+        "lat": 5.17076,
+        "lon": -72.55086,
+        "nombre": "Parque Los Canaguaros",
+        "alturaBase": 282.49
+      },
+      "celdas": 361,
+      "edificios": 10499,
+      "manzanas": 624,
+      "aceras": 4442
+    },
+    {
+      "id": "yopal",
+      "nombre": "Yopal",
+      "descripcion": "Capital de Casanare, extendida entre el piedemonte y la margen del río Cravo Sur.",
+      "atajo": "3",
+      "origen": {
+        "lat": 5.3378,
+        "lon": -72.3958,
+        "nombre": "Centro de Yopal",
+        "alturaBase": 337.22
+      },
+      "celdas": 1156,
+      "edificios": 34873,
+      "manzanas": 2817,
+      "aceras": 19386
+    }
+  ]
+}

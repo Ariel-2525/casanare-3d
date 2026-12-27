@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <meta
+      name="description"
+      content="Casanare 3D: visor cartográfico 3D y juego de exploración urbana con datos abiertos para Tauramena, Aguazul y Yopal (Casanare, Colombia)."
+    />
+    <title>Casanare 3D — Tauramena, Aguazul y Yopal</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="stylesheet" href="./src/estilos.css" />
+  </head>
+  <body>
+    <div id="escenario" class="escenario" aria-live="off"></div>
+
+    <!-- Error fatal (ej. sin WebGL 2 o sin datos cartográficos) -->
+    <section id="error-fatal" class="pantalla-error" hidden role="alert">
+      <div class="tarjeta-error">
+        <p class="ceja">Casanare · Colombia</p>
+        <h1 id="error-titulo">No se pudo iniciar Casanare 3D</h1>
+        <p id="error-detalle"></p>
+      </div>
+    </section>
+
+    <!-- Portada de selección de municipio -->
+    <main id="portada" class="portada">
+      <div class="portada-interior">
+        <header class="portada-encabezado">
+          <p class="ceja">Casanare · Colombia</p>
+          <h1 class="portada-titulo">Casanare 3D</h1>
+          <p class="portada-lema">
+            Recorre las calles reales de Tauramena, Aguazul y Yopal a pie, en bicicleta,
+            en Spark GT o en avioneta, o inspecciona cada casco urbano desde el visor aéreo.
+          </p>
+        </header>
+
+        <section
+          id="lista-ciudades"
+          class="lista-ciudades"
+          aria-label="Seleccionar municipio de Casanare"
+        >
+          <p class="portada-cargando">Cargando índice de municipios…</p>
+        </section>
+
+        <footer class="portada-atribucion">
+          <p>
+            <strong>Datos abiertos independientes (sin claves ni APIs de pago):</strong>
+            OpenStreetMap (© colaboradores de OpenStreetMap, licencia ODbL),
+            Microsoft Global ML Building Footprints,
+            Google Open Buildings v3 (confianza ≥ 0,70) y
+            relieve Terrarium (SRTM NASA/USGS y fuentes abiertas).
+          </p>
+        </footer>
+      </div>
+    </main>
+
+    <!-- HUD en sesión -->
+    <div id="hud" class="hud" hidden>
+      <!-- Barra superior -->
+      <header class="hud-barra-superior">
+        <div class="hud-grupo-izq">
+          <button
+            id="btn-municipios"
+            type="button"
+            class="btn-hud btn-primario"
+          >
+            Municipios
+          </button>
+          <span id="hud-nombre-ciudad" class="badge-ciudad">Municipio</span>
+          <button
+            id="btn-modo"
+            type="button"
+            class="btn-hud btn-oro"
+          >
+            Visor aéreo
+          </button>
+        </div>
+
+        <div class="hud-grupo-der solo-escritorio">
+          <div class="selector-calidad" role="group" aria-label="Hora del día">
+            <button type="button" class="btn-seg activo" data-ambiente="dia" aria-pressed="true">Día</button>
+            <button type="button" class="btn-seg" data-ambiente="manana" aria-pressed="false">Mañana</button>
+            <button type="button" class="btn-seg" data-ambiente="atardecer" aria-pressed="false">Atardecer</button>
+          </div>
+          <div class="selector-calidad" role="group" aria-label="Calidad gráfica">
+            <button type="button" class="btn-seg" data-calidad="bajo" aria-pressed="false">Bajo</button>
+            <button type="button" class="btn-seg activo" data-calidad="medio" aria-pressed="true">Medio</button>
+            <button type="button" class="btn-seg" data-calidad="alto" aria-pressed="false">Alto</button>
+          </div>
+          <button
+            id="btn-ayuda"
+            type="button"
+            class="btn-hud"
+            aria-expanded="false"
+            aria-controls="panel-ayuda"
+          >
+            Controles
+          </button>
+        </div>
+      </header>
+
+      <!-- Panel de ayuda (solo escritorio) -->
+      <aside id="panel-ayuda" class="panel-ayuda solo-escritorio" hidden>
+        <h2>Controles de escritorio</h2>
+        <ul>
+          <li><strong>W A S D / Flechas:</strong> moverse o desplazar el visor aéreo</li>
+          <li><strong>Arrastrar ratón / Rueda:</strong> girar cámara y acercar o alejar</li>
+          <li><strong>C:</strong> cambiar ángulo de cámara (Seguimiento / Cercana / Panorámica)</li>
+          <li><strong>Mayús:</strong> correr a pie</li>
+          <li><strong>R / Espacio · F / Ctrl:</strong> subir y bajar en avioneta</li>
+          <li><strong>Clic / Doble clic aéreo:</strong> inspeccionar edificio / bajar a la calle</li>
+          <li><strong>1, 2, 3 · M · Escape:</strong> cambiar municipio · alternar modo · cerrar ficha</li>
+        </ul>
+      </aside>
+
+      <!-- Columna izquierda: ubicación + puntos clave (solo escritorio) -->
+      <div class="hud-columna-izq">
+        <section class="tarjeta-ubicacion" aria-label="Ubicación actual">
+          <div class="ubicacion-fila">
+            <span class="ubicacion-clave">Coords</span>
+            <span id="tel-coords" class="ubicacion-valor">—</span>
+          </div>
+          <div class="ubicacion-fila ubicacion-doble">
+            <div>
+              <span class="ubicacion-clave">Altura</span>
+              <span id="tel-altura" class="ubicacion-valor">—</span>
+            </div>
+            <div>
+              <span class="ubicacion-clave">Celda</span>
+              <span id="tel-celda" class="ubicacion-valor">—</span>
+            </div>
+          </div>
+          <div id="fila-velocidad" class="ubicacion-fila ubicacion-velocidad">
+            <span class="ubicacion-clave">Velocidad y rumbo</span>
+            <span id="tel-velocidad" class="ubicacion-valor">0 km/h · N</span>
+          </div>
+        </section>
+
+        <section
+          class="tarjeta-puntos solo-escritorio"
+          aria-label="Saltar a puntos clave"
+        >
+          <p class="puntos-titulo">Puntos clave</p>
+          <div id="lista-puntos" class="lista-puntos"></div>
+        </section>
+      </div>
+
+      <!-- Minimapa 2D -->
+      <aside class="tarjeta-minimapa" aria-label="Minimapa urbano">
+        <canvas id="minimapa-canvas" width="168" height="168"></canvas>
+      </aside>
+
+      <!-- Aviso de carga de celdas y avisos breves -->
+      <div id="aviso-carga" class="aviso-carga" hidden role="status">
+        Cargando celdas…
+      </div>
+      <div id="toast" class="toast" hidden role="status"></div>
+
+      <!-- Selector de desplazamiento y ángulo de cámara (solo en modo explorador) -->
+      <nav
+        id="barra-vehiculos"
+        class="barra-inferior barra-vehiculos"
+        aria-label="Modo de desplazamiento"
+      >
+        <button type="button" class="btn-modo-veh activo" data-vehiculo="a_pie" aria-pressed="true">
+          <svg class="ico-veh" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M9 21l1.5-6-2-2.2 1.8-3.8c.5-1 1.6-1.5 2.7-1.1l2.8 1.2 1.7 3.2-1.8 1-1.2-2.2-1.2-.5-1.1 2.7 2.8 3.2V21h-2.1v-4.2l-1.9-2.1L11.2 21H9z"/></svg>
+          <span>A pie</span>
+        </button>
+        <button type="button" class="btn-modo-veh" data-vehiculo="bicicleta" aria-pressed="false">
+          <svg class="ico-veh" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="17" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 17l4.5-7h5.2L18 17M10.5 10l2.2 7M14 7h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Bicicleta</span>
+        </button>
+        <button type="button" class="btn-modo-veh" data-vehiculo="auto" aria-pressed="false">
+          <svg class="ico-veh" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14l1.7-4.8A2.5 2.5 0 018.1 7.5h7.8a2.5 2.5 0 012.4 1.7L20 14v4h-2v-1.5H6V18H4v-4zm3.2-2h9.6l-.9-2.5H8.1L7.2 12z"/><circle cx="7.5" cy="14.5" r="1.2"/><circle cx="16.5" cy="14.5" r="1.2"/></svg>
+          <span>Spark GT</span>
+        </button>
+        <button type="button" class="btn-modo-veh" data-vehiculo="avioneta" aria-pressed="false">
+          <svg class="ico-veh" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14v-2l-8-4.5V3.5a1.5 1.5 0 00-3 0v4L2 12v2l8-2.2v5.4L7.5 19v1.5L12 19.2l4.5 1.3V19L14 17.2v-5.4L21 14z"/></svg>
+          <span>Avioneta</span>
+        </button>
+        <button id="btn-camara" type="button" class="btn-modo-veh btn-camara-hud">
+          Cámara: Seguimiento
+        </button>
+      </nav>
+
+      <!-- Barra aérea compacta (solo en visor aéreo) -->
+      <nav
+        id="barra-aerea"
+        class="barra-inferior barra-aerea"
+        hidden
+        aria-label="Herramientas del visor aéreo"
+      >
+        <button id="btn-aereo-arrastrar" type="button" class="btn-aereo activo" aria-pressed="true">Arrastrar</button>
+        <button id="btn-aereo-orbitar" type="button" class="btn-aereo" aria-pressed="false">Orbitar</button>
+        <button id="btn-aereo-zoom-mas" type="button" class="btn-aereo">Zoom +</button>
+        <button id="btn-aereo-zoom-menos" type="button" class="btn-aereo">Zoom −</button>
+        <button id="btn-aereo-norte" type="button" class="btn-aereo">Norte</button>
+        <button id="btn-aereo-inspeccionar" type="button" class="btn-aereo btn-aereo-oro">Inspeccionar</button>
+      </nav>
+
+      <!-- Controles táctiles exclusivos de celular -->
+      <div id="joystick-wrap" class="joystick-wrap solo-movil" aria-hidden="true">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-perilla" class="joystick-perilla"></div>
+        </div>
+      </div>
+
+      <div id="controles-altura" class="controles-altura solo-movil" hidden>
+        <button id="btn-subir" type="button" class="btn-altura">Subir</button>
+        <button id="btn-bajar" type="button" class="btn-altura">Bajar</button>
+      </div>
+    </div>
+
+    <!-- Modal de inspección de edificio -->
+    <div
+      id="modal-edificio"
+      class="modal-fondo"
+      hidden
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-titulo"
+    >
+      <div class="modal-caja">
+        <div class="modal-encabezado">
+          <h2 id="modal-titulo">Edificación</h2>
+          <button
+            id="modal-cerrar"
+            type="button"
+            class="modal-cerrar"
+            aria-label="Cerrar ficha"
+          >
+            ×
+          </button>
+        </div>
+        <dl id="modal-detalles" class="modal-detalles"></dl>
+        <div class="modal-acciones">
+          <button
+            id="modal-explorar-aqui"
+            type="button"
+            class="btn-modal-explorar"
+          >
+            Explorar aquí
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

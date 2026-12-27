@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Casanare 3D">
+  <defs>
+    <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#10281f"/>
+      <stop offset="100%" stop-color="#1e563f"/>
+    </linearGradient>
+    <linearGradient id="oro" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f2c45a"/>
+      <stop offset="100%" stop-color="#d48c2b"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#cielo)"/>
+  <circle cx="46" cy="18" r="8" fill="url(#oro)"/>
+  <path d="M6 42 L20 28 L33 37 L46 25 L58 39 L58 54 L6 54 Z" fill="#2c7a56"/>
+  <path d="M12 46 L25 36 L39 43 L54 34 L58 54 L6 54 Z" fill="#e2b45a" opacity="0.28"/>
+  <path d="M14 54 L26 42 L34 42 L26 54 Z" fill="#f7eedc"/>
+  <rect x="28" y="34" width="9" height="12" rx="1" fill="#f7eedc"/>
+  <polygon points="27,34 32.5,29 38,34" fill="#c95b3c"/>
+  <rect x="39" y="38" width="8" height="8" rx="1" fill="#e9d8b8"/>
+  <polygon points="38,38 43,34 48,38" fill="#c95b3c"/>
+</svg>

@@ -1,0 +1,1775 @@
+import * as THREE from 'three';
+import {
+  FACHADAS_COMERCIO,
+  FACHADAS_EQUIPAMIENTO,
+  FACHADAS_INDUSTRIAL,
+  FACHADAS_VIVIENDA,
+  PALETA,
+  elegirDeLista,
+  hashCoordenada,
+} from './estilo.js';
+import {
+  areaAnillo,
+  centroideAnillo,
+  limitesAnillo,
+  puntoEnAnillo,
+  puntoMasCercanoEnSegmento,
+} from './proyeccion.js';
+import { crearSpriteEtiqueta } from './texturas.js';
+
+export const ANCHO_VIA_3D = {
+  primaria: 10.6,
+  secundaria: 8.8,
+  terciaria: 7.4,
+  residencial: 6.2,
+  servicio: 4.4,
+  peatonal: 2.6,
+};
+
+const _colorTmp = new THREE.Color();
+
+export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = null) {
+  const alto = calidad.id === 'alto';
+  const conRelieve = Boolean(calidad.mapasRelieve);
+
+  const mkStd = (opts) =>
+    new THREE.MeshStandardMaterial({
+      roughness: 0.86,
+      metalness: 0.02,
+      ...opts,
+    });
+
+  return {
+    terreno: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: texturas.terreno,
+    }),
+    agua: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: texturas.agua,
+      bumpMap: alto ? texturas.aguaRelieve : null,
+      bumpScale: 0.14,
+      roughness: 0.14,
+      metalness: 0.22,
+      envMap,
+      envMapIntensity: 1.45,
+      transparent: true,
+      opacity: 0.92,
+    }),
+    manzana: new THREE.MeshLambertMaterial({
+      color: PALETA.manzana,
+      map: texturas.loteUrbano,
+    }),
+    parque: new THREE.MeshLambertMaterial({
+      color: PALETA.parque,
+      map: texturas.pastoParque,
+    }),
+    plaza: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      map: texturas.peatonal,
+    }),
+    cancha: new THREE.MeshLambertMaterial({
+      color: PALETA.cancha,
+    }),
+    verde: new THREE.MeshLambertMaterial({
+      color: PALETA.verdeNatural,
+      map: texturas.pastoParque,
+    }),
+    viaPrincipal: alto
+      ? mkStd({
+          color: 0xffffff,
+          map: texturas.asfaltoPrincipal,
+          bumpMap: texturas.asfaltoRelieve,
+          bumpScale: 0.04,
+          roughness: 0.76,
+          metalness: 0.04,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          map: texturas.asfaltoPrincipal,
+        }),
+    viaLocal: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      map: texturas.asfaltoLocal,
+    }),
+    viaJunta: new THREE.MeshLambertMaterial({
+      color: PALETA.asfaltoLocal,
+    }),
+    pasoCebra: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      map: texturas.pasoCebra,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+    viaPeatonal: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      map: texturas.peatonal,
+    }),
+    acera: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      map: texturas.acera,
+    }),
+    sardinel: new THREE.MeshLambertMaterial({
+      color: PALETA.sardinel,
+    }),
+    zocalo: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+    }),
+    medianera: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: texturas.medianera,
+    }),
+    // Fachadas arquitectónicas HD con reflexión selectiva en ventanales
+    fachadaVivienda: mkStd({
+      color: 0xffffff,
+      vertexColors: true,
+      map: texturas.fachadaVivienda,
+      roughnessMap: conRelieve ? texturas.fachadaViviendaRug : null,
+      roughness: conRelieve ? 0.94 : 0.82,
+      metalness: conRelieve ? 0.08 : 0.02,
+      envMap: conRelieve ? envMap : null,
+      envMapIntensity: conRelieve ? 1.05 : 0.0,
+    }),
+    fachadaComercio: mkStd({
+      color: 0xffffff,
+      vertexColors: true,
+      map: texturas.fachadaComercio,
+      roughnessMap: conRelieve ? texturas.fachadaComercioRug : null,
+      roughness: conRelieve ? 0.92 : 0.78,
+      metalness: conRelieve ? 0.12 : 0.04,
+      envMap: conRelieve ? envMap : null,
+      envMapIntensity: conRelieve ? 1.2 : 0.0,
+    }),
+    fachadaEquipamiento: mkStd({
+      color: 0xffffff,
+      vertexColors: true,
+      map: texturas.fachadaEquipamiento,
+      roughnessMap: conRelieve ? texturas.fachadaEquipamientoRug : null,
+      roughness: conRelieve ? 0.92 : 0.8,
+      metalness: conRelieve ? 0.1 : 0.03,
+      envMap: conRelieve ? envMap : null,
+      envMapIntensity: conRelieve ? 1.15 : 0.0,
+    }),
+    fachadaIndustrial: mkStd({
+      color: 0xffffff,
+      vertexColors: true,
+      map: texturas.fachadaIndustrial,
+      roughness: 0.68,
+      metalness: 0.2,
+    }),
+    teja: mkStd({
+      color: 0xffffff,
+      vertexColors: true,
+      map: texturas.teja,
+      bumpMap: alto ? texturas.tejaRelieve : null,
+      bumpScale: 0.12,
+      roughness: 0.84,
+      metalness: 0.02,
+    }),
+    cubiertaZinc: mkStd({
+      color: 0xffffff,
+      vertexColors: true,
+      map: texturas.cubiertaZinc,
+      roughness: 0.54,
+      metalness: 0.34,
+      envMap: conRelieve ? envMap : null,
+      envMapIntensity: conRelieve ? 0.55 : 0.0,
+    }),
+    techoModerno: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: texturas.techoModerno,
+    }),
+    tronco: new THREE.MeshLambertMaterial({ color: PALETA.tronco }),
+    copaArbol: new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }),
+    troncoPalma: new THREE.MeshLambertMaterial({ color: PALETA.troncoPalma }),
+    copaPalma: new THREE.MeshLambertMaterial({ color: PALETA.copaPalma, side: THREE.DoubleSide }),
+    posteMetal: mkStd({
+      color: PALETA.posteMetal,
+      roughness: 0.36,
+      metalness: 0.7,
+      envMap,
+    }),
+    luminaria: new THREE.MeshStandardMaterial({
+      color: PALETA.luminariaDia,
+      emissive: new THREE.Color(PALETA.luminariaNoche),
+      emissiveIntensity: 0.08,
+      roughness: 0.22,
+      metalness: 0.1,
+    }),
+    bancaMadera: new THREE.MeshLambertMaterial({ color: PALETA.bancaMadera }),
+    equipoTecho: new THREE.MeshLambertMaterial({ color: PALETA.equipoTecho }),
+  };
+}
+
+export function disponerMaterialesMundo(mats) {
+  if (!mats) return;
+  for (const m of Object.values(mats)) {
+    if (m && typeof m.dispose === 'function') m.dispose();
+  }
+}
+
+function combinarGeometriasSimples(lista, conColor = false) {
+  const pos = [];
+  const norm = [];
+  const col = [];
+
+  for (const item of lista) {
+    const g = item.geo.index ? item.geo.toNonIndexed() : item.geo.clone();
+    if (item.matriz) g.applyMatrix4(item.matriz);
+    g.computeVertexNormals();
+    const p = g.attributes.position;
+    const n = g.attributes.normal;
+    const cHex = item.color ?? 0xffffff;
+    _colorTmp.setHex(cHex);
+    for (let i = 0; i < p.count; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      norm.push(n.getX(i), n.getY(i), n.getZ(i));
+      if (conColor) col.push(_colorTmp.r, _colorTmp.g, _colorTmp.b);
+    }
+    g.dispose();
+  }
+
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  if (conColor) {
+    out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  }
+  out.computeBoundingSphere();
+  return out;
+}
+
+export function crearGeometriasFloraYMobiliario() {
+  const trPartes = [
+    {
+      geo: new THREE.CylinderGeometry(0.18, 0.34, 3.1, 6),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.55, 0),
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.09, 0.15, 1.5, 5),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0.42, 3.1, 0.22)
+        .multiply(new THREE.Matrix4().makeRotationZ(-0.55)),
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.09, 0.15, 1.4, 5),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-0.38, 3.05, -0.2)
+        .multiply(new THREE.Matrix4().makeRotationZ(0.52)),
+    },
+  ];
+  const troncoArbol = combinarGeometriasSimples(trPartes, false);
+  trPartes.forEach((p) => p.geo.dispose());
+
+  const copaPartes = [
+    {
+      geo: new THREE.IcosahedronGeometry(1.95, 0),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 4.45, 0)
+        .multiply(new THREE.Matrix4().makeScale(1.22, 0.78, 1.18)),
+      color: 0x3b7a3f,
+    },
+    {
+      geo: new THREE.IcosahedronGeometry(1.42, 0),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(1.25, 3.95, 0.55)
+        .multiply(new THREE.Matrix4().makeScale(1.08, 0.74, 1.05)),
+      color: 0x4f8e48,
+    },
+    {
+      geo: new THREE.IcosahedronGeometry(1.38, 0),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-1.18, 4.05, -0.48)
+        .multiply(new THREE.Matrix4().makeScale(1.12, 0.76, 1.04)),
+      color: 0x2f6835,
+    },
+    {
+      geo: new THREE.IcosahedronGeometry(1.22, 0),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-0.12, 5.25, 0.22)
+        .multiply(new THREE.Matrix4().makeScale(1.15, 0.72, 1.12)),
+      color: 0x5c9b4d,
+    },
+  ];
+  const copaArbol = combinarGeometriasSimples(copaPartes, true);
+  copaPartes.forEach((p) => p.geo.dispose());
+
+  const troncoPalma = new THREE.CylinderGeometry(0.13, 0.25, 6.8, 8, 8);
+  troncoPalma.translate(0, 3.4, 0);
+  const posTr = troncoPalma.attributes.position;
+  for (let i = 0; i < posTr.count; i++) {
+    const y = posTr.getY(i);
+    const t = y / 6.8;
+    const xDesp = Math.sin(t * Math.PI * 0.65) * 0.48;
+    posTr.setX(i, posTr.getX(i) + xDesp);
+  }
+  troncoPalma.computeVertexNormals();
+  troncoPalma.computeBoundingSphere();
+
+  const posP = [];
+  const normP = [];
+  const hojas = 8;
+  const cxTop = Math.sin(Math.PI * 0.65) * 0.48;
+  const cyTop = 6.72;
+  for (let i = 0; i < hojas; i++) {
+    const ang = (i / hojas) * Math.PI * 2 + (i % 2) * 0.12;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const lx = -sa;
+    const lz = ca;
+    const altoExtra = (i % 2) * 0.38;
+
+    const p0 = [cxTop, cyTop, 0];
+    const p1 = [cxTop + ca * 1.15 + lx * 0.34, cyTop + 0.78 + altoExtra, sa * 1.15 + lz * 0.34];
+    const p2 = [cxTop + ca * 1.15 - lx * 0.34, cyTop + 0.78 + altoExtra, sa * 1.15 - lz * 0.34];
+    const p3 = [cxTop + ca * 2.35 + lx * 0.24, cyTop + 0.32 + altoExtra * 0.5, sa * 2.35 + lz * 0.24];
+    const p4 = [cxTop + ca * 2.35 - lx * 0.24, cyTop + 0.32 + altoExtra * 0.5, sa * 2.35 - lz * 0.24];
+    const p5 = [cxTop + ca * 3.35, cyTop - 0.68 + altoExtra * 0.2, sa * 3.35];
+
+    const addTri = (a, b, c) => {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy;
+      let ny = uz * vx - ux * vz;
+      let nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len; ny /= len; nz /= len;
+      if (ny < 0) {
+        posP.push(...a, ...c, ...b);
+        normP.push(-nx, -ny, -nz, -nx, -ny, -nz, -nx, -ny, -nz);
+      } else {
+        posP.push(...a, ...b, ...c);
+        normP.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+      }
+    };
+    addTri(p0, p1, p2);
+    addTri(p1, p3, p2);
+    addTri(p2, p3, p4);
+    addTri(p3, p5, p4);
+  }
+  const copaPalma = new THREE.BufferGeometry();
+  copaPalma.setAttribute('position', new THREE.Float32BufferAttribute(posP, 3));
+  copaPalma.setAttribute('normal', new THREE.Float32BufferAttribute(normP, 3));
+  copaPalma.computeBoundingSphere();
+
+  const farolaPartes = [
+    {
+      geo: new THREE.CylinderGeometry(0.14, 0.18, 0.55, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.275, 0),
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.065, 0.11, 6.4, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 3.65, 0),
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.045, 0.055, 1.55, 7),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0.68, 6.95, 0)
+        .multiply(new THREE.Matrix4().makeRotationZ(-1.38)),
+    },
+  ];
+  const posteFarola = combinarGeometriasSimples(farolaPartes, false);
+  farolaPartes.forEach((p) => p.geo.dispose());
+
+  const cabezaFarola = new THREE.BoxGeometry(0.56, 0.11, 0.24);
+  cabezaFarola.translate(1.42, 7.06, 0);
+
+  const bancaPartes = [
+    {
+      geo: new THREE.BoxGeometry(1.75, 0.08, 0.48),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.46, 0),
+    },
+    {
+      geo: new THREE.BoxGeometry(1.75, 0.34, 0.07),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 0.72, -0.22)
+        .multiply(new THREE.Matrix4().makeRotationX(-0.18)),
+    },
+    {
+      geo: new THREE.BoxGeometry(0.1, 0.46, 0.46),
+      matriz: new THREE.Matrix4().makeTranslation(-0.72, 0.23, 0),
+    },
+    {
+      geo: new THREE.BoxGeometry(0.1, 0.46, 0.46),
+      matriz: new THREE.Matrix4().makeTranslation(0.72, 0.23, 0),
+    },
+  ];
+  const bancaParque = combinarGeometriasSimples(bancaPartes, false);
+  bancaPartes.forEach((p) => p.geo.dispose());
+
+  const azoteaPartes = [
+    {
+      geo: new THREE.BoxGeometry(1.6, 0.85, 1.3),
+      matriz: new THREE.Matrix4().makeTranslation(-0.6, 0.425, 0),
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.58, 0.62, 1.15, 10),
+      matriz: new THREE.Matrix4().makeTranslation(0.95, 0.575, 0.25),
+    },
+  ];
+  const equipoTecho = combinarGeometriasSimples(azoteaPartes, false);
+  azoteaPartes.forEach((p) => p.geo.dispose());
+
+  return {
+    troncoArbol,
+    copaArbol,
+    troncoPalma,
+    copaPalma,
+    posteFarola,
+    cabezaFarola,
+    bancaParque,
+    equipoTecho,
+  };
+}
+
+export function disponerGeometriasFloraYMobiliario(geo) {
+  if (!geo) return;
+  for (const g of Object.values(geo)) {
+    if (g && typeof g.dispose === 'function') g.dispose();
+  }
+}
+
+class AcumuladorMalla {
+  constructor(conColor = false, conUv = true) {
+    this.conColor = conColor;
+    this.conUv = conUv;
+    this.pos = [];
+    this.norm = [];
+    this.uv = [];
+    this.col = [];
+  }
+
+  triangulo(
+    ax, ay, az,
+    bx, by, bz,
+    cx, cy, cz,
+    au, av, bu, bv, cu, cv,
+    cr = 1, cg = 1, cb = 1
+  ) {
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz);
+    if (len < 1e-8) return;
+    nx /= len; ny /= len; nz /= len;
+
+    this.pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    this.norm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    if (this.conUv) {
+      this.uv.push(au, av, bu, bv, cu, cv);
+    }
+    if (this.conColor) {
+      this.col.push(cr, cg, cb, cr, cg, cb, cr, cg, cb);
+    }
+  }
+
+  trianguloArriba(
+    ax, ay, az,
+    bx, by, bz,
+    cx, cy, cz,
+    au, av, bu, bv, cu, cv,
+    cr = 1, cg = 1, cb = 1
+  ) {
+    const crossY = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+    if (crossY >= 0) {
+      this.triangulo(ax, ay, az, bx, by, bz, cx, cy, cz, au, av, bu, bv, cu, cv, cr, cg, cb);
+    } else {
+      this.triangulo(ax, ay, az, cx, cy, cz, bx, by, bz, au, av, cu, cv, bu, bv, cr, cg, cb);
+    }
+  }
+
+  construir() {
+    if (this.pos.length === 0) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(this.norm, 3));
+    if (this.conUv) {
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    }
+    if (this.conColor) {
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    }
+    geo.computeBoundingSphere();
+    return geo;
+  }
+}
+
+export function muestrearAlturaCelda(datos, celdaM, muestras, x, z) {
+  const h = datos.h;
+  if (!h || h.length < muestras * muestras) return 0;
+  const x0 = datos.cx * celdaM;
+  const z0 = datos.cz * celdaM;
+  const u = Math.max(0, Math.min(1, (x - x0) / celdaM)) * (muestras - 1);
+  const v = Math.max(0, Math.min(1, (z - z0) / celdaM)) * (muestras - 1);
+  const ix = Math.min(muestras - 2, Math.floor(u));
+  const iz = Math.min(muestras - 2, Math.floor(v));
+  const fx = u - ix;
+  const fz = v - iz;
+  const i00 = iz * muestras + ix;
+  const h00 = h[i00];
+  const h10 = h[i00 + 1];
+  const h01 = h[i00 + muestras];
+  const h11 = h[i00 + muestras + 1];
+  return (
+    h00 * (1 - fx) * (1 - fz) +
+    h10 * fx * (1 - fz) +
+    h01 * (1 - fx) * fz +
+    h11 * fx * fz
+  );
+}
+
+function areaFirmadaXZ(anillo) {
+  let s = 0;
+  for (let i = 0; i < anillo.length; i++) {
+    const a = anillo[i];
+    const b = anillo[(i + 1) % anillo.length];
+    s += a[0] * b[1] - b[0] * a[1];
+  }
+  return s * 0.5;
+}
+
+function orientarAnilloExterior(anillo) {
+  if (areaFirmadaXZ(anillo) > 0) {
+    return anillo.slice().reverse();
+  }
+  return anillo;
+}
+
+/**
+ * Emite un triángulo adaptándolo a la curvatura del relieve 3D mediante subdivisión
+ * por arista más larga cuando supera maxArista, evitando que parques o manzanas floten
+ * sobre las vías o se hundan en el terreno.
+ */
+function emitirTrianguloConRelieve(
+  acc,
+  ax, ay, az,
+  bx, by, bz,
+  cx, cy, cz,
+  alturaFn,
+  offsetY,
+  escalaUv,
+  maxArista2,
+  nivel = 0
+) {
+  if (nivel < 4) {
+    const dab = (bx - ax) ** 2 + (bz - az) ** 2;
+    const dbc = (cx - bx) ** 2 + (cz - bz) ** 2;
+    const dca = (ax - cx) ** 2 + (az - cz) ** 2;
+
+    if (dab >= dbc && dab >= dca && dab > maxArista2) {
+      const mx = (ax + bx) * 0.5;
+      const mz = (az + bz) * 0.5;
+      const my = alturaFn(mx, mz) + offsetY;
+      emitirTrianguloConRelieve(acc, ax, ay, az, mx, my, mz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
+      emitirTrianguloConRelieve(acc, mx, my, mz, bx, by, bz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
+      return;
+    }
+    if (dbc >= dab && dbc >= dca && dbc > maxArista2) {
+      const mx = (bx + cx) * 0.5;
+      const mz = (bz + cz) * 0.5;
+      const my = alturaFn(mx, mz) + offsetY;
+      emitirTrianguloConRelieve(acc, ax, ay, az, bx, by, bz, mx, my, mz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
+      emitirTrianguloConRelieve(acc, ax, ay, az, mx, my, mz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
+      return;
+    }
+    if (dca > maxArista2) {
+      const mx = (cx + ax) * 0.5;
+      const mz = (cz + az) * 0.5;
+      const my = alturaFn(mx, mz) + offsetY;
+      emitirTrianguloConRelieve(acc, ax, ay, az, bx, by, bz, mx, my, mz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
+      emitirTrianguloConRelieve(acc, mx, my, mz, bx, by, bz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
+      return;
+    }
+  }
+
+  acc.trianguloArriba(
+    ax, ay, az,
+    bx, by, bz,
+    cx, cy, cz,
+    ax * escalaUv, az * escalaUv,
+    bx * escalaUv, bz * escalaUv,
+    cx * escalaUv, cz * escalaUv
+  );
+}
+
+function agregarPoligonoPlano(acc, anillo, alturaFn, offsetY, escalaUv = 0.12, maxArista = 14) {
+  if (!anillo || anillo.length < 3) return;
+  const contour = anillo.map((p) => new THREE.Vector2(p[0], p[1]));
+  const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+  if (!tris || tris.length === 0) return;
+
+  const ys = new Float32Array(anillo.length);
+  for (let i = 0; i < anillo.length; i++) {
+    ys[i] = alturaFn(anillo[i][0], anillo[i][1]) + offsetY;
+  }
+
+  const maxArista2 = maxArista * maxArista;
+  for (let t = 0; t < tris.length; t++) {
+    const [ia, ib, ic] = tris[t];
+    const a = anillo[ia];
+    const b = anillo[ib];
+    const c = anillo[ic];
+    emitirTrianguloConRelieve(
+      acc,
+      a[0], ys[ia], a[1],
+      b[0], ys[ib], b[1],
+      c[0], ys[ic], c[1],
+      alturaFn,
+      offsetY,
+      escalaUv,
+      maxArista2,
+      0
+    );
+  }
+}
+
+function agregarBordeAcera(accSardinel, anillo, alturaFn, yTopOff, yBotOff) {
+  if (!anillo || anillo.length < 3) return;
+  const ord = orientarAnilloExterior(anillo);
+  const n = ord.length;
+  for (let i = 0; i < n; i++) {
+    const a = ord[i];
+    const b = ord[(i + 1) % n];
+    const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (segLen < 0.05) continue;
+    const pasos = Math.max(1, Math.ceil(segLen / 12));
+    for (let s = 0; s < pasos; s++) {
+      const t0 = s / pasos;
+      const t1 = (s + 1) / pasos;
+      const x0 = a[0] + (b[0] - a[0]) * t0;
+      const z0 = a[1] + (b[1] - a[1]) * t0;
+      const x1 = a[0] + (b[0] - a[0]) * t1;
+      const z1 = a[1] + (b[1] - a[1]) * t1;
+      const ya = alturaFn(x0, z0);
+      const yb = alturaFn(x1, z1);
+      accSardinel.triangulo(
+        x0, ya + yBotOff, z0,
+        x1, yb + yBotOff, z1,
+        x1, yb + yTopOff, z1,
+        0, 0, 1, 0, 1, 1
+      );
+      accSardinel.triangulo(
+        x0, ya + yBotOff, z0,
+        x1, yb + yTopOff, z1,
+        x0, ya + yTopOff, z0,
+        0, 0, 1, 1, 0, 1
+      );
+    }
+  }
+}
+
+function agregarDiscoJunta(accJunta, cx, cz, radio, alturaFn, offsetY) {
+  const lados = 10;
+  const yc = alturaFn(cx, cz) + offsetY;
+  for (let i = 0; i < lados; i++) {
+    const a0 = (i / lados) * Math.PI * 2;
+    const a1 = ((i + 1) / lados) * Math.PI * 2;
+    const x0 = cx + Math.cos(a0) * radio;
+    const z0 = cz + Math.sin(a0) * radio;
+    const x1 = cx + Math.cos(a1) * radio;
+    const z1 = cz + Math.sin(a1) * radio;
+    const y0 = alturaFn(x0, z0) + offsetY;
+    const y1 = alturaFn(x1, z1) + offsetY;
+    accJunta.trianguloArriba(cx, yc, cz, x0, y0, z0, x1, y1, z1, 0, 0, 0, 0, 0, 0);
+  }
+}
+
+/**
+ * Construye una cinta vial continua con uniones en inglete suave entre tramos
+ * y sellos de intersección para evitar brechas triangulares en curvas y esquinas.
+ */
+function agregarCintaVia(acc, accJunta, pts, ancho, alturaFn, offsetY) {
+  if (!pts || pts.length < 2) return;
+  const limpios = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    if (Math.hypot(pts[i][0] - limpios[limpios.length - 1][0], pts[i][1] - limpios[limpios.length - 1][1]) >= 0.25) {
+      limpios.push(pts[i]);
+    }
+  }
+  if (limpios.length < 2) return;
+
+  const hw = ancho * 0.5;
+  const nPts = limpios.length;
+
+  // Normales laterales por segmento
+  const segNx = new Float32Array(nPts - 1);
+  const segNz = new Float32Array(nPts - 1);
+  const segLen = new Float32Array(nPts - 1);
+  for (let i = 0; i < nPts - 1; i++) {
+    const dx = limpios[i + 1][0] - limpios[i][0];
+    const dz = limpios[i + 1][1] - limpios[i][1];
+    const l = Math.hypot(dx, dz) || 1;
+    segLen[i] = l;
+    segNx[i] = -dz / l;
+    segNz[i] = dx / l;
+  }
+
+  // Normales suavizadas en vértices interiores (miter acotado)
+  const vOffX = new Float32Array(nPts);
+  const vOffZ = new Float32Array(nPts);
+  for (let i = 0; i < nPts; i++) {
+    if (i === 0) {
+      vOffX[i] = segNx[0] * hw;
+      vOffZ[i] = segNz[0] * hw;
+    } else if (i === nPts - 1) {
+      vOffX[i] = segNx[nPts - 2] * hw;
+      vOffZ[i] = segNz[nPts - 2] * hw;
+    } else {
+      let mx = segNx[i - 1] + segNx[i];
+      let mz = segNz[i - 1] + segNz[i];
+      const ml = Math.hypot(mx, mz);
+      if (ml < 0.25) {
+        vOffX[i] = segNx[i] * hw;
+        vOffZ[i] = segNz[i] * hw;
+      } else {
+        mx /= ml;
+        mz /= ml;
+        const cosHalf = Math.max(0.62, mx * segNx[i] + mz * segNz[i]);
+        const esc = Math.min(1.55, 1 / cosHalf) * hw;
+        vOffX[i] = mx * esc;
+        vOffZ[i] = mz * esc;
+      }
+    }
+  }
+
+  let distAcum = 0;
+  for (let i = 0; i < nPts - 1; i++) {
+    const [x0, z0] = limpios[i];
+    const [x1, z1] = limpios[i + 1];
+    const largo = segLen[i];
+    const ox0 = vOffX[i], oz0 = vOffZ[i];
+    const ox1 = vOffX[i + 1], oz1 = vOffZ[i + 1];
+
+    const pasos = Math.max(1, Math.ceil(largo / 10));
+    for (let s = 0; s < pasos; s++) {
+      const t0 = s / pasos;
+      const t1 = (s + 1) / pasos;
+      const sx0 = x0 + (x1 - x0) * t0;
+      const sz0 = z0 + (z1 - z0) * t0;
+      const sx1 = x0 + (x1 - x0) * t1;
+      const sz1 = z0 + (z1 - z0) * t1;
+
+      const nox0 = ox0 + (ox1 - ox0) * t0;
+      const noz0 = oz0 + (oz1 - oz0) * t0;
+      const nox1 = ox0 + (ox1 - ox0) * t1;
+      const noz1 = oz0 + (oz1 - oz0) * t1;
+
+      const ax = sx0 - nox0, az = sz0 - noz0;
+      const bx = sx0 + nox0, bz = sz0 + noz0;
+      const cx = sx1 + nox1, cz = sz1 + noz1;
+      const ex = sx1 - nox1, ez = sz1 - noz1;
+
+      const ya = alturaFn(ax, az) + offsetY;
+      const yb = alturaFn(bx, bz) + offsetY;
+      const yc = alturaFn(cx, cz) + offsetY;
+      const ye = alturaFn(ex, ez) + offsetY;
+
+      const v0 = (distAcum + largo * t0) / 13;
+      const v1 = (distAcum + largo * t1) / 13;
+
+      acc.trianguloArriba(ax, ya, az, bx, yb, bz, cx, yc, cz, 0, v0, 1, v0, 1, v1);
+      acc.trianguloArriba(ax, ya, az, cx, yc, cz, ex, ye, ez, 0, v0, 1, v1, 0, v1);
+    }
+    distAcum += largo;
+  }
+
+  // Sellos redondos de asfalto en extremos de intersección (ligeramente debajo de las marcas de carril)
+  if (accJunta) {
+    agregarDiscoJunta(accJunta, limpios[0][0], limpios[0][1], hw * 0.98, alturaFn, offsetY - 0.008);
+    agregarDiscoJunta(
+      accJunta,
+      limpios[nPts - 1][0],
+      limpios[nPts - 1][1],
+      hw * 0.98,
+      alturaFn,
+      offsetY - 0.008
+    );
+  }
+}
+
+function agregarPasoCebra(accCebra, px, pz, ang, anchoVia, alturaFn, offsetY) {
+  const tx = Math.cos(ang);
+  const tz = Math.sin(ang);
+  const nx = -tz;
+  const nz = tx;
+  const hw = Math.max(2.2, anchoVia * 0.44);
+  const hl = 1.65;
+
+  const ax = px - tx * hl - nx * hw;
+  const az = pz - tz * hl - nz * hw;
+  const bx = px - tx * hl + nx * hw;
+  const bz = pz - tz * hl + nz * hw;
+  const cx = px + tx * hl + nx * hw;
+  const cz = pz + tz * hl + nz * hw;
+  const ex = px + tx * hl - nx * hw;
+  const ez = pz + tz * hl - nz * hw;
+
+  const ya = alturaFn(ax, az) + offsetY;
+  const yb = alturaFn(bx, bz) + offsetY;
+  const yc = alturaFn(cx, cz) + offsetY;
+  const ye = alturaFn(ex, ez) + offsetY;
+
+  accCebra.trianguloArriba(ax, ya, az, bx, yb, bz, cx, yc, cz, 0, 1, 1, 1, 1, 0);
+  accCebra.trianguloArriba(ax, ya, az, cx, yc, cz, ex, ye, ez, 0, 1, 1, 0, 0, 0);
+}
+
+function construirMallaTerreno(datos, celdaM, muestras, segmentos, material, recibirSombras) {
+  const x0 = datos.cx * celdaM;
+  const z0 = datos.cz * celdaM;
+  const n = segmentos + 1;
+  const pos = new Float32Array(n * n * 3);
+  const uv = new Float32Array(n * n * 2);
+  const col = new Float32Array(n * n * 3);
+  const idx = [];
+
+  const tieneAgua = datos.w && datos.w.length > 0;
+  const cSabana = new THREE.Color(PALETA.pastoSabana);
+  const cDorada = new THREE.Color(PALETA.sabanaDorada);
+  const cPiedemonte = new THREE.Color(PALETA.piedemonte);
+  const cAlto = new THREE.Color(PALETA.piedemonteAlto);
+  const cOrilla = new THREE.Color(PALETA.orillaRio);
+  const cTmp = new THREE.Color();
+
+  const paso = celdaM / segmentos;
+  for (let iz = 0; iz <= segmentos; iz++) {
+    const z = z0 + iz * paso;
+    for (let ix = 0; ix <= segmentos; ix++) {
+      const x = x0 + ix * paso;
+      const y = muestrearAlturaCelda(datos, celdaM, muestras, x, z);
+      const k = iz * n + ix;
+      pos[k * 3] = x;
+      pos[k * 3 + 1] = y;
+      pos[k * 3 + 2] = z;
+      // UVs continuas en metros del mundo para eliminar costuras entre celdas y pixelación
+      uv[k * 2] = x / 22.0;
+      uv[k * 2 + 1] = z / 22.0;
+
+      const hx = muestrearAlturaCelda(datos, celdaM, muestras, x + 8, z) - y;
+      const hz = muestrearAlturaCelda(datos, celdaM, muestras, x, z + 8) - y;
+      const pend = Math.min(1, Math.hypot(hx, hz) / 2.1);
+      const ruido = hashCoordenada(Math.floor(x / 24), Math.floor(z / 24));
+
+      cTmp.copy(cSabana).lerp(cDorada, ruido * 0.34);
+      if (y > 7 || pend > 0.22) {
+        const tP = Math.min(1, Math.max(pend * 0.92, (y - 5) / 36));
+        cTmp.lerp(cPiedemonte, tP);
+      }
+      if (y > 35) {
+        const tA = Math.min(1, (y - 35) / 60);
+        cTmp.lerp(cAlto, tA);
+      }
+      if (tieneAgua && y < 1.3) {
+        const tR = Math.max(0, Math.min(0.65, (1.3 - y) / 4.5 + 0.25));
+        cTmp.lerp(cOrilla, tR * 0.52);
+      }
+
+      col[k * 3] = cTmp.r;
+      col[k * 3 + 1] = cTmp.g;
+      col[k * 3 + 2] = cTmp.b;
+    }
+  }
+
+  for (let iz = 0; iz < segmentos; iz++) {
+    for (let ix = 0; ix < segmentos; ix++) {
+      const a = iz * n + ix;
+      const b = a + 1;
+      const c = a + n;
+      const d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.receiveShadow = recibirSombras;
+  mesh.userData = { esTerreno: true, cx: datos.cx, cz: datos.cz };
+  return mesh;
+}
+
+function elegirPaletaEdificio(uso, cx, cz) {
+  if (uso === 'Comercio') return elegirDeLista(FACHADAS_COMERCIO, cx, cz);
+  if (uso === 'Equipamiento') return elegirDeLista(FACHADAS_EQUIPAMIENTO, cx, cz);
+  if (uso === 'Industrial') return elegirDeLista(FACHADAS_INDUSTRIAL, cx, cz);
+  return elegirDeLista(FACHADAS_VIVIENDA, cx, cz);
+}
+
+function montarInstanciado(grupo, geo, mat, lista, sombras = false, recibe = false) {
+  if (!lista || lista.length === 0) return;
+  const inst = new THREE.InstancedMesh(geo, mat, lista.length);
+  inst.castShadow = sombras;
+  inst.receiveShadow = recibe;
+  const mat4 = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const posV = new THREE.Vector3();
+  const escV = new THREE.Vector3();
+  const ejeY = new THREE.Vector3(0, 1, 0);
+
+  for (let i = 0; i < lista.length; i++) {
+    const p = lista[i];
+    posV.set(p.x, p.y, p.z);
+    quat.setFromAxisAngle(ejeY, p.rot || 0);
+    const e = p.esc ?? 1;
+    escV.set(e, e, e);
+    mat4.compose(posV, quat, escV);
+    inst.setMatrixAt(i, mat4);
+  }
+  inst.instanceMatrix.needsUpdate = true;
+  inst.computeBoundingSphere();
+  grupo.add(inst);
+}
+
+export function construirCelda3D(
+  datos,
+  manifest,
+  calidad,
+  materiales,
+  geoFlora
+) {
+  const celdaM = manifest.proyeccion.celda;
+  const muestras = manifest.proyeccion.muestrasTerreno;
+  const grupo = new THREE.Group();
+  grupo.name = `celda_${datos.cx}_${datos.cz}`;
+
+  const grupoDetalle = new THREE.Group();
+  grupoDetalle.name = `detalle_${datos.cx}_${datos.cz}`;
+  grupo.add(grupoDetalle);
+
+  const alturaFn = (x, z) => muestrearAlturaCelda(datos, celdaM, muestras, x, z);
+
+  // 1. Terreno con relieve real y UVs continuas
+  const terrenoMesh = construirMallaTerreno(
+    datos,
+    celdaM,
+    muestras,
+    calidad.segmentosTerreno,
+    materiales.terreno,
+    calidad.sombras
+  );
+  grupo.add(terrenoMesh);
+
+  // 2. Capas urbanas y naturales adaptadas a la curvatura del terreno
+  const accAgua = new AcumuladorMalla(false, true);
+  const accManzana = new AcumuladorMalla(false, true);
+  const accParque = new AcumuladorMalla(false, true);
+  const accPlaza = new AcumuladorMalla(false, true);
+  const accCancha = new AcumuladorMalla(false, false);
+  const accVerde = new AcumuladorMalla(false, true);
+  const accViaPrincipal = new AcumuladorMalla(false, true);
+  const accViaLocal = new AcumuladorMalla(false, true);
+  const accViaJunta = new AcumuladorMalla(false, false);
+  const accViaPeatonal = new AcumuladorMalla(false, true);
+  const accPasoCebra = new AcumuladorMalla(false, true);
+  const accAcera = new AcumuladorMalla(false, true);
+  const accSardinel = new AcumuladorMalla(false, false);
+
+  for (const anillo of datos.w || []) {
+    agregarPoligonoPlano(accAgua, anillo, alturaFn, 0.08, 0.035, 16);
+  }
+  for (const anillo of datos.m || []) {
+    agregarPoligonoPlano(accManzana, anillo, alturaFn, 0.14, 0.11, 14);
+  }
+  for (const [tipo, anillo] of datos.a || []) {
+    if (tipo === 'plaza') {
+      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.23, 0.18, 13);
+    } else if (tipo === 'cancha') {
+      agregarPoligonoPlano(accCancha, anillo, alturaFn, 0.22, 0.1, 14);
+    } else if (tipo === 'parque') {
+      agregarPoligonoPlano(accParque, anillo, alturaFn, 0.20, 0.09, 13);
+    } else {
+      agregarPoligonoPlano(accVerde, anillo, alturaFn, 0.18, 0.08, 15);
+    }
+  }
+
+  // Índice rápido de segmentos viales para orientar puertas/vitrinas hacia la calle
+  const segVias = [];
+  for (const [tipo, , pts] of datos.v || []) {
+    const ancho = ANCHO_VIA_3D[tipo] || 6.2;
+    if (tipo === 'primaria' || tipo === 'secundaria') {
+      agregarCintaVia(accViaPrincipal, accViaJunta, pts, ancho, alturaFn, 0.30);
+    } else if (tipo === 'peatonal') {
+      agregarCintaVia(accViaPeatonal, null, pts, ancho, alturaFn, 0.27);
+    } else {
+      agregarCintaVia(accViaLocal, accViaJunta, pts, ancho, alturaFn, 0.285);
+    }
+    if (tipo !== 'peatonal') {
+      for (let s = 0; s < pts.length - 1; s++) {
+        segVias.push(pts[s][0], pts[s][1], pts[s + 1][0], pts[s + 1][1]);
+      }
+    }
+  }
+
+  // Pasos peatonales (cebras colombianas) en intersecciones urbanas
+  for (const item of datos.x || []) {
+    const [px, pz, ang, anchoV] = item;
+    agregarPasoCebra(accPasoCebra, px, pz, ang, anchoV, alturaFn, 0.315);
+  }
+
+  // Andenes continuos con losetas de 60 cm y sardinel elevado de concreto
+  for (const anillo of datos.k || []) {
+    agregarPoligonoPlano(accAcera, anillo, alturaFn, 0.41, 0.21, 12);
+    agregarBordeAcera(accSardinel, anillo, alturaFn, 0.41, 0.13);
+  }
+
+  const montarCapa = (acc, mat, recibeSombra = false, proyectaSombra = false, destino = grupo) => {
+    const geo = acc.construir();
+    if (!geo) return;
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = calidad.sombras && recibeSombra;
+    mesh.castShadow = calidad.sombras && proyectaSombra;
+    destino.add(mesh);
+  };
+
+  montarCapa(accAgua, materiales.agua, false);
+  montarCapa(accManzana, materiales.manzana, true);
+  montarCapa(accVerde, materiales.verde, true);
+  montarCapa(accParque, materiales.parque, true);
+  montarCapa(accCancha, materiales.cancha, true);
+  montarCapa(accPlaza, materiales.plaza, true);
+  montarCapa(accViaPeatonal, materiales.viaPeatonal, true);
+  montarCapa(accViaJunta, materiales.viaJunta, true);
+  montarCapa(accViaLocal, materiales.viaLocal, true);
+  montarCapa(accViaPrincipal, materiales.viaPrincipal, true);
+  montarCapa(accPasoCebra, materiales.pasoCebra, true);
+  montarCapa(accAcera, materiales.acera, true);
+  montarCapa(accSardinel, materiales.sardinel, true);
+
+  // Preprocesar huellas de edificios de la celda para detectar muros medianeros colindantes
+  const crudosEdif = datos.e || [];
+  const preEdifs = [];
+  for (let i = 0; i < crudosEdif.length; i++) {
+    const [altCruda, anilloCrudo, meta] = crudosEdif[i];
+    if (!anilloCrudo || anilloCrudo.length < 3) continue;
+    const anillo = orientarAnilloExterior(anilloCrudo);
+    const area = areaAnillo(anillo);
+    if (area < 6) continue;
+    const bounds = limitesAnillo(anillo);
+    preEdifs.push({ idxOrig: i, altCruda, anillo, meta, area, bounds });
+  }
+
+  const puntoEnOtroEdificio = (px, pz, idxPropio) => {
+    for (let j = 0; j < preEdifs.length; j++) {
+      if (j === idxPropio) continue;
+      const b = preEdifs[j].bounds;
+      if (px >= b.minX - 0.35 && px <= b.maxX + 0.35 && pz >= b.minZ - 0.35 && pz <= b.maxZ + 0.35) {
+        if (puntoEnAnillo(px, pz, preEdifs[j].anillo)) return true;
+      }
+    }
+    return false;
+  };
+
+  const dist2AVia = (px, pz) => {
+    let minD2 = 999999;
+    for (let s = 0; s < segVias.length; s += 4) {
+      const r = puntoMasCercanoEnSegmento(
+        px,
+        pz,
+        segVias[s],
+        segVias[s + 1],
+        segVias[s + 2],
+        segVias[s + 3]
+      );
+      if (r.dist2 < minD2) minD2 = r.dist2;
+    }
+    return minD2;
+  };
+
+  // 3. Edificios fusionados con orientación de fachada a calle, muros medianeros, toldos y techos con cumbrera
+  const accZocalo = new AcumuladorMalla(true, false);
+  const accMedianera = new AcumuladorMalla(true, true);
+  const accFachadas = {
+    vivienda: new AcumuladorMalla(true, true),
+    comercio: new AcumuladorMalla(true, true),
+    equipamiento: new AcumuladorMalla(true, true),
+    industrial: new AcumuladorMalla(true, true),
+  };
+  const accTeja = new AcumuladorMalla(true, true);
+  const accZinc = new AcumuladorMalla(true, true);
+  const accTechoMod = new AcumuladorMalla(true, true);
+
+  const edificiosMeta = [];
+  const posEquiposTecho = [];
+  const cZoc = new THREE.Color(PALETA.zocalo);
+  const cTejaA = new THREE.Color(PALETA.tejaTerracota);
+  const cTejaB = new THREE.Color(PALETA.tejaOcre);
+  const cTejaC = new THREE.Color(PALETA.tejaEnvejecida);
+  const cZinc = new THREE.Color(PALETA.cubiertaZinc);
+  const cMod = new THREE.Color(PALETA.techoModerno);
+  const cCornisa = new THREE.Color(PALETA.cornisaModerna);
+
+  for (let pIdx = 0; pIdx < preEdifs.length; pIdx++) {
+    const { idxOrig, altCruda, anillo, meta, area, bounds } = preEdifs[pIdx];
+    const centro = centroideAnillo(anillo);
+    const hRand = hashCoordenada(centro.x, centro.z);
+    const hRand2 = hashCoordenada(centro.x + 37.1, centro.z - 19.4);
+
+    const altura = Number(altCruda) || 4.0;
+    const alturaVisual = meta?.e === 0 ? altura : Math.max(3.0, altura + (hRand - 0.5) * 0.45);
+
+    let yMin = Infinity;
+    let yMax = -Infinity;
+    for (let k = 0; k < anillo.length; k++) {
+      const yv = alturaFn(anillo[k][0], anillo[k][1]);
+      if (yv < yMin) yMin = yv;
+      if (yv > yMax) yMax = yv;
+    }
+    const yFalda = yMin - 1.5;
+    const yBase = yMax + 0.14;
+    const yZocalo = yBase + Math.min(0.68, alturaVisual * 0.16);
+    const yTecho = yBase + alturaVisual;
+    const hPared = Math.max(2.2, yTecho - yZocalo);
+
+    const uso = meta?.u || 'Edificación';
+    const esComercial = uso === 'Comercio' || (uso === 'Edificación' && hRand2 > 0.84 && dist2AVia(centro.x, centro.z) < 20 * 20);
+    const colorHex = elegirPaletaEdificio(esComercial ? 'Comercio' : uso, centro.x, centro.z);
+    _colorTmp.setHex(colorHex);
+    const fr = _colorTmp.r;
+    const fg = _colorTmp.g;
+    const fb = _colorTmp.b;
+
+    const zr = cZoc.r * 0.58 + fr * 0.42;
+    const zg = cZoc.g * 0.58 + fg * 0.42;
+    const zb = cZoc.b * 0.58 + fb * 0.42;
+
+    const varianteAtlas = Math.floor(hRand * 4) % 4;
+    const n = anillo.length;
+
+    // Hallar también el segmento más largo para orientar cumbrera del techo
+    let mejorSegLen = 0;
+    let ejeUx = 1;
+    let ejeUz = 0;
+
+    for (let k = 0; k < n; k++) {
+      const a = anillo[k];
+      const b = anillo[(k + 1) % n];
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const segLen = Math.hypot(dx, dz);
+      if (segLen < 0.05) continue;
+
+      if (segLen > mejorSegLen) {
+        mejorSegLen = segLen;
+        ejeUx = dx / segLen;
+        ejeUz = dz / segLen;
+      }
+
+      // Normal exterior del muro (anillo orientado en sentido horario en XZ: exterior = (-dz, dx) o (dz, -dx)?
+      // Verificación: p3(0,10)->p2(10,10): dx=10, dz=0 => normal exterior +Z = (0, +1) = (-dz, dx)/segLen!)
+      const nx = -dz / segLen;
+      const nz = dx / segLen;
+      const mx = (a[0] + b[0]) * 0.5;
+      const mz = (a[1] + b[1]) * 0.5;
+
+      // Zócalo inferior continuo
+      accZocalo.triangulo(
+        a[0], yFalda, a[1],
+        b[0], yFalda, b[1],
+        b[0], yZocalo, b[1],
+        0, 0, 1, 0, 1, 1,
+        zr, zg, zb
+      );
+      accZocalo.triangulo(
+        a[0], yFalda, a[1],
+        b[0], yZocalo, b[1],
+        a[0], yZocalo, a[1],
+        0, 0, 1, 1, 0, 1,
+        zr, zg, zb
+      );
+
+      // ¿Muro medianero colindante con otro edificio o muro muy angosto (< 2.6 m)?
+      const bloqueadoVecino =
+        puntoEnOtroEdificio(mx + nx * 1.65, mz + nz * 1.65, pIdx) ||
+        (segLen > 4.0 && puntoEnOtroEdificio(mx + nx * 2.4, mz + nz * 2.4, pIdx));
+      const d2Calle = dist2AVia(mx + nx * 1.2, mz + nz * 1.2);
+      const miraACalle = !bloqueadoVecino && d2Calle < 24 * 24;
+
+      if (bloqueadoVecino || segLen < 2.6 || (!miraACalle && uso !== 'Equipamiento' && segLen < 4.4)) {
+        // Muro lateral / medianero limpio sin puertas cortadas
+        const u1Med = segLen / 6.0;
+        const v1Med = hPared / 6.0;
+        const mr = fr * 0.95;
+        const mg = fg * 0.94;
+        const mb = fb * 0.93;
+        accMedianera.triangulo(
+          a[0], yZocalo, a[1],
+          b[0], yZocalo, b[1],
+          b[0], yTecho, b[1],
+          0, 0, u1Med, 0, u1Med, v1Med,
+          mr, mg, mb
+        );
+        accMedianera.triangulo(
+          a[0], yZocalo, a[1],
+          b[0], yTecho, b[1],
+          a[0], yTecho, a[1],
+          0, 0, u1Med, v1Med, 0, v1Med,
+          mr, mg, mb
+        );
+        continue;
+      }
+
+      // Bahías enteras para que nunca se corten puertas ni ventanas en las esquinas
+      const nBahias = Math.max(1, Math.round(segLen / 6.8));
+      const uSpan = nBahias * 0.5;
+
+      if (uso === 'Industrial') {
+        const uInd = Math.max(1, Math.round(segLen / 8.5));
+        accFachadas.industrial.triangulo(
+          a[0], yZocalo, a[1],
+          b[0], yZocalo, b[1],
+          b[0], yTecho, b[1],
+          0, 0.02, uInd, 0.02, uInd, 0.98,
+          fr, fg, fb
+        );
+        accFachadas.industrial.triangulo(
+          a[0], yZocalo, a[1],
+          b[0], yTecho, b[1],
+          a[0], yTecho, a[1],
+          0, 0.02, uInd, 0.98, 0, 0.98,
+          fr, fg, fb
+        );
+      } else if (uso === 'Equipamiento') {
+        const uEq = Math.max(1, Math.round(segLen / 8.0));
+        const pisosEq = Math.max(1, Math.round(hPared / 3.2));
+        const vEq = pisosEq * 0.5;
+        accFachadas.equipamiento.triangulo(
+          a[0], yZocalo, a[1],
+          b[0], yZocalo, b[1],
+          b[0], yTecho, b[1],
+          0, 0, uEq, 0, uEq, vEq,
+          fr, fg, fb
+        );
+        accFachadas.equipamiento.triangulo(
+          a[0], yZocalo, a[1],
+          b[0], yTecho, b[1],
+          a[0], yTecho, a[1],
+          0, 0, uEq, vEq, 0, vEq,
+          fr, fg, fb
+        );
+      } else if (hPared > 7.8) {
+        // Edificio de 3 o más pisos: zócalo comercial en planta baja + pisos superiores repetibles
+        const yPodio = yZocalo + 3.25;
+        const vBaseCom = varianteAtlas * 0.25 + 0.005;
+        const vTopCom = varianteAtlas * 0.25 + 0.121;
+        accFachadas.comercio.triangulo(
+          a[0], yZocalo, a[1],
+          b[0], yZocalo, b[1],
+          b[0], yPodio, b[1],
+          0, vBaseCom, uSpan, vBaseCom, uSpan, vTopCom,
+          fr, fg, fb
+        );
+        accFachadas.comercio.triangulo(
+          a[0], yZocalo, a[1],
+          b[0], yPodio, b[1],
+          a[0], yPodio, a[1],
+          0, vBaseCom, uSpan, vTopCom, 0, vTopCom,
+          fr, fg, fb
+        );
+
+        const pisosSup = Math.max(1, Math.round((yTecho - yPodio) / 3.0));
+        const vSup = pisosSup * 0.5;
+        const uSup = Math.max(1, Math.round(segLen / 7.5));
+        accFachadas.equipamiento.triangulo(
+          a[0], yPodio, a[1],
+          b[0], yPodio, b[1],
+          b[0], yTecho, b[1],
+          0, 0, uSup, 0, uSup, vSup,
+          fr, fg, fb
+        );
+        accFachadas.equipamiento.triangulo(
+          a[0], yPodio, a[1],
+          b[0], yTecho, b[1],
+          a[0], yTecho, a[1],
+          0, 0, uSup, vSup, 0, vSup,
+          fr, fg, fb
+        );
+      } else {
+        // Vivienda o comercio de 1 o 2 pisos con escala humana exacta
+        const esUnPiso = hPared < 4.35;
+        const v0 = varianteAtlas * 0.25 + 0.005;
+        const v1 = varianteAtlas * 0.25 + (esUnPiso ? 0.121 : 0.245);
+        const accDest = esComercial && miraACalle ? accFachadas.comercio : accFachadas.vivienda;
+
+        accDest.triangulo(
+          a[0], yZocalo, a[1],
+          b[0], yZocalo, b[1],
+          b[0], yTecho, b[1],
+          0, v0, uSpan, v0, uSpan, v1,
+          fr, fg, fb
+        );
+        accDest.triangulo(
+          a[0], yZocalo, a[1],
+          b[0], yTecho, b[1],
+          a[0], yTecho, a[1],
+          0, v0, uSpan, v1, 0, v1,
+          fr, fg, fb
+        );
+
+        // Marquesina / voladizo 3D sutil sobre vitrinas comerciales que miran a la calle
+        if (calidad.detalleFachada && esComercial && miraACalle && segLen >= 4.2) {
+          const yMarq = esUnPiso ? yTecho - 0.18 : yZocalo + hPared * 0.5;
+          const saliente = 0.58;
+          const axM = a[0] + nx * saliente;
+          const azM = a[1] + nz * saliente;
+          const bxM = b[0] + nx * saliente;
+          const bzM = b[1] + nz * saliente;
+          accTechoMod.trianguloArriba(
+            a[0], yMarq + 0.10, a[1],
+            b[0], yMarq + 0.10, b[1],
+            bxM, yMarq, bzM,
+            0, 0, 1, 0, 1, 0.2,
+            cCornisa.r * 0.85, cCornisa.g * 0.85, cCornisa.b * 0.85
+          );
+          accTechoMod.trianguloArriba(
+            a[0], yMarq + 0.10, a[1],
+            bxM, yMarq, bzM,
+            axM, yMarq, azM,
+            0, 0, 1, 0.2, 0, 0.2,
+            cCornisa.r * 0.85, cCornisa.g * 0.85, cCornisa.b * 0.85
+          );
+        }
+      }
+    }
+
+    // Selección realista de cubierta: teja de barro envejecida, cubierta metálica de zinc o losa con parapeto
+    const aptoInclinado =
+      (uso === 'Vivienda' ||
+        uso === 'Completado urbano' ||
+        (uso === 'Edificación' && area < 260 && hRand > 0.22)) &&
+      alturaVisual <= 8.6 &&
+      anillo.length <= 12 &&
+      area < 350 &&
+      puntoEnAnillo(centro.x, centro.z, anillo);
+
+    let yCumbre = yTecho;
+    if (aptoInclinado) {
+      const esZinc = hRand2 < 0.28;
+      const accCub = esZinc ? accZinc : accTeja;
+      const ct = esZinc
+        ? cZinc
+        : hRand < 0.36
+          ? cTejaA
+          : hRand < 0.72
+            ? cTejaB
+            : cTejaC;
+
+      const elevTecho = Math.min(1.95, Math.max(0.82, Math.sqrt(area) * 0.125));
+      yCumbre = yTecho + elevTecho;
+
+      // Calcular cumbrera horizontal a lo largo del eje principal de la casa (evita pirámides tipo LEGO)
+      let minProj = Infinity;
+      let maxProj = -Infinity;
+      let minPerp = Infinity;
+      let maxPerp = -Infinity;
+      for (let k = 0; k < n; k++) {
+        const dx = anillo[k][0] - centro.x;
+        const dz = anillo[k][1] - centro.z;
+        const pr = dx * ejeUx + dz * ejeUz;
+        const pp = -dx * ejeUz + dz * ejeUx;
+        if (pr < minProj) minProj = pr;
+        if (pr > maxProj) maxProj = pr;
+        if (pp < minPerp) minPerp = pp;
+        if (pp > maxPerp) maxPerp = pp;
+      }
+
+      const largoEje = maxProj - minProj;
+      const anchoEje = Math.max(1, maxPerp - minPerp);
+      let c0x = centro.x, c0z = centro.z;
+      let c1x = centro.x, c1z = centro.z;
+      let tieneCumbrera = false;
+
+      if (largoEje > anchoEje * 1.18 && n <= 8) {
+        const semiCumbre = Math.max(0, (largoEje - anchoEje * 0.85) * 0.45);
+        if (semiCumbre > 0.6) {
+          const t0x = centro.x - ejeUx * semiCumbre;
+          const t0z = centro.z - ejeUz * semiCumbre;
+          const t1x = centro.x + ejeUx * semiCumbre;
+          const t1z = centro.z + ejeUz * semiCumbre;
+          if (puntoEnAnillo(t0x, t0z, anillo) && puntoEnAnillo(t1x, t1z, anillo)) {
+            c0x = t0x; c0z = t0z;
+            c1x = t1x; c1z = t1z;
+            tieneCumbrera = true;
+          }
+        }
+      }
+
+      const escUvTecho = 0.31;
+      const alero = 0.32;
+      for (let k = 0; k < n; k++) {
+        const a = anillo[k];
+        const b = anillo[(k + 1) % n];
+        const daLen = Math.hypot(a[0] - centro.x, a[1] - centro.z) || 1;
+        const dbLen = Math.hypot(b[0] - centro.x, b[1] - centro.z) || 1;
+        const ax = a[0] + ((a[0] - centro.x) / daLen) * alero;
+        const az = a[1] + ((a[1] - centro.z) / daLen) * alero;
+        const bx = b[0] + ((b[0] - centro.x) / dbLen) * alero;
+        const bz = b[1] + ((b[1] - centro.z) / dbLen) * alero;
+
+        if (!tieneCumbrera) {
+          accCub.trianguloArriba(
+            ax, yTecho - 0.08, az,
+            bx, yTecho - 0.08, bz,
+            centro.x, yCumbre, centro.z,
+            ax * escUvTecho, az * escUvTecho,
+            bx * escUvTecho, bz * escUvTecho,
+            centro.x * escUvTecho, centro.z * escUvTecho,
+            ct.r, ct.g, ct.b
+          );
+        } else {
+          const dotA = (a[0] - centro.x) * ejeUx + (a[1] - centro.z) * ejeUz;
+          const dotB = (b[0] - centro.x) * ejeUx + (b[1] - centro.z) * ejeUz;
+          const pAx = dotA >= 0 ? c1x : c0x;
+          const pAz = dotA >= 0 ? c1z : c0z;
+          const pBx = dotB >= 0 ? c1x : c0x;
+          const pBz = dotB >= 0 ? c1z : c0z;
+
+          if (pAx === pBx && pAz === pBz) {
+            accCub.trianguloArriba(
+              ax, yTecho - 0.08, az,
+              bx, yTecho - 0.08, bz,
+              pAx, yCumbre, pAz,
+              ax * escUvTecho, az * escUvTecho,
+              bx * escUvTecho, bz * escUvTecho,
+              pAx * escUvTecho, pAz * escUvTecho,
+              ct.r, ct.g, ct.b
+            );
+          } else {
+            accCub.trianguloArriba(
+              ax, yTecho - 0.08, az,
+              bx, yTecho - 0.08, bz,
+              pBx, yCumbre, pBz,
+              ax * escUvTecho, az * escUvTecho,
+              bx * escUvTecho, bz * escUvTecho,
+              pBx * escUvTecho, pBz * escUvTecho,
+              ct.r, ct.g, ct.b
+            );
+            accCub.trianguloArriba(
+              ax, yTecho - 0.08, az,
+              pBx, yCumbre, pBz,
+              pAx, yCumbre, pAz,
+              ax * escUvTecho, az * escUvTecho,
+              pBx * escUvTecho, pBz * escUvTecho,
+              pAx * escUvTecho, pAz * escUvTecho,
+              ct.r, ct.g, ct.b
+            );
+          }
+        }
+      }
+    } else {
+      // Cubierta plana contemporánea con parapeto perimetral
+      const hParapeto = 0.52;
+      yCumbre = yTecho + hParapeto;
+      for (let k = 0; k < n; k++) {
+        const a = anillo[k];
+        const b = anillo[(k + 1) % n];
+        accTechoMod.triangulo(
+          a[0], yTecho, a[1],
+          b[0], yTecho, b[1],
+          b[0], yCumbre, b[1],
+          0, 0, 1, 0, 1, 0.22,
+          cCornisa.r, cCornisa.g, cCornisa.b
+        );
+        accTechoMod.triangulo(
+          a[0], yTecho, a[1],
+          b[0], yCumbre, b[1],
+          a[0], yCumbre, a[1],
+          0, 0, 1, 0.22, 0, 0.22,
+          cCornisa.r, cCornisa.g, cCornisa.b
+        );
+      }
+      const contour = anillo.map((p) => new THREE.Vector2(p[0], p[1]));
+      const tris = THREE.ShapeUtils.triangulateShape(contour, []);
+      for (let t = 0; t < tris.length; t++) {
+        const [ia, ib, ic] = tris[t];
+        const a = anillo[ia];
+        const b = anillo[ib];
+        const c = anillo[ic];
+        accTechoMod.trianguloArriba(
+          a[0], yTecho + 0.16, a[1],
+          b[0], yTecho + 0.16, b[1],
+          c[0], yTecho + 0.16, c[1],
+          a[0] * 0.14, a[1] * 0.14,
+          b[0] * 0.14, b[1] * 0.14,
+          c[0] * 0.14, c[1] * 0.14,
+          cMod.r, cMod.g, cMod.b
+        );
+      }
+
+      if (
+        area > 130 &&
+        hRand < (calidad.densidadUrbana ?? 0.8) * 0.65 &&
+        puntoEnAnillo(centro.x, centro.z, anillo) &&
+        posEquiposTecho.length < 26
+      ) {
+        posEquiposTecho.push({
+          x: centro.x,
+          y: yTecho + 0.16,
+          z: centro.z,
+          rot: hRand * Math.PI * 2,
+          esc: 0.78 + hRand * 0.45,
+        });
+      }
+    }
+
+    edificiosMeta.push({
+      id: `${datos.cx}_${datos.cz}_${idxOrig}`,
+      anillo,
+      centroX: centro.x,
+      centroZ: centro.z,
+      minX: bounds.minX,
+      maxX: bounds.maxX,
+      minZ: bounds.minZ,
+      maxZ: bounds.maxZ,
+      yBase,
+      yTecho: yCumbre,
+      altura,
+      area,
+      n: meta?.n || '',
+      u: uso,
+      f: meta?.f || 'osm',
+      e: meta?.e ?? 1,
+    });
+  }
+
+  montarCapa(accZocalo, materiales.zocalo, true, true);
+  montarCapa(accMedianera, materiales.medianera, true, true);
+  montarCapa(accFachadas.vivienda, materiales.fachadaVivienda, true, true);
+  montarCapa(accFachadas.comercio, materiales.fachadaComercio, true, true);
+  montarCapa(accFachadas.equipamiento, materiales.fachadaEquipamiento, true, true);
+  montarCapa(accFachadas.industrial, materiales.fachadaIndustrial, true, true);
+  montarCapa(accTeja, materiales.teja, true, true);
+  montarCapa(accZinc, materiales.cubiertaZinc, true, true);
+  montarCapa(accTechoMod, materiales.techoModerno, true, true);
+
+  const sobreEdificio = (x, z, margen = 1.4) => {
+    for (let i = 0; i < edificiosMeta.length; i++) {
+      const ed = edificiosMeta[i];
+      if (
+        x >= ed.minX - margen &&
+        x <= ed.maxX + margen &&
+        z >= ed.minZ - margen &&
+        z <= ed.maxZ + margen
+      ) {
+        if (puntoEnAnillo(x, z, ed.anillo)) return true;
+      }
+    }
+    return false;
+  };
+
+  const muyCercaDeCalzada = (x, z, margenExtra = 0.25) => {
+    for (const [tipo, , pts] of datos.v || []) {
+      const hw = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + margenExtra;
+      const hw2 = hw * hw;
+      for (let s = 0; s < pts.length - 1; s++) {
+        const r = puntoMasCercanoEnSegmento(x, z, pts[s][0], pts[s][1], pts[s + 1][0], pts[s + 1][1]);
+        if (r.dist2 < hw2) return true;
+      }
+    }
+    return false;
+  };
+
+  // 4. Vegetación y mobiliario urbano (mobiliario fino en grupoDetalle con LOD por distancia)
+  if (geoFlora) {
+    const densUrb = calidad.densidadUrbana ?? 0.8;
+    const posFarolas = [];
+    const posBancas = [];
+    const posArboles = [];
+    const posPalmas = [];
+
+    const pasoFarola = densUrb > 0.7 ? 38 : 56;
+    for (const [tipo, , pts] of datos.v || []) {
+      if (tipo !== 'primaria' && tipo !== 'secundaria' && tipo !== 'terciaria') continue;
+      const hw = (ANCHO_VIA_3D[tipo] || 7.4) * 0.5 + 0.95;
+      let acum = pasoFarola * 0.45;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, z0] = pts[i];
+        const [x1, z1] = pts[i + 1];
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const largo = Math.hypot(dx, dz);
+        if (largo < 6) continue;
+        const ux = dx / largo;
+        const uz = dz / largo;
+        const nx = -uz;
+        const nz = ux;
+        const angBase = Math.atan2(-nz, nx);
+
+        let d = acum;
+        while (d < largo) {
+          const bx = x0 + ux * d;
+          const bz = z0 + uz * d;
+          const lado = posFarolas.length % 2 === 0 ? 1 : -1;
+          const fx = bx + nx * hw * lado;
+          const fz = bz + nz * hw * lado;
+          if (!sobreEdificio(fx, fz, 0.9) && !muyCercaDeCalzada(fx, fz, 0.15) && posFarolas.length < 34) {
+            posFarolas.push({
+              x: fx,
+              y: alturaFn(fx, fz) + 0.38,
+              z: fz,
+              rot: lado > 0 ? angBase + Math.PI : angBase,
+              esc: 1,
+            });
+          }
+          if (
+            (tipo === 'primaria' || tipo === 'secundaria') &&
+            posArboles.length + posPalmas.length < 42 &&
+            hashCoordenada(bx, bz) < densUrb * 0.52
+          ) {
+            const ax = bx - nx * (hw + 0.95) * lado;
+            const az = bz - nz * (hw + 0.95) * lado;
+            if (!sobreEdificio(ax, az, 2.3) && !muyCercaDeCalzada(ax, az, 0.6)) {
+              const rA = hashCoordenada(ax, az);
+              const target = rA < 0.45 ? posPalmas : posArboles;
+              target.push({
+                x: ax,
+                y: alturaFn(ax, az) + 0.24,
+                z: az,
+                rot: rA * Math.PI * 2,
+                esc: 0.76 + rA * 0.32,
+              });
+            }
+          }
+          d += pasoFarola;
+        }
+        acum = d - largo;
+      }
+    }
+
+    if (calidad.arboles) {
+      const densArb = calidad.densidadArboles ?? 0.85;
+      for (const [tipo, anillo] of datos.a || []) {
+        if (tipo === 'cancha') continue;
+        const b = limitesAnillo(anillo);
+        const pasoA = tipo === 'plaza' ? 20 : tipo === 'parque' ? 13 : 22;
+        for (let gx = Math.floor(b.minX / pasoA) * pasoA + 5; gx < b.maxX; gx += pasoA) {
+          for (let gz = Math.floor(b.minZ / pasoA) * pasoA + 5; gz < b.maxZ; gz += pasoA) {
+            const r = hashCoordenada(gx, gz);
+            if (r > densArb * (tipo === 'plaza' ? 0.55 : 0.8)) continue;
+            const jx = gx + (hashCoordenada(gx + 13, gz) - 0.5) * pasoA * 0.5;
+            const jz = gz + (hashCoordenada(gx, gz + 29) - 0.5) * pasoA * 0.5;
+            if (!puntoEnAnillo(jx, jz, anillo)) continue;
+            if (sobreEdificio(jx, jz, 1.8) || muyCercaDeCalzada(jx, jz, 0.8)) continue;
+            const y = alturaFn(jx, jz) + 0.2;
+            const esc = 0.8 + hashCoordenada(jx, jz) * 0.46;
+            if (r < 0.36) {
+              posPalmas.push({ x: jx, y, z: jz, esc, rot: r * Math.PI * 2 });
+            } else {
+              posArboles.push({ x: jx, y, z: jz, esc, rot: r * Math.PI * 2 });
+            }
+
+            if (
+              (tipo === 'parque' || tipo === 'plaza') &&
+              posBancas.length < 18 &&
+              r > 0.25 &&
+              r < 0.55
+            ) {
+              const bx = jx + 2.6;
+              const bz = jz + 1.8;
+              if (
+                puntoEnAnillo(bx, bz, anillo) &&
+                !sobreEdificio(bx, bz, 1.5) &&
+                !muyCercaDeCalzada(bx, bz, 0.6)
+              ) {
+                posBancas.push({
+                  x: bx,
+                  y: alturaFn(bx, bz) + 0.22,
+                  z: bz,
+                  rot: r * Math.PI * 2,
+                  esc: 1,
+                });
+              }
+            }
+            if (posArboles.length + posPalmas.length > 96) break;
+          }
+          if (posArboles.length + posPalmas.length > 96) break;
+        }
+      }
+
+      if (posArboles.length + posPalmas.length < 56) {
+        for (let i = 0; i < (datos.m || []).length && posArboles.length < 58; i++) {
+          const anillo = datos.m[i];
+          const c = centroideAnillo(anillo);
+          const r = hashCoordenada(c.x, c.z);
+          if (r > densArb * 0.52) continue;
+          if (!puntoEnAnillo(c.x, c.z, anillo)) continue;
+          if (sobreEdificio(c.x, c.z, 2.0) || muyCercaDeCalzada(c.x, c.z, 1.0)) continue;
+          const y = alturaFn(c.x, c.z) + 0.14;
+          if (r < 0.22) {
+            posPalmas.push({ x: c.x, y, z: c.z, esc: 0.85 + r * 0.5, rot: r * 9 });
+          } else {
+            posArboles.push({ x: c.x, y, z: c.z, esc: 0.78 + r * 0.42, rot: r * 9 });
+          }
+        }
+      }
+    }
+
+    montarInstanciado(grupo, geoFlora.troncoArbol, materiales.tronco, posArboles, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupo, geoFlora.copaArbol, materiales.copaArbol, posArboles, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupo, geoFlora.troncoPalma, materiales.troncoPalma, posPalmas, calidad.sombras, false);
+    montarInstanciado(grupo, geoFlora.copaPalma, materiales.copaPalma, posPalmas, calidad.sombras, false);
+
+    // Mobiliario de calle y equipos de azotea en grupoDetalle (LOD automático a media distancia)
+    montarInstanciado(grupoDetalle, geoFlora.posteFarola, materiales.posteMetal, posFarolas, calidad.sombras, false);
+    montarInstanciado(grupoDetalle, geoFlora.cabezaFarola, materiales.luminaria, posFarolas, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.bancaParque, materiales.bancaMadera, posBancas, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.equipoTecho, materiales.equipoTecho, posEquiposTecho, false, true);
+  }
+
+  // 5. Etiquetas de lugares y calles
+  const etiquetas = [];
+  if (calidad.etiquetas && datos.n && datos.n.length > 0) {
+    let callesCont = 0;
+    for (const item of datos.n) {
+      const [texto, ex, ez, tipoEtiq] = item;
+      const esCalle = tipoEtiq === 'calle';
+      if (esCalle) {
+        if (callesCont >= 3) continue;
+        callesCont++;
+      }
+      const sp = crearSpriteEtiqueta(texto, esCalle);
+      if (!sp) continue;
+      const y = alturaFn(ex, ez) + (esCalle ? 7.2 : 18.5);
+      sp.position.set(ex, y, ez);
+      grupo.add(sp);
+      etiquetas.push(sp);
+    }
+  }
+
+  return {
+    cx: datos.cx,
+    cz: datos.cz,
+    datos,
+    grupo,
+    grupoDetalle,
+    terrenoMesh,
+    edificios: edificiosMeta,
+    vias: datos.v || [],
+    parques: datos.a || [],
+    etiquetas,
+  };
+}
+
+export function disponerCelda3D(celdaObj) {
+  if (!celdaObj || !celdaObj.grupo) return;
+  celdaObj.grupo.traverse((obj) => {
+    if (obj.isMesh && !obj.isInstancedMesh && obj.geometry) {
+      obj.geometry.dispose();
+    }
+    if (obj.isSprite && obj.material) {
+      if (obj.material.map) obj.material.map.dispose();
+      obj.material.dispose();
+    }
+  });
+}

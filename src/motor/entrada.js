@@ -1,0 +1,414 @@
+export class ControladorEntrada {
+  constructor(opciones) {
+    this.obtenerCanvas = opciones.obtenerCanvas;
+    this.obtenerModo = opciones.obtenerModo;
+    this.estaModalAbierto = opciones.estaModalAbierto;
+    this.onMirarArrastre = opciones.onMirarArrastre;
+    this.onZoomExplorador = opciones.onZoomExplorador;
+    this.onCambiarCamara = opciones.onCambiarCamara;
+    this.onToqueAereo = opciones.onToqueAereo;
+    this.onDobleToqueAereo = opciones.onDobleToqueAereo;
+    this.onAtajoCiudad = opciones.onAtajoCiudad;
+    this.onAlternarModo = opciones.onAlternarModo;
+    this.onEscape = opciones.onEscape;
+
+    this.teclas = new Set();
+    this.joyX = 0; // -1 izquierda, +1 derecha
+    this.joyY = 0; // -1 arriba (adelante), +1 abajo (atrás)
+    this.botonSubir = false;
+    this.botonBajar = false;
+
+    this._punterosActivos = new Map();
+    this._gestoAereo = null;
+    this._ultimoToque = null;
+    this._ultimoDoble = 0;
+    this._timerToque = null;
+    this._arrastreMirar = null;
+    this._canvasActual = null;
+    this._joyPointerId = null;
+    this._joyCentro = { x: 0, y: 0, radio: 42 };
+
+    this._onKeyDown = this._manejarKeyDown.bind(this);
+    this._onKeyUp = this._manejarKeyUp.bind(this);
+    this._onBlur = this._manejarBlur.bind(this);
+    this._onPointerDown = this._manejarPointerDown.bind(this);
+    this._onPointerMove = this._manejarPointerMove.bind(this);
+    this._onPointerUp = this._manejarPointerUp.bind(this);
+    this._onDblClick = this._manejarDblClick.bind(this);
+    this._onWheel = this._manejarWheel.bind(this);
+    this._onContextMenu = (e) => e.preventDefault();
+
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
+
+    this.vincularCanvas(this.obtenerCanvas());
+  }
+
+  vincularCanvas(canvas) {
+    if (this._canvasActual) {
+      this._canvasActual.removeEventListener('pointerdown', this._onPointerDown);
+      this._canvasActual.removeEventListener('pointermove', this._onPointerMove);
+      this._canvasActual.removeEventListener('pointerup', this._onPointerUp);
+      this._canvasActual.removeEventListener('pointercancel', this._onPointerUp);
+      this._canvasActual.removeEventListener('dblclick', this._onDblClick);
+      this._canvasActual.removeEventListener('wheel', this._onWheel);
+      this._canvasActual.removeEventListener('contextmenu', this._onContextMenu);
+    }
+    this._canvasActual = canvas;
+    this._punterosActivos.clear();
+    this._gestoAereo = null;
+    this._arrastreMirar = null;
+    if (canvas) {
+      canvas.addEventListener('pointerdown', this._onPointerDown);
+      canvas.addEventListener('pointermove', this._onPointerMove);
+      canvas.addEventListener('pointerup', this._onPointerUp);
+      canvas.addEventListener('pointercancel', this._onPointerUp);
+      canvas.addEventListener('dblclick', this._onDblClick);
+      canvas.addEventListener('wheel', this._onWheel, { passive: false });
+      canvas.addEventListener('contextmenu', this._onContextMenu);
+    }
+  }
+
+  vincularJoystick(baseEl, perillaEl) {
+    if (!baseEl || !perillaEl) return;
+
+    const actualizarPerilla = (dx, dy, radio) => {
+      const dist = Math.hypot(dx, dy);
+      const cl = dist > radio ? radio / dist : 1;
+      const cx = dx * cl;
+      const cy = dy * cl;
+      this.joyX = cx / radio;
+      this.joyY = cy / radio;
+      perillaEl.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px)`;
+    };
+
+    const soltar = () => {
+      this._joyPointerId = null;
+      this.joyX = 0;
+      this.joyY = 0;
+      perillaEl.style.transform = 'translate(0px, 0px)';
+      baseEl.classList.remove('activo');
+    };
+
+    baseEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (this._joyPointerId !== null) return;
+      this._joyPointerId = e.pointerId;
+      baseEl.setPointerCapture(e.pointerId);
+      const r = baseEl.getBoundingClientRect();
+      this._joyCentro = {
+        x: r.left + r.width * 0.5,
+        y: r.top + r.height * 0.5,
+        radio: Math.max(28, r.width * 0.36),
+      };
+      baseEl.classList.add('activo');
+      actualizarPerilla(
+        e.clientX - this._joyCentro.x,
+        e.clientY - this._joyCentro.y,
+        this._joyCentro.radio
+      );
+    });
+
+    baseEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this._joyPointerId) return;
+      e.stopPropagation();
+      e.preventDefault();
+      actualizarPerilla(
+        e.clientX - this._joyCentro.x,
+        e.clientY - this._joyCentro.y,
+        this._joyCentro.radio
+      );
+    });
+
+    baseEl.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== this._joyPointerId) return;
+      e.stopPropagation();
+      soltar();
+    });
+
+    baseEl.addEventListener('pointercancel', (e) => {
+      if (e.pointerId !== this._joyPointerId) return;
+      soltar();
+    });
+  }
+
+  vincularBotonesAltura(btnSubir, btnBajar) {
+    const enlazar = (el, setter) => {
+      if (!el) return;
+      const activar = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        setter(true);
+        el.classList.add('activo');
+      };
+      const desactivar = (e) => {
+        if (e) e.stopPropagation();
+        setter(false);
+        el.classList.remove('activo');
+      };
+      el.addEventListener('pointerdown', activar);
+      el.addEventListener('pointerup', desactivar);
+      el.addEventListener('pointercancel', desactivar);
+      el.addEventListener('pointerleave', desactivar);
+    };
+    enlazar(btnSubir, (v) => {
+      this.botonSubir = v;
+    });
+    enlazar(btnBajar, (v) => {
+      this.botonBajar = v;
+    });
+  }
+
+  _manejarKeyDown(e) {
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
+      return;
+    }
+    const code = e.code;
+    this.teclas.add(code);
+
+    if (code === 'Escape') {
+      if (this.onEscape) this.onEscape();
+      return;
+    }
+    if (this.estaModalAbierto && this.estaModalAbierto()) {
+      return;
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (code === 'Digit1' || code === 'Numpad1') {
+        if (this.onAtajoCiudad) this.onAtajoCiudad('1');
+      } else if (code === 'Digit2' || code === 'Numpad2') {
+        if (this.onAtajoCiudad) this.onAtajoCiudad('2');
+      } else if (code === 'Digit3' || code === 'Numpad3') {
+        if (this.onAtajoCiudad) this.onAtajoCiudad('3');
+      } else if (code === 'KeyM') {
+        if (this.onAlternarModo) this.onAlternarModo();
+      } else if (code === 'KeyC') {
+        if (this.obtenerModo() === 'explorador' && this.onCambiarCamara) {
+          this.onCambiarCamara();
+        }
+      }
+    }
+
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
+      if (this.obtenerModo() !== 'portada') {
+        e.preventDefault();
+      }
+    }
+  }
+
+  _manejarWheel(e) {
+    if (e.target !== this._canvasActual) return;
+    if (this.obtenerModo() !== 'explorador') return;
+    if (this.estaModalAbierto && this.estaModalAbierto()) return;
+    e.preventDefault();
+    if (this.onZoomExplorador) {
+      this.onZoomExplorador(e.deltaY);
+    }
+  }
+
+  _manejarKeyUp(e) {
+    this.teclas.delete(e.code);
+  }
+
+  _manejarBlur() {
+    this.teclas.clear();
+    this.joyX = 0;
+    this.joyY = 0;
+    this.botonSubir = false;
+    this.botonBajar = false;
+    this._arrastreMirar = null;
+    this._gestoAereo = null;
+    this._punterosActivos.clear();
+  }
+
+  _manejarDblClick(e) {
+    if (e.target !== this._canvasActual) return;
+    if (this.obtenerModo() !== 'aereo') return;
+    const ahora = performance.now();
+    if (ahora - this._ultimoDoble < 450) return;
+    if (this._timerToque) {
+      clearTimeout(this._timerToque);
+      this._timerToque = null;
+    }
+    this._ultimoToque = null;
+    this._ultimoDoble = ahora;
+    if (this.onDobleToqueAereo) {
+      this.onDobleToqueAereo(e.clientX, e.clientY);
+    }
+  }
+
+  _manejarPointerDown(e) {
+    if (e.target !== this._canvasActual) return;
+    if (this.estaModalAbierto && this.estaModalAbierto()) return;
+
+    const modo = this.obtenerModo();
+    this._punterosActivos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (modo === 'aereo') {
+      if (this._punterosActivos.size > 1) {
+        if (this._gestoAereo) this._gestoAereo.multi = true;
+        if (this._timerToque) {
+          clearTimeout(this._timerToque);
+          this._timerToque = null;
+        }
+        return;
+      }
+      if (e.pointerType === 'mouse' && e.button !== 0) {
+        return;
+      }
+
+      // Si llega un segundo toque rápido cerca del primero, cancelar de inmediato la inspección simple
+      const ahora = performance.now();
+      const esSegundoToque =
+        this._ultimoToque &&
+        ahora - this._ultimoToque.tiempo < 480 &&
+        Math.hypot(e.clientX - this._ultimoToque.x, e.clientY - this._ultimoToque.y) < 42;
+      if (esSegundoToque && this._timerToque) {
+        clearTimeout(this._timerToque);
+        this._timerToque = null;
+      }
+
+      this._gestoAereo = {
+        id: e.pointerId,
+        tipo: e.pointerType,
+        inicioX: e.clientX,
+        inicioY: e.clientY,
+        maxDist: 0,
+        multi: false,
+        esSegundoToque: Boolean(esSegundoToque),
+      };
+      return;
+    }
+
+    if (modo === 'explorador') {
+      if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+      if (this._arrastreMirar === null) {
+        this._arrastreMirar = {
+          id: e.pointerId,
+          ultimoX: e.clientX,
+          ultimoY: e.clientY,
+        };
+      }
+    }
+  }
+
+  _manejarPointerMove(e) {
+    if (this._punterosActivos.has(e.pointerId)) {
+      this._punterosActivos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    const modo = this.obtenerModo();
+    if (modo === 'aereo' && this._gestoAereo && this._gestoAereo.id === e.pointerId) {
+      const d = Math.hypot(
+        e.clientX - this._gestoAereo.inicioX,
+        e.clientY - this._gestoAereo.inicioY
+      );
+      if (d > this._gestoAereo.maxDist) {
+        this._gestoAereo.maxDist = d;
+      }
+      return;
+    }
+
+    if (modo === 'explorador' && this._arrastreMirar && this._arrastreMirar.id === e.pointerId) {
+      const dx = e.clientX - this._arrastreMirar.ultimoX;
+      const dy = e.clientY - this._arrastreMirar.ultimoY;
+      this._arrastreMirar.ultimoX = e.clientX;
+      this._arrastreMirar.ultimoY = e.clientY;
+      if (this.onMirarArrastre) {
+        this.onMirarArrastre(dx, dy, e.pointerType === 'touch');
+      }
+    }
+  }
+
+  _manejarPointerUp(e) {
+    this._punterosActivos.delete(e.pointerId);
+
+    if (this._arrastreMirar && this._arrastreMirar.id === e.pointerId) {
+      this._arrastreMirar = null;
+    }
+
+    const modo = this.obtenerModo();
+    if (modo === 'aereo' && this._gestoAereo && this._gestoAereo.id === e.pointerId) {
+      const g = this._gestoAereo;
+      this._gestoAereo = null;
+
+      if (e.type === 'pointercancel' || g.multi) return;
+
+      // No se rechaza un toque quieto por duración: si no se arrastró, inspecciona incluso si el hilo va lento
+      const umbral = g.tipo === 'touch' ? 18 : 12;
+      if (g.maxDist > umbral) return;
+
+      const ahora = performance.now();
+      const esDoble =
+        g.esSegundoToque ||
+        (this._ultimoToque &&
+          ahora - this._ultimoToque.tiempo < 480 &&
+          Math.hypot(e.clientX - this._ultimoToque.x, e.clientY - this._ultimoToque.y) < 42);
+
+      if (esDoble) {
+        if (this._timerToque) {
+          clearTimeout(this._timerToque);
+          this._timerToque = null;
+        }
+        this._ultimoToque = null;
+        this._ultimoDoble = ahora;
+        if (this.onDobleToqueAereo) {
+          this.onDobleToqueAereo(e.clientX, e.clientY);
+        }
+      } else {
+        this._ultimoToque = { x: e.clientX, y: e.clientY, tiempo: ahora };
+        if (this._timerToque) clearTimeout(this._timerToque);
+        const cx = e.clientX;
+        const cy = e.clientY;
+        this._timerToque = setTimeout(() => {
+          this._timerToque = null;
+          if (this.obtenerModo() === 'aereo' && this.onToqueAereo) {
+            this.onToqueAereo(cx, cy);
+          }
+        }, 360);
+      }
+    }
+  }
+
+  leerMovimiento() {
+    let adelante = 0;
+    let derecha = 0;
+
+    if (this.teclas.has('KeyW') || this.teclas.has('ArrowUp')) adelante += 1;
+    if (this.teclas.has('KeyS') || this.teclas.has('ArrowDown')) adelante -= 1;
+    if (this.teclas.has('KeyD') || this.teclas.has('ArrowRight')) derecha += 1;
+    if (this.teclas.has('KeyA') || this.teclas.has('ArrowLeft')) derecha -= 1;
+
+    // Joystick: arriba (joyY < 0) es adelante (+1); derecha (joyX > 0) es derecha (+1)
+    if (Math.abs(this.joyY) > 0.08) adelante -= this.joyY;
+    if (Math.abs(this.joyX) > 0.08) derecha += this.joyX;
+
+    adelante = Math.max(-1, Math.min(1, adelante));
+    derecha = Math.max(-1, Math.min(1, derecha));
+
+    const correr = this.teclas.has('ShiftLeft') || this.teclas.has('ShiftRight');
+
+    let subir = 0;
+    if (this.teclas.has('KeyR') || this.teclas.has('Space') || this.botonSubir) subir += 1;
+    if (
+      this.teclas.has('KeyF') ||
+      this.teclas.has('ControlLeft') ||
+      this.teclas.has('ControlRight') ||
+      this.botonBajar
+    ) {
+      subir -= 1;
+    }
+
+    return { adelante, derecha, correr, subir };
+  }
+
+  disponer() {
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
+    this.vincularCanvas(null);
+    if (this._timerToque) clearTimeout(this._timerToque);
+  }
+}

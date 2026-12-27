@@ -1,0 +1,150 @@
+{
+  "celda": 256,
+  "muestrasTerreno": 17,
+  "zoomElevacion": 14,
+  "fuentes": {
+    "pbfColombia": "https://download.geofabrik.de/south-america/colombia/colombia-latest.osm.pbf",
+    "overpass": [
+      "https://overpass.kumi.systems/api/interpreter",
+      "https://overpass.private.coffee/api/interpreter",
+      "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+      "https://overpass-api.de/api/interpreter"
+    ],
+    "microsoftIndice": "https://minedbuildings.z5.web.core.windows.net/global-buildings/dataset-links.csv",
+    "microsoftQuadkeys": [
+      "032233000",
+      "032233001"
+    ],
+    "openBuildingsIndice": "https://openbuildings-public-dot-gweb-research.uw.r.appspot.com/public/tiles.geojson",
+    "openBuildingsUrl": "https://storage.googleapis.com/open-buildings-data/v3/polygons_s2_level_4_gzip/{tile}_buildings.csv.gz",
+    "openBuildingsTesela": "8e7",
+    "openBuildingsConfianzaMin": 0.70,
+    "terrarium": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
+  },
+  "ciudades": [
+    {
+      "id": "tauramena",
+      "nombre": "Tauramena",
+      "descripcion": "Casco urbano en el piedemonte casanareño, junto al Parque Centenario.",
+      "atajo": "1",
+      "origen": {
+        "lat": 5.01653,
+        "lon": -72.75151,
+        "nombre": "Parque Centenario"
+      },
+      "recorte": {
+        "sur": 4.9985,
+        "oeste": -72.7645,
+        "norte": 5.0345,
+        "este": -72.7265
+      },
+      "puntos": [
+        {
+          "nombre": "Parque Centenario",
+          "lat": 5.01653,
+          "lon": -72.75151
+        },
+        {
+          "nombre": "Centro administrativo municipal",
+          "busquedaOsm": [
+            "centro administrativo",
+            "alcaldía",
+            "alcaldia",
+            "palacio municipal"
+          ]
+        },
+        {
+          "nombre": "Parque Los Fundadores",
+          "busquedaOsm": [
+            "fundadores"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aguazul",
+      "nombre": "Aguazul",
+      "descripcion": "Cabecera urbana sobre la vía Marginal de la Selva, alrededor del Parque Los Canaguaros.",
+      "atajo": "2",
+      "origen": {
+        "lat": 5.17076,
+        "lon": -72.55086,
+        "nombre": "Parque Los Canaguaros"
+      },
+      "recorte": {
+        "sur": 5.152,
+        "oeste": -72.568,
+        "norte": 5.192,
+        "este": -72.526
+      },
+      "puntos": [
+        {
+          "nombre": "Parque Los Canaguaros",
+          "lat": 5.17076,
+          "lon": -72.55086
+        },
+        {
+          "nombre": "Alcaldía de Aguazul",
+          "busquedaOsm": [
+            "alcaldía",
+            "alcaldia",
+            "palacio municipal",
+            "townhall"
+          ]
+        },
+        {
+          "nombre": "Parque El Cristal",
+          "busquedaOsm": [
+            "cristal"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "yopal",
+      "nombre": "Yopal",
+      "descripcion": "Capital de Casanare, extendida entre el piedemonte y la margen del río Cravo Sur.",
+      "atajo": "3",
+      "origen": {
+        "lat": 5.3378,
+        "lon": -72.3958,
+        "nombre": "Centro de Yopal"
+      },
+      "recorte": {
+        "sur": 5.284,
+        "oeste": -72.432,
+        "norte": 5.36,
+        "este": -72.355
+      },
+      "puntos": [
+        {
+          "nombre": "Centro de Yopal",
+          "lat": 5.3378,
+          "lon": -72.3958
+        },
+        {
+          "nombre": "Alcaldía de Yopal",
+          "busquedaOsm": [
+            "alcaldía de yopal",
+            "alcaldia de yopal",
+            "alcaldía",
+            "alcaldia"
+          ]
+        },
+        {
+          "nombre": "Parque Santander",
+          "busquedaOsm": [
+            "parque santander",
+            "santander"
+          ]
+        },
+        {
+          "nombre": "Parque La Iguana",
+          "busquedaOsm": [
+            "iguana"
+          ]
+        }
+      ]
+    }
+  ]
+}

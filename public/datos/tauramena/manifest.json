@@ -1,0 +1,65 @@
+{
+  "id": "tauramena",
+  "nombre": "Tauramena",
+  "descripcion": "Casco urbano en el piedemonte casanareño, junto al Parque Centenario.",
+  "atajo": "1",
+  "origen": {
+    "lat": 5.01653,
+    "lon": -72.75151,
+    "nombre": "Parque Centenario",
+    "alturaBase": 464.59
+  },
+  "proyeccion": {
+    "metrosLat": 111320.0,
+    "metrosLon": 110893.5901,
+    "celda": 256,
+    "muestrasTerreno": 17
+  },
+  "limites": {
+    "minX": -1536,
+    "maxX": 2816,
+    "minZ": -2048,
+    "maxZ": 2048,
+    "minCx": -6,
+    "maxCx": 10,
+    "minCz": -8,
+    "maxCz": 7
+  },
+  "puntos": [
+    {
+      "nombre": "Parque Centenario",
+      "lat": 5.01653,
+      "lon": -72.75151,
+      "x": 0.0,
+      "z": 0.0
+    },
+    {
+      "nombre": "Centro administrativo municipal",
+      "lat": 5.017223,
+      "lon": -72.751603,
+      "x": -10.3,
+      "z": -77.1
+    },
+    {
+      "nombre": "Parque Los Fundadores",
+      "lat": 5.015174,
+      "lon": -72.752443,
+      "x": -103.5,
+      "z": 150.9
+    }
+  ],
+  "estadisticas": {
+    "celdas": 272,
+    "edificios": 7594,
+    "manzanas": 455,
+    "aceras": 3619,
+    "vias": 694,
+    "fuentes": {
+      "osm": 6214,
+      "microsoft": 331,
+      "open-buildings": 402,
+      "relleno": 647
+    }
+  },
+  "generado": "2026-12-27T15:45:50.290209+00:00"
+}
