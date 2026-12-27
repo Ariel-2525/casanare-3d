@@ -1242,7 +1242,9 @@ export class AplicacionCasanare {
     const yActor =
       this.vehiculo === 'avioneta'
         ? this.jugador.y + this.jugador.alturaVuelo
-        : this.jugador.y + 0.29;
+        : this.vehiculo === 'a_pie'
+          ? this.jugador.y + 0.37
+          : this.jugador.y + 0.29;
     this.personajes.raiz.position.set(this.jugador.x, yActor, this.jugador.z);
     this.personajes.raiz.rotation.y = this.jugador.yaw;
     this.personajes.actualizar(

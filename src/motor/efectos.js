@@ -85,8 +85,8 @@ export function aplicarShaderPersonaje(material, opciones = {}) {
         varying vec3 vCasanareWorldNormal;`
       )
       .replace(
-        '#include <beginnormal_vertex>',
-        `#include <beginnormal_vertex>
+        '#include <defaultnormal_vertex>',
+        `#include <defaultnormal_vertex>
         vec3 _casNorm = objectNormal;
         #ifdef USE_INSTANCING
           _casNorm = mat3(instanceMatrix) * _casNorm;

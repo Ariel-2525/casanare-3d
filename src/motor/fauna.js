@@ -2,395 +2,22 @@ import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 import { centroideAnillo, limitesAnillo, puntoEnAnillo } from './proyeccion.js';
 import { aplicarShaderPersonaje, subdividirOrganico } from './efectos.js';
+import {
+  cargarPlantillaModelo,
+  instanciarModeloAnimado,
+  precargarModelos,
+} from './modelos3d.js';
 
-const PELAJES_PERRO = [
-  0xd69f5c, // dorado llanero
-  0x9a643b, // canela cálido
-  0xebe0ce, // crema elegante
-  0x543e31, // café chocolate
-  0xc68649, // miel brillante
-];
+const MODELOS_FAUNA_GLB = ['perro_shiba', 'perro_husky', 'zorro', 'caballo'];
 
 const PELAJES_CAPIBARA = [
   0x8c6444, // café capibara clásico
-  0x9e744e, // canela sabana
-  0x7a563b, // castaño ribera
-  0xa87e58, // dorado llanero
+  0x9c724c, // canela sabana
+  0x7a5539, // castaño ribera
+  0xa67c56, // dorado llanero
 ];
 
-const PELAJES_ARDILLA = [
-  0xbd602c, // rojizo canela
-  0xa2562b, // castaño cálido
-  0xcc7438, // cobrizo boscoso
-];
-
-const _cTmp = new THREE.Color();
-const _mat4 = new THREE.Matrix4();
-const _pos = new THREE.Vector3();
-const _esc = new THREE.Vector3();
-const _quat = new THREE.Quaternion();
-const _quat2 = new THREE.Quaternion();
-const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
-const _vOff = new THREE.Vector3();
-
-function fusionarGeos(partes, conColor = false, conUv = false) {
-  const pos = [];
-  const norm = [];
-  const uv = [];
-  const col = [];
-
-  for (const item of partes) {
-    const base = item.geo.clone();
-    if (!base.attributes.normal) base.computeVertexNormals();
-    if (item.matriz) base.applyMatrix4(item.matriz);
-    const g = base.index ? base.toNonIndexed() : base;
-    if (g !== base) base.dispose();
-    const p = g.attributes.position;
-    const n = g.attributes.normal;
-    const u = g.attributes.uv;
-    _cTmp.setHex(item.color ?? 0xffffff);
-    for (let i = 0; i < p.count; i++) {
-      pos.push(p.getX(i), p.getY(i), p.getZ(i));
-      norm.push(n.getX(i), n.getY(i), n.getZ(i));
-      if (conUv) {
-        if (u) {
-          uv.push(u.getX(i) * 2.0, u.getY(i) * 2.0);
-        } else {
-          uv.push(0, 0);
-        }
-      }
-      if (conColor) col.push(_cTmp.r, _cTmp.g, _cTmp.b);
-    }
-    g.dispose();
-  }
-
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
-  if (conUv) out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  if (conColor) out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  out.computeBoundingSphere();
-  return out;
-}
-
-/**
- * Geometrías orgánicas esculpidas (con patas y colas separadas para animación articulada real)
- * para perros, capibaras (chigüiros) y ardillas — frente en -Z local.
- */
-function crearGeometriasFaunaHD() {
-  // 1. Perro HD (cuerpo orgánico + patas articuladas + cola meneable independiente)
-  const perroCuerpo = fusionarGeos(
-    [
-      {
-        geo: new THREE.SphereGeometry(0.175, 18, 14),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.43, -0.14)
-          .multiply(new THREE.Matrix4().makeScale(0.95, 1.04, 1.18)),
-      },
-      {
-        geo: new THREE.CapsuleGeometry(0.145, 0.34, 8, 16),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.42, 0.09)
-          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
-      },
-      {
-        geo: new THREE.CapsuleGeometry(0.092, 0.16, 8, 14),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.54, -0.25)
-          .multiply(new THREE.Matrix4().makeRotationX(0.42)),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.136, 18, 14),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.655, -0.33)
-          .multiply(new THREE.Matrix4().makeScale(0.96, 0.96, 1.08)),
-      },
-      {
-        geo: new THREE.CapsuleGeometry(0.058, 0.11, 8, 14),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.618, -0.46)
-          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
-      },
-      {
-        geo: new THREE.CapsuleGeometry(0.036, 0.09, 6, 10),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(-0.115, 0.67, -0.30)
-          .multiply(new THREE.Matrix4().makeRotationZ(0.32))
-          .multiply(new THREE.Matrix4().makeRotationX(0.15)),
-      },
-      {
-        geo: new THREE.CapsuleGeometry(0.036, 0.09, 6, 10),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0.115, 0.67, -0.30)
-          .multiply(new THREE.Matrix4().makeRotationZ(-0.32))
-          .multiply(new THREE.Matrix4().makeRotationX(0.15)),
-      },
-    ],
-    false,
-    true
-  );
-
-  // Pata articulada de perro (pivote en hombro/cadera en (0,0,0), cae hacia -Y)
-  const perroPata = fusionarGeos(
-    [
-      {
-        geo: new THREE.CapsuleGeometry(0.044, 0.25, 8, 12),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.16, 0),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.046, 10, 8),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, -0.31, -0.015)
-          .multiply(new THREE.Matrix4().makeScale(1.0, 0.72, 1.18)),
-      },
-    ],
-    false,
-    true
-  );
-
-  // Cola articulada de perro (pivote en la base en (0,0,0))
-  const perroCola = fusionarGeos(
-    [
-      {
-        geo: new THREE.CapsuleGeometry(0.038, 0.24, 8, 12),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.11, 0.09)
-          .multiply(new THREE.Matrix4().makeRotationX(-0.72)),
-      },
-    ],
-    false,
-    true
-  );
-
-  const perroDetalle = fusionarGeos(
-    [
-      {
-        geo: new THREE.SphereGeometry(0.032, 12, 10),
-        matriz: new THREE.Matrix4().makeTranslation(0, 0.635, -0.545),
-        color: 0x15181c,
-      },
-      {
-        geo: new THREE.SphereGeometry(0.023, 10, 8),
-        matriz: new THREE.Matrix4().makeTranslation(-0.068, 0.685, -0.43),
-        color: 0x121417,
-      },
-      {
-        geo: new THREE.SphereGeometry(0.023, 10, 8),
-        matriz: new THREE.Matrix4().makeTranslation(0.068, 0.685, -0.43),
-        color: 0x121417,
-      },
-      {
-        geo: new THREE.TorusGeometry(0.112, 0.022, 8, 20),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.525, -0.23)
-          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.40)),
-        color: 0xc82b24,
-      },
-      {
-        geo: new THREE.CylinderGeometry(0.024, 0.024, 0.012, 12),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.46, -0.34)
-          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
-        color: 0xf0c248,
-      },
-    ],
-    true,
-    false
-  );
-
-  // 2. Capibara / Chigüiro HD (cuerpo orgánico subdividido con LoopSubdivision + 4 patas articuladas)
-  const capCuerpoBase = subdividirOrganico(new THREE.SphereGeometry(0.32, 12, 10), 1);
-  const capibaraCuerpo = fusionarGeos(
-    [
-      {
-        geo: capCuerpoBase,
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.44, 0.08)
-          .multiply(new THREE.Matrix4().makeScale(0.92, 0.88, 1.38)),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.24, 18, 14),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.48, -0.20)
-          .multiply(new THREE.Matrix4().makeScale(0.96, 0.94, 1.05)),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.175, 18, 14),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.59, -0.35)
-          .multiply(new THREE.Matrix4().makeScale(0.90, 0.88, 1.15)),
-      },
-      {
-        geo: new THREE.CapsuleGeometry(0.118, 0.14, 8, 16),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.555, -0.50)
-          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5))
-          .multiply(new THREE.Matrix4().makeScale(1.06, 0.96, 0.94)),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.048, 12, 10),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(-0.105, 0.735, -0.33)
-          .multiply(new THREE.Matrix4().makeScale(0.75, 1.05, 0.85)),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.048, 12, 10),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0.105, 0.735, -0.33)
-          .multiply(new THREE.Matrix4().makeScale(0.75, 1.05, 0.85)),
-      },
-    ],
-    false,
-    true
-  );
-  capCuerpoBase.dispose();
-
-  // Pata articulada de capibara (pivote en hombro/cadera en (0,0,0))
-  const capibaraPata = fusionarGeos(
-    [
-      {
-        geo: new THREE.CapsuleGeometry(0.062, 0.21, 8, 12),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.15, 0),
-      },
-      {
-        geo: new THREE.CylinderGeometry(0.056, 0.062, 0.06, 12),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.29, 0),
-      },
-    ],
-    false,
-    true
-  );
-
-  const capibaraDetalle = fusionarGeos(
-    [
-      {
-        geo: new THREE.SphereGeometry(0.088, 14, 10),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.54, -0.605)
-          .multiply(new THREE.Matrix4().makeScale(1.18, 0.78, 0.42)),
-        color: 0x2c2019,
-      },
-      {
-        geo: new THREE.SphereGeometry(0.025, 10, 8),
-        matriz: new THREE.Matrix4().makeTranslation(-0.118, 0.65, -0.45),
-        color: 0x12100f,
-      },
-      {
-        geo: new THREE.SphereGeometry(0.025, 10, 8),
-        matriz: new THREE.Matrix4().makeTranslation(0.118, 0.65, -0.45),
-        color: 0x12100f,
-      },
-    ],
-    true,
-    false
-  );
-
-  // 3. Ardilla HD (cuerpo ágil + cola esponjosa en S articulada independiente)
-  const ardillaCuerpo = fusionarGeos(
-    [
-      {
-        geo: new THREE.CapsuleGeometry(0.092, 0.18, 8, 14),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.19, 0.0)
-          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.42)),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.088, 16, 12),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.295, -0.16)
-          .multiply(new THREE.Matrix4().makeScale(0.95, 0.95, 1.12)),
-      },
-      {
-        geo: new THREE.CapsuleGeometry(0.022, 0.052, 6, 10),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(-0.052, 0.375, -0.14)
-          .multiply(new THREE.Matrix4().makeRotationZ(0.18)),
-      },
-      {
-        geo: new THREE.CapsuleGeometry(0.022, 0.052, 6, 10),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0.052, 0.375, -0.14)
-          .multiply(new THREE.Matrix4().makeRotationZ(-0.18)),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.064, 12, 10),
-        matriz: new THREE.Matrix4().makeTranslation(-0.072, 0.085, 0.07),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.064, 12, 10),
-        matriz: new THREE.Matrix4().makeTranslation(0.072, 0.085, 0.07),
-      },
-    ],
-    false,
-    true
-  );
-
-  // Cola esponjosa en S de ardilla (pivote en la base en (0,0,0) para ondular suavemente)
-  const ardillaCola = fusionarGeos(
-    [
-      {
-        geo: new THREE.CapsuleGeometry(0.072, 0.16, 8, 12),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.08, 0.07)
-          .multiply(new THREE.Matrix4().makeRotationX(-0.62)),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.105, 14, 12),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.23, 0.12)
-          .multiply(new THREE.Matrix4().makeScale(0.92, 1.15, 1.05)),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.086, 12, 10),
-        matriz: new THREE.Matrix4().makeTranslation(0, 0.33, 0.06),
-      },
-    ],
-    false,
-    true
-  );
-
-  const ardillaDetalle = fusionarGeos(
-    [
-      {
-        geo: new THREE.SphereGeometry(0.078, 12, 10),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.16, -0.04)
-          .multiply(new THREE.Matrix4().makeScale(0.88, 0.85, 1.25)),
-        color: 0xf2e4cc,
-      },
-      {
-        geo: new THREE.SphereGeometry(0.018, 10, 8),
-        matriz: new THREE.Matrix4().makeTranslation(-0.056, 0.315, -0.22),
-        color: 0x111214,
-      },
-      {
-        geo: new THREE.SphereGeometry(0.018, 10, 8),
-        matriz: new THREE.Matrix4().makeTranslation(0.056, 0.315, -0.22),
-        color: 0x111214,
-      },
-      {
-        geo: new THREE.SphereGeometry(0.016, 10, 8),
-        matriz: new THREE.Matrix4().makeTranslation(0, 0.285, -0.265),
-        color: 0x1f1916,
-      },
-    ],
-    true,
-    false
-  );
-
-  return {
-    perroCuerpo,
-    perroPata,
-    perroCola,
-    perroDetalle,
-    capibaraCuerpo,
-    capibaraPata,
-    capibaraDetalle,
-    ardillaCuerpo,
-    ardillaCola,
-    ardillaDetalle,
-  };
-}
+const PELAJES_CABALLO = [0x824c28, 0x5c3620, 0xb88652, 0x3b2a22];
 
 function interpolarAngulo(a, b, t) {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -398,19 +25,182 @@ function interpolarAngulo(a, b, t) {
   return a + d * t;
 }
 
-const ANCLAS_PATA_PERRO = [
-  [-0.105, 0.35, -0.20, 1],
-  [0.105, 0.35, -0.20, -1],
-  [-0.105, 0.35, 0.22, -1],
-  [0.105, 0.35, 0.22, 1],
-];
+/**
+ * Capibara (chigüiro) 3D jerárquico con extremidades flexibles en 2 segmentos
+ * (hombro/cadera + rodilla/tobillo), cuello y cabeza articulados para pastar y orejas móviles.
+ */
+function crearCapibaraArticulado(colorPelaje, texPelaje, envMap, sombras) {
+  const raiz = new THREE.Group();
 
-const ANCLAS_PATA_CAPIBARA = [
-  [-0.155, 0.32, -0.18, 1],
-  [0.155, 0.32, -0.18, -1],
-  [-0.165, 0.32, 0.28, -1],
-  [0.165, 0.32, 0.28, 1],
-];
+  const mPelaje = aplicarShaderPersonaje(
+    new THREE.MeshStandardMaterial({
+      color: colorPelaje,
+      map: texPelaje || null,
+      roughness: 0.74,
+      metalness: 0.02,
+      envMap,
+      envMapIntensity: 0.42,
+    }),
+    { fuerzaRim: 1.15, fuerzaWrap: 1.15, tinteSubsurface: 0xffe4c4 }
+  );
+  const mOscuro = aplicarShaderPersonaje(
+    new THREE.MeshStandardMaterial({
+      color: 0x261d17,
+      roughness: 0.36,
+      metalness: 0.08,
+      envMap,
+      envMapIntensity: 0.75,
+    }),
+    { fuerzaRim: 0.8, fuerzaWrap: 0.4 }
+  );
+  const mOjo = new THREE.MeshStandardMaterial({
+    color: 0x101112,
+    roughness: 0.08,
+    metalness: 0.25,
+    envMap,
+    envMapIntensity: 1.4,
+  });
+
+  const cuerpoGrupo = new THREE.Group();
+  cuerpoGrupo.position.y = 0.44;
+  raiz.add(cuerpoGrupo);
+
+  // Tronco barrilado suavizado con LoopSubdivision
+  const geoTronco = subdividirOrganico(new THREE.SphereGeometry(0.31, 12, 10), 1);
+  const tronco = new THREE.Mesh(geoTronco, mPelaje);
+  tronco.scale.set(0.92, 0.86, 1.38);
+  tronco.position.set(0, 0.0, 0.08);
+  cuerpoGrupo.add(tronco);
+
+  const pecho = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), mPelaje);
+  pecho.scale.set(0.96, 0.94, 1.05);
+  pecho.position.set(0, 0.04, -0.20);
+  cuerpoGrupo.add(pecho);
+
+  // Cuello y cabeza articulados para bajar a pastar y mirar a los lados
+  const cuelloGrupo = new THREE.Group();
+  cuelloGrupo.position.set(0, 0.11, -0.32);
+  cuerpoGrupo.add(cuelloGrupo);
+
+  const craneo = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14), mPelaje);
+  craneo.scale.set(0.90, 0.88, 1.15);
+  craneo.position.set(0, 0.04, -0.05);
+  const hocico = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.14, 8, 14), mPelaje);
+  hocico.rotation.x = Math.PI * 0.5;
+  hocico.scale.set(1.06, 0.96, 0.94);
+  hocico.position.set(0, 0.01, -0.19);
+  const nariz = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), mOscuro);
+  nariz.scale.set(1.16, 0.76, 0.42);
+  nariz.position.set(0, 0.0, -0.295);
+  cuelloGrupo.add(craneo, hocico, nariz);
+
+  const orejas = [];
+  for (const s of [-1, 1]) {
+    const ojo = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), mOjo);
+    ojo.position.set(s * 0.114, 0.095, -0.14);
+    const oreja = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), mPelaje);
+    oreja.scale.set(0.75, 1.08, 0.85);
+    oreja.position.set(s * 0.105, 0.185, -0.02);
+    cuelloGrupo.add(ojo, oreja);
+    orejas.push(oreja);
+  }
+
+  // 4 patas articuladas en 2 segmentos reales (muslo/hombro + rodilla/tobillo flexible + pezuña)
+  const geoSup = new THREE.CapsuleGeometry(0.066, 0.14, 6, 12);
+  const geoInf = new THREE.CapsuleGeometry(0.050, 0.14, 6, 12);
+  const geoPezuna = new THREE.CylinderGeometry(0.048, 0.056, 0.055, 10);
+
+  const patas = [];
+  const anclas = [
+    [-0.155, -0.08, -0.20, 1, true],
+    [0.155, -0.08, -0.20, -1, true],
+    [-0.165, -0.08, 0.27, -1, false],
+    [0.165, -0.08, 0.27, 1, false],
+  ];
+
+  for (const [lx, ly, lz, diag, delantera] of anclas) {
+    const cadera = new THREE.Group();
+    cadera.position.set(lx, ly, lz);
+
+    const sup = new THREE.Mesh(geoSup, mPelaje);
+    sup.position.y = -0.09;
+    cadera.add(sup);
+
+    const rodilla = new THREE.Group();
+    rodilla.position.set(0, -0.19, 0);
+    const inf = new THREE.Mesh(geoInf, mPelaje);
+    inf.position.y = -0.08;
+    const pezuna = new THREE.Mesh(geoPezuna, mOscuro);
+    pezuna.position.y = -0.17;
+    rodilla.add(inf, pezuna);
+    cadera.add(rodilla);
+
+    cuerpoGrupo.add(cadera);
+    patas.push({ cadera, rodilla, diag, delantera });
+  }
+
+  raiz.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = Boolean(sombras);
+      o.receiveShadow = Boolean(sombras);
+    }
+  });
+
+  return {
+    raiz,
+    animar(fase, movSuave, tiempo, semilla) {
+      const s = Math.sin(fase);
+      const c = Math.cos(fase);
+
+      // Flexión real de las 4 patas en 2 segmentos (hombro/cadera + rodilla)
+      for (const p of patas) {
+        const osc = s * p.diag * 0.56 * movSuave;
+        const levanta = Math.max(0, (p.diag > 0 ? c : -c)) * movSuave;
+        p.cadera.rotation.x = osc;
+        // Las delanteras doblan hacia atrás, las traseras compensan el impulso
+        p.rodilla.rotation.x = (p.delantera ? -0.82 : 0.65) * levanta;
+      }
+
+      // Balanceo orgánico del lomo y elevación suave del paso
+      cuerpoGrupo.position.y = 0.44 + Math.abs(s) * 0.028 * movSuave;
+      cuerpoGrupo.rotation.z = s * 0.048 * movSuave;
+      cuerpoGrupo.rotation.x = s * 0.025 * movSuave;
+
+      // Cabeza y cuello: al detenerse baja suavemente hasta el pasto y mastica
+      const pastar = 1 - movSuave;
+      const masticar = Math.sin(tiempo * 4.2 + semilla) * 0.09 * pastar;
+      cuelloGrupo.rotation.x = -(0.52 * pastar + masticar) + s * 0.04 * movSuave;
+      cuelloGrupo.rotation.y = Math.sin(tiempo * 0.75 + semilla) * 0.24 * pastar - s * 0.06 * movSuave;
+
+      // Movimiento vivo de las orejitas
+      const ticOreja = Math.pow(Math.max(0, Math.sin(tiempo * 2.4 + semilla * 3)), 8) * 0.28;
+      orejas[0].rotation.z = ticOreja;
+      orejas[1].rotation.z = -ticOreja;
+    },
+    establecerEntorno(env) {
+      for (const m of [mPelaje, mOscuro, mOjo]) {
+        m.envMap = env;
+        m.needsUpdate = true;
+      }
+    },
+    establecerSombras(activas) {
+      raiz.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = Boolean(activas);
+          o.receiveShadow = Boolean(activas);
+        }
+      });
+    },
+    disponer() {
+      raiz.traverse((o) => {
+        if (o.isMesh && o.geometry) o.geometry.dispose();
+      });
+      mPelaje.dispose();
+      mOscuro.dispose();
+      mOjo.dispose();
+    },
+  };
+}
 
 export class SistemaFauna {
   constructor(escena, mundo, calidad, envMap = null, texPelaje = null) {
@@ -418,91 +208,18 @@ export class SistemaFauna {
     this.mundo = mundo;
     this.calidad = calidad;
     this.envMap = envMap;
+    this.texPelaje = texPelaje;
 
     this.grupo = new THREE.Group();
     this.grupo.name = 'fauna_urbana_llanera';
     this.escena.add(this.grupo);
 
-    this.capPerros = 26;
-    this.capCapibaras = 24;
-    this.capArdillas = 22;
-    this.objetivoTotal = calidad.maxFauna ?? 34;
-
-    this.geos = crearGeometriasFaunaHD();
-    this.matPelaje = aplicarShaderPersonaje(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        map: texPelaje || null,
-        roughness: 0.72,
-        metalness: 0.02,
-        envMap,
-        envMapIntensity: 0.42,
-      }),
-      { fuerzaRim: 1.15, fuerzaWrap: 1.1, tinteSubsurface: 0xffe4c4 }
-    );
-    this.matDetalle = aplicarShaderPersonaje(
-      new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        roughness: 0.22,
-        metalness: 0.16,
-        envMap,
-        envMapIntensity: 1.0,
-      }),
-      { fuerzaRim: 0.85, fuerzaWrap: 0.5 }
-    );
-
-    this.instPerro = new THREE.InstancedMesh(this.geos.perroCuerpo, this.matPelaje, this.capPerros);
-    this.instPerroPata = new THREE.InstancedMesh(this.geos.perroPata, this.matPelaje, this.capPerros * 4);
-    this.instPerroCola = new THREE.InstancedMesh(this.geos.perroCola, this.matPelaje, this.capPerros);
-    this.instPerroDet = new THREE.InstancedMesh(this.geos.perroDetalle, this.matDetalle, this.capPerros);
-
-    this.instCapibara = new THREE.InstancedMesh(this.geos.capibaraCuerpo, this.matPelaje, this.capCapibaras);
-    this.instCapibaraPata = new THREE.InstancedMesh(this.geos.capibaraPata, this.matPelaje, this.capCapibaras * 4);
-    this.instCapibaraDet = new THREE.InstancedMesh(this.geos.capibaraDetalle, this.matDetalle, this.capCapibaras);
-
-    this.instArdilla = new THREE.InstancedMesh(this.geos.ardillaCuerpo, this.matPelaje, this.capArdillas);
-    this.instArdillaCola = new THREE.InstancedMesh(this.geos.ardillaCola, this.matPelaje, this.capArdillas);
-    this.instArdillaDet = new THREE.InstancedMesh(this.geos.ardillaDetalle, this.matDetalle, this.capArdillas);
-
-    this.todasInst = [
-      this.instPerro,
-      this.instPerroPata,
-      this.instPerroCola,
-      this.instPerroDet,
-      this.instCapibara,
-      this.instCapibaraPata,
-      this.instCapibaraDet,
-      this.instArdilla,
-      this.instArdillaCola,
-      this.instArdillaDet,
-    ];
-
-    for (const im of this.todasInst) {
-      im.frustumCulled = false;
-      im.castShadow = Boolean(calidad.sombras);
-      im.count = 0;
-      this.grupo.add(im);
-    }
-
-    _cTmp.setHex(0xffffff);
-    for (let i = 0; i < this.capPerros; i++) {
-      this.instPerro.setColorAt(i, _cTmp);
-      this.instPerroCola.setColorAt(i, _cTmp);
-    }
-    for (let i = 0; i < this.capPerros * 4; i++) this.instPerroPata.setColorAt(i, _cTmp);
-    for (let i = 0; i < this.capCapibaras; i++) this.instCapibara.setColorAt(i, _cTmp);
-    for (let i = 0; i < this.capCapibaras * 4; i++) this.instCapibaraPata.setColorAt(i, _cTmp);
-    for (let i = 0; i < this.capArdillas; i++) {
-      this.instArdilla.setColorAt(i, _cTmp);
-      this.instArdillaCola.setColorAt(i, _cTmp);
-    }
+    this.objetivoTotal = this._calcularObjetivo(calidad);
+    this.plantillas = new Map();
 
     this.parques = [];
     this.tramosAcera = [];
-    this.perros = [];
-    this.capibaras = [];
-    this.ardillas = [];
+    this.animales = [];
 
     this._versionRed = -1;
     this._centroCx = null;
@@ -510,14 +227,30 @@ export class SistemaFauna {
     this._cooldownRed = 0;
     this._semilla = 9091;
     this._tiempo = 0;
+    this._cuadro = 0;
+
+    // Precarga asíncrona de los 4 modelos 3D animados reales (CC0 Quaternius)
+    precargarModelos(MODELOS_FAUNA_GLB).then(() => {
+      for (const k of MODELOS_FAUNA_GLB) {
+        cargarPlantillaModelo(k)
+          .then((pl) => this.plantillas.set(k, pl))
+          .catch(() => {});
+      }
+    });
+  }
+
+  _calcularObjetivo(calidad) {
+    if (!calidad) return 18;
+    if (calidad.id === 'alto') return 26;
+    if (calidad.id === 'medio') return 18;
+    return 12;
   }
 
   establecerEntorno(envMap) {
     this.envMap = envMap;
-    this.matPelaje.envMap = envMap;
-    this.matPelaje.needsUpdate = true;
-    this.matDetalle.envMap = envMap;
-    this.matDetalle.needsUpdate = true;
+    for (const a of this.animales) {
+      if (a.instancia) a.instancia.establecerEntorno(envMap);
+    }
   }
 
   _rand() {
@@ -525,28 +258,37 @@ export class SistemaFauna {
     return this._semilla / 4294967296;
   }
 
+  _pick(arr) {
+    return arr[Math.floor(this._rand() * arr.length)];
+  }
+
   cambiarCalidad(nuevaCalidad) {
     this.calidad = nuevaCalidad;
-    this.objetivoTotal = nuevaCalidad.maxFauna ?? 34;
-    for (const im of this.todasInst) {
-      im.castShadow = Boolean(nuevaCalidad.sombras);
+    this.objetivoTotal = this._calcularObjetivo(nuevaCalidad);
+    while (this.animales.length > this.objetivoTotal) {
+      const quitado = this.animales.pop();
+      this._destruirAnimal(quitado);
+    }
+    for (const a of this.animales) {
+      if (a.instancia) a.instancia.establecerSombras(Boolean(nuevaCalidad.sombras));
     }
   }
 
+  _destruirAnimal(a) {
+    if (!a || !a.instancia) return;
+    this.grupo.remove(a.instancia.raiz);
+    a.instancia.disponer();
+    a.instancia = null;
+  }
+
   reiniciar() {
-    this.perros.length = 0;
-    this.capibaras.length = 0;
-    this.ardillas.length = 0;
+    for (const a of this.animales) this._destruirAnimal(a);
+    this.animales.length = 0;
     this.parques.length = 0;
     this.tramosAcera.length = 0;
     this._versionRed = -1;
     this._centroCx = null;
     this._centroCz = null;
-    this._ocultarInstancias();
-  }
-
-  _ocultarInstancias() {
-    for (const im of this.todasInst) im.count = 0;
   }
 
   _reconstruirHabitats(focoX, focoZ) {
@@ -571,7 +313,7 @@ export class SistemaFauna {
           const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ);
           if (span < 10) continue;
           const c = centroideAnillo(anillo);
-          this.parques.push({ tipo, anillo, bounds: b, cx: c.x, cz: c.z });
+          this.parques.push({ tipo, anillo, bounds: b, cx: c.x, cz: c.z, span });
         }
 
         for (const [tipo, , pts] of celda.vias || []) {
@@ -609,172 +351,200 @@ export class SistemaFauna {
     return { x: parque.cx, z: parque.cz };
   }
 
-  _elegirParqueCercano(focoX, focoZ) {
+  _elegirParqueCercano(focoX, focoZ, soloGrandes = false) {
     if (this.parques.length === 0) return null;
-    const cercanos = [];
-    for (let i = 0; i < this.parques.length; i++) {
-      const p = this.parques[i];
-      const d2 = (p.cx - focoX) ** 2 + (p.cz - focoZ) ** 2;
-      if (d2 < 155 * 155) cercanos.push(p);
-    }
-    const pool = cercanos.length > 0 ? cercanos : this.parques;
-    return pool[Math.floor(this._rand() * pool.length)];
+    const candidatos = soloGrandes ? this.parques.filter((p) => p.span > 24) : this.parques;
+    if (candidatos.length === 0) return null;
+    const ordenados = candidatos
+      .map((p) => ({ p, d2: (p.cx - focoX) ** 2 + (p.cz - focoZ) ** 2 }))
+      .sort((a, b) => a.d2 - b.d2);
+    const cercanos = ordenados.filter((x) => x.d2 < 95 * 95);
+    const top = cercanos.length > 0 ? cercanos.slice(0, 2) : ordenados.slice(0, 3);
+    return this._pick(top).p;
   }
 
-  _crearAnimalParque(especie, focoX, focoZ) {
-    const parque = this._elegirParqueCercano(focoX, focoZ);
-    if (!parque) return null;
-    const ini = this._puntoAleatorioEnParque(parque);
-    const meta = this._puntoAleatorioEnParque(parque);
+  _crearAnimal(focoX, focoZ) {
+    const r = this._rand();
+    let especie = 'capibara';
+    if (r < 0.34) {
+      especie = 'perro';
+    } else if (r < 0.66) {
+      especie = 'capibara';
+    } else if (r < 0.88) {
+      especie = 'zorro';
+    } else {
+      especie = 'caballo';
+    }
 
-    const esCapibara = especie === 'capibara';
-    const esArdilla = especie === 'ardilla';
-    const pelajes = esCapibara ? PELAJES_CAPIBARA : esArdilla ? PELAJES_ARDILLA : PELAJES_PERRO;
+    // Perros pueden aparecer en aceras o parques; el resto en parques/zonas verdes
+    const enAcera = especie === 'perro' && this.tramosAcera.length > 0 && (this.parques.length === 0 || this._rand() < 0.42);
+
+    let x = 0;
+    let z = 0;
+    let yOff = 0.21;
+    let parque = null;
+    let metaX = 0;
+    let metaZ = 0;
+    let tramo = null;
+    let s = 0;
+    let dir = 1;
+    let yaw = 0;
+
+    if (enAcera) {
+      let ok = false;
+      for (let i = 0; i < 12; i++) {
+        const tr = this._pick(this.tramosAcera);
+        s = this._rand() * tr.largo;
+        x = tr.x0 + tr.ux * s;
+        z = tr.z0 + tr.uz * s;
+        const d2 = (x - focoX) ** 2 + (z - focoZ) ** 2;
+        if (d2 < 7 * 7 || d2 > 115 * 115) continue;
+        if (this.mundo.puntoDentroDeEdificio(x, z, 0.5)) continue;
+        tramo = tr;
+        dir = this._rand() > 0.5 ? 1 : -1;
+        yaw = Math.atan2(-(tr.ux * dir), -(tr.uz * dir));
+        yOff = 0.41;
+        ok = true;
+        break;
+      }
+      if (!ok) return null;
+    } else {
+      parque = this._elegirParqueCercano(focoX, focoZ, especie === 'caballo');
+      if (!parque) return null;
+      const ini = this._puntoAleatorioEnParque(parque);
+      const meta = this._puntoAleatorioEnParque(parque);
+      x = ini.x;
+      z = ini.z;
+      metaX = meta.x;
+      metaZ = meta.z;
+      yaw = Math.atan2(-(metaX - x), -(metaZ - z));
+    }
+
+    let instancia = null;
+    let esGLB = false;
+
+    if (especie === 'capibara') {
+      instancia = crearCapibaraArticulado(
+        this._pick(PELAJES_CAPIBARA),
+        this.texPelaje,
+        this.envMap,
+        Boolean(this.calidad.sombras)
+      );
+      instancia.raiz.scale.setScalar(0.95 + this._rand() * 0.22);
+    } else {
+      const clave =
+        especie === 'perro'
+          ? this._rand() < 0.55
+            ? 'perro_shiba'
+            : 'perro_husky'
+          : especie === 'zorro'
+            ? 'zorro'
+            : 'caballo';
+      const plantilla = this.plantillas.get(clave);
+      if (!plantilla) return null;
+
+      const colores =
+        especie === 'caballo'
+          ? { main: this._pick(PELAJES_CABALLO) }
+          : null;
+      instancia = instanciarModeloAnimado(plantilla, {
+        escalaExtra: 0.92 + this._rand() * 0.16,
+        colores,
+        envMap: this.envMap,
+        sombras: Boolean(this.calidad.sombras),
+        fuerzaRim: 1.1,
+        fuerzaWrap: 1.0,
+      });
+      instancia.establecerEstado('walk', ['AnimalArmature|Walk', 'Walk'], 0.05, 1.0);
+      instancia.actualizar(this._rand() * 1.4);
+      esGLB = true;
+    }
+
+    const y = this.mundo.alturaTerreno(x, z) + yOff;
+    instancia.raiz.position.set(x, y, z);
+    instancia.raiz.rotation.y = yaw;
+    this.grupo.add(instancia.raiz);
+
+    const vel =
+      especie === 'capibara'
+        ? 0.72 + this._rand() * 0.35
+        : especie === 'zorro'
+          ? 2.15 + this._rand() * 0.85
+          : especie === 'caballo'
+            ? 1.35 + this._rand() * 0.45
+            : 1.65 + this._rand() * 0.65;
 
     return {
       especie,
+      esGLB,
+      instancia,
       parque,
-      x: ini.x,
-      y: this.mundo.alturaTerreno(ini.x, ini.z) + 0.21,
-      z: ini.z,
-      metaX: meta.x,
-      metaZ: meta.z,
-      yaw: Math.atan2(-(meta.x - ini.x), -(meta.z - ini.z)),
-      vel: esCapibara
-        ? 0.58 + this._rand() * 0.35
-        : esArdilla
-          ? 2.25 + this._rand() * 0.95
-          : 1.55 + this._rand() * 0.65,
-      movSuave: 0.5,
+      tramo,
+      s,
+      dir,
+      enAcera,
+      x,
+      y,
+      z,
+      yOff,
+      metaX,
+      metaZ,
+      yaw,
+      vel,
+      movSuave: 1,
       fase: this._rand() * Math.PI * 2,
-      escala: esCapibara
-        ? 0.94 + this._rand() * 0.24
-        : esArdilla
-          ? 0.90 + this._rand() * 0.24
-          : 0.84 + this._rand() * 0.26,
-      pelaje: pelajes[Math.floor(this._rand() * pelajes.length)],
-      pausa: this._rand() * 2.5,
-      enAcera: false,
+      semilla: this._rand() * 10,
+      pausa: this._rand() * 1.5,
+      estadoAnim: 'walk',
     };
   }
 
-  _crearPerroAcera(focoX, focoZ) {
-    if (this.tramosAcera.length === 0) return null;
-    for (let i = 0; i < 12; i++) {
-      const tr = this.tramosAcera[Math.floor(this._rand() * this.tramosAcera.length)];
-      const s = this._rand() * tr.largo;
-      const x = tr.x0 + tr.ux * s;
-      const z = tr.z0 + tr.uz * s;
-      const d2 = (x - focoX) ** 2 + (z - focoZ) ** 2;
-      if (d2 < 8 * 8 || d2 > 145 * 145) continue;
-      if (this.mundo.puntoDentroDeEdificio(x, z, 0.5)) continue;
-      const dir = this._rand() > 0.5 ? 1 : -1;
-      return {
-        especie: 'perro',
-        parque: null,
-        tramo: tr,
-        s,
-        dir,
-        x,
-        y: this.mundo.alturaTerreno(x, z) + 0.41,
-        z,
-        yaw: Math.atan2(-(tr.ux * dir), -(tr.uz * dir)),
-        vel: 1.45 + this._rand() * 0.65,
-        movSuave: 1,
-        fase: this._rand() * Math.PI * 2,
-        escala: 0.84 + this._rand() * 0.26,
-        pelaje: PELAJES_PERRO[Math.floor(this._rand() * PELAJES_PERRO.length)],
-        pausa: 0,
-        enAcera: true,
-      };
-    }
-    return null;
-  }
-
-  _actualizarListaAnimales(lista, dt, focoX, focoZ, jugador) {
-    const maxDespawn2 = 190 * 190;
-    const suavMov = 1 - Math.exp(-Math.min(0.1, dt) * 6.5);
-
-    for (let i = lista.length - 1; i >= 0; i--) {
-      const a = lista[i];
-      if ((a.x - focoX) ** 2 + (a.z - focoZ) ** 2 > maxDespawn2) {
-        lista.splice(i, 1);
-        continue;
+  _actualizarAnimacionGLB(a, dt, corriendo, dist2) {
+    const moviendo = a.movSuave > 0.15;
+    if (!moviendo) {
+      const esPastoreo = a.especie === 'caballo' || a.especie === 'zorro' || this._rand() < 0.01;
+      const objetivo = esPastoreo ? 'eat' : 'idle';
+      if (a.estadoAnim !== objetivo && a.estadoAnim !== 'eat' && a.estadoAnim !== 'idle') {
+        const clips =
+          objetivo === 'eat'
+            ? ['AnimalArmature|Eating', 'AnimalArmature|Idle_2', 'AnimalArmature|Idle']
+            : ['AnimalArmature|Idle_2', 'AnimalArmature|Idle'];
+        a.instancia.establecerEstado(objetivo, clips, 0.32, 0.95);
+        a.estadoAnim = objetivo;
       }
-
-      if (a.pausa > 0) {
-        a.pausa -= dt;
-        a.movSuave += (0 - a.movSuave) * suavMov;
-        a.fase += dt * (a.especie === 'capibara' ? 2.2 : 5.0);
-        continue;
+    } else if (corriendo) {
+      if (a.estadoAnim !== 'gallop') {
+        a.instancia.establecerEstado('gallop', ['AnimalArmature|Gallop', 'AnimalArmature|Walk'], 0.20, 1.15);
+        a.estadoAnim = 'gallop';
       }
-
-      a.movSuave += (1 - a.movSuave) * suavMov;
-
-      if (a.enAcera && a.tramo) {
-        a.s += a.vel * a.movSuave * a.dir * dt;
-        if (a.s <= 0.5 || a.s >= a.tramo.largo - 0.5) {
-          a.dir = -a.dir;
-          a.pausa = 1.2 + this._rand() * 2.2;
-        }
-        const nx = a.tramo.x0 + a.tramo.ux * a.s;
-        const nz = a.tramo.z0 + a.tramo.uz * a.s;
-        a.x = THREE.MathUtils.lerp(a.x, nx, Math.min(1, dt * 8));
-        a.z = THREE.MathUtils.lerp(a.z, nz, Math.min(1, dt * 8));
-        a.y = this.mundo.alturaTerreno(a.x, a.z) + 0.41;
-        a.yaw = interpolarAngulo(a.yaw, Math.atan2(-(a.tramo.ux * a.dir), -(a.tramo.uz * a.dir)), Math.min(1, dt * 8));
-        a.fase += a.vel * a.movSuave * dt * 5.8;
-        continue;
-      }
-
-      const dx = a.metaX - a.x;
-      const dz = a.metaZ - a.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 1.2) {
-        const nuevo = this._puntoAleatorioEnParque(a.parque);
-        a.metaX = nuevo.x;
-        a.metaZ = nuevo.z;
-        a.pausa =
-          a.especie === 'capibara'
-            ? 2.2 + this._rand() * 4.5
-            : a.especie === 'ardilla'
-              ? 0.9 + this._rand() * 2.2
-              : 1.0 + this._rand() * 2.6;
-        continue;
-      }
-
-      let vel = a.vel * a.movSuave;
-      if (jugador && a.especie === 'ardilla') {
-        const dJ2 = (jugador.x - a.x) ** 2 + (jugador.z - a.z) ** 2;
-        if (dJ2 < 5.0 * 5.0) vel *= 1.65;
-      }
-
-      const paso = Math.min(dist, vel * dt);
-      const nx = a.x + (dx / dist) * paso;
-      const nz = a.z + (dz / dist) * paso;
-      if (!this.mundo.puntoDentroDeEdificio(nx, nz, 0.45)) {
-        a.x = nx;
-        a.z = nz;
+    } else {
+      const ts = THREE.MathUtils.clamp(a.vel / 1.5, 0.75, 1.35);
+      if (a.estadoAnim !== 'walk') {
+        a.instancia.establecerEstado('walk', ['AnimalArmature|Walk'], 0.26, ts);
+        a.estadoAnim = 'walk';
       } else {
-        const nuevo = this._puntoAleatorioEnParque(a.parque);
-        a.metaX = nuevo.x;
-        a.metaZ = nuevo.z;
+        a.instancia.ajustarVelocidad(ts);
       }
-      a.y = this.mundo.alturaTerreno(a.x, a.z) + 0.21;
-      a.yaw = interpolarAngulo(a.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 7));
-      a.fase += Math.max(0.2, vel) * dt * (a.especie === 'ardilla' ? 7.8 : a.especie === 'capibara' ? 4.2 : 5.8);
+    }
+
+    if (dist2 < 55 * 55) {
+      a.instancia.actualizar(dt);
+    } else if ((this._cuadro & 1) === 0) {
+      a.instancia.actualizar(dt * 2);
     }
   }
 
   actualizar(dt, focoX, focoZ, jugador = null, camaraY = 10) {
     if (!this.mundo.manifest || this.mundo.celdas.size === 0) return;
 
-    if (camaraY > 420) {
-      this._ocultarInstancias();
+    if (camaraY > 360) {
+      this.grupo.visible = false;
       return;
     }
-
+    this.grupo.visible = true;
     this._tiempo += dt;
+    this._cuadro++;
+
     this._cooldownRed -= dt;
     const celdaFoco = this.mundo.proyeccion
       ? this.mundo.proyeccion.celdaDe(focoX, focoZ)
@@ -786,190 +556,102 @@ export class SistemaFauna {
 
     if ((this._versionRed !== this.mundo.versionCeldas || cambioCelda) && this._cooldownRed <= 0) {
       this._reconstruirHabitats(focoX, focoZ);
-      this._cooldownRed = 0.7;
+      this._cooldownRed = 0.75;
     }
 
-    const metaCapibaras = Math.min(this.capCapibaras, Math.round(this.objetivoTotal * 0.36));
-    const metaPerros = Math.min(this.capPerros, Math.round(this.objetivoTotal * 0.36));
-    const metaArdillas = Math.min(this.capArdillas, Math.round(this.objetivoTotal * 0.28));
-
-    if (this.parques.length > 0) {
-      let c = 0;
-      while (this.capibaras.length < metaCapibaras && c < 8) {
-        const a = this._crearAnimalParque('capibara', focoX, focoZ);
-        if (!a) break;
-        this.capibaras.push(a);
-        c++;
-      }
-      c = 0;
-      while (this.ardillas.length < metaArdillas && c < 8) {
-        const a = this._crearAnimalParque('ardilla', focoX, focoZ);
-        if (!a) break;
-        this.ardillas.push(a);
-        c++;
-      }
-    }
-
-    let cp = 0;
-    while (this.perros.length < metaPerros && cp < 8) {
-      const a =
-        this.parques.length > 0 && this._rand() < 0.55
-          ? this._crearAnimalParque('perro', focoX, focoZ)
-          : this._crearPerroAcera(focoX, focoZ);
+    let creados = 0;
+    while (this.animales.length < this.objetivoTotal && creados < 4) {
+      const a = this._crearAnimal(focoX, focoZ);
       if (!a) break;
-      this.perros.push(a);
-      cp++;
+      this.animales.push(a);
+      creados++;
     }
 
-    this._actualizarListaAnimales(this.perros, dt, focoX, focoZ, jugador);
-    this._actualizarListaAnimales(this.capibaras, dt, focoX, focoZ, jugador);
-    this._actualizarListaAnimales(this.ardillas, dt, focoX, focoZ, jugador);
+    const suavMov = 1 - Math.exp(-Math.min(0.1, dt) * 6.5);
+    const maxDespawn2 = 140 * 140;
 
-    // 1. Renderizar perros HD con trote articulado de 4 patas y meneo alegre de cola
-    const nPerros = Math.min(this.perros.length, this.capPerros);
-    for (let i = 0; i < nPerros; i++) {
-      const a = this.perros[i];
-      const m = a.movSuave;
-      const s = Math.sin(a.fase);
-      const salto = Math.abs(s) * 0.045 * m;
-      const balanceo = s * 0.055 * m;
-      const e = a.escala;
-
-      _euler.set(s * 0.05 * m, a.yaw, balanceo);
-      _quat.setFromEuler(_euler);
-      _pos.set(a.x, a.y + salto, a.z);
-      _esc.set(e, e, e);
-      _mat4.compose(_pos, _quat, _esc);
-
-      this.instPerro.setMatrixAt(i, _mat4);
-      this.instPerroDet.setMatrixAt(i, _mat4);
-      _cTmp.setHex(a.pelaje);
-      this.instPerro.setColorAt(i, _cTmp);
-
-      // Cola meneando con alegría (en movimiento y en reposo)
-      _vOff.set(0, 0.45 * e, 0.27 * e).applyQuaternion(_quat);
-      const meneo = Math.sin(this._tiempo * (6.5 + m * 4.5) + i * 1.4) * (0.42 + m * 0.18);
-      _euler.set(0, a.yaw, meneo);
-      _quat2.setFromEuler(_euler);
-      _pos.set(a.x + _vOff.x, a.y + salto + _vOff.y, a.z + _vOff.z);
-      _mat4.compose(_pos, _quat2, _esc);
-      this.instPerroCola.setMatrixAt(i, _mat4);
-      this.instPerroCola.setColorAt(i, _cTmp);
-
-      // 4 patas en trote diagonal alterno
-      for (let p = 0; p < 4; p++) {
-        const [lx, ly, lz, diag] = ANCLAS_PATA_PERRO[p];
-        _vOff.set(lx * e, ly * e, lz * e).applyQuaternion(_quat);
-        const angPata = s * 0.62 * m * diag;
-        _euler.set(angPata, a.yaw, 0);
-        _quat2.setFromEuler(_euler);
-        _pos.set(a.x + _vOff.x, a.y + salto + _vOff.y, a.z + _vOff.z);
-        _mat4.compose(_pos, _quat2, _esc);
-        const idx = i * 4 + p;
-        this.instPerroPata.setMatrixAt(idx, _mat4);
-        this.instPerroPata.setColorAt(idx, _cTmp);
+    for (let i = this.animales.length - 1; i >= 0; i--) {
+      const a = this.animales[i];
+      const dFoco2 = (a.x - focoX) ** 2 + (a.z - focoZ) ** 2;
+      if (dFoco2 > maxDespawn2) {
+        this._destruirAnimal(a);
+        this.animales.splice(i, 1);
+        continue;
       }
-    }
-    this.instPerro.count = nPerros;
-    this.instPerroDet.count = nPerros;
-    this.instPerroCola.count = nPerros;
-    this.instPerroPata.count = nPerros * 4;
 
-    // 2. Renderizar capibaras HD (chigüiros) con 4 patas articuladas y pastoreo suave
-    const nCap = Math.min(this.capibaras.length, this.capCapibaras);
-    for (let i = 0; i < nCap; i++) {
-      const a = this.capibaras[i];
-      const m = a.movSuave;
-      const s = Math.sin(a.fase);
-      const cabeceoPastar = (0.14 + Math.sin(a.fase) * 0.05) * (1 - m);
-      const cabeceo = s * 0.028 * m + cabeceoPastar;
-      const pasoY = Math.abs(s) * 0.022 * m;
-      const e = a.escala;
+      let corriendo = false;
+      if (a.pausa > 0) {
+        a.pausa -= dt;
+        a.movSuave += (0 - a.movSuave) * suavMov;
+        a.fase += dt * 2.2;
+      } else {
+        a.movSuave += (1 - a.movSuave) * suavMov;
 
-      _euler.set(-cabeceo, a.yaw, s * 0.032 * m);
-      _quat.setFromEuler(_euler);
-      _pos.set(a.x, a.y + pasoY, a.z);
-      _esc.set(e, e, e);
-      _mat4.compose(_pos, _quat, _esc);
-
-      this.instCapibara.setMatrixAt(i, _mat4);
-      this.instCapibaraDet.setMatrixAt(i, _mat4);
-      _cTmp.setHex(a.pelaje);
-      this.instCapibara.setColorAt(i, _cTmp);
-
-      for (let p = 0; p < 4; p++) {
-        const [lx, ly, lz, diag] = ANCLAS_PATA_CAPIBARA[p];
-        _vOff.set(lx * e, ly * e, lz * e).applyQuaternion(_quat);
-        const angPata = s * 0.42 * m * diag;
-        _euler.set(angPata, a.yaw, 0);
-        _quat2.setFromEuler(_euler);
-        _pos.set(a.x + _vOff.x, a.y + pasoY + _vOff.y, a.z + _vOff.z);
-        _mat4.compose(_pos, _quat2, _esc);
-        const idx = i * 4 + p;
-        this.instCapibaraPata.setMatrixAt(idx, _mat4);
-        this.instCapibaraPata.setColorAt(idx, _cTmp);
+        if (a.enAcera && a.tramo) {
+          a.s += a.vel * a.movSuave * a.dir * dt;
+          if (a.s <= 0.5 || a.s >= a.tramo.largo - 0.5) {
+            a.dir = -a.dir;
+            a.pausa = 1.4 + this._rand() * 2.4;
+          }
+          const nx = a.tramo.x0 + a.tramo.ux * a.s;
+          const nz = a.tramo.z0 + a.tramo.uz * a.s;
+          a.x = THREE.MathUtils.lerp(a.x, nx, Math.min(1, dt * 8));
+          a.z = THREE.MathUtils.lerp(a.z, nz, Math.min(1, dt * 8));
+          a.y = this.mundo.alturaTerreno(a.x, a.z) + a.yOff;
+          a.yaw = interpolarAngulo(a.yaw, Math.atan2(-(a.tramo.ux * a.dir), -(a.tramo.uz * a.dir)), Math.min(1, dt * 8));
+          a.fase += a.vel * a.movSuave * dt * 5.2;
+        } else {
+          const dx = a.metaX - a.x;
+          const dz = a.metaZ - a.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist < 1.2) {
+            const nuevo = this._puntoAleatorioEnParque(a.parque);
+            a.metaX = nuevo.x;
+            a.metaZ = nuevo.z;
+            a.pausa =
+              a.especie === 'capibara' || a.especie === 'caballo'
+                ? 2.8 + this._rand() * 4.5
+                : 1.2 + this._rand() * 2.5;
+          } else {
+            let vel = a.vel * a.movSuave;
+            if (jugador && (a.especie === 'zorro' || a.especie === 'perro')) {
+              const dJ2 = (jugador.x - a.x) ** 2 + (jugador.z - a.z) ** 2;
+              if (dJ2 < 5.5 * 5.5) {
+                vel *= 1.85;
+                corriendo = true;
+              }
+            }
+            const paso = Math.min(dist, vel * dt);
+            const nx = a.x + (dx / dist) * paso;
+            const nz = a.z + (dz / dist) * paso;
+            if (!this.mundo.puntoDentroDeEdificio(nx, nz, 0.45)) {
+              a.x = nx;
+              a.z = nz;
+            } else {
+              const nuevo = this._puntoAleatorioEnParque(a.parque);
+              a.metaX = nuevo.x;
+              a.metaZ = nuevo.z;
+            }
+            a.y = this.mundo.alturaTerreno(a.x, a.z) + a.yOff;
+            a.yaw = interpolarAngulo(a.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 7));
+            a.fase += Math.max(0.2, vel) * dt * 5.2;
+          }
+        }
       }
-    }
-    this.instCapibara.count = nCap;
-    this.instCapibaraDet.count = nCap;
-    this.instCapibaraPata.count = nCap * 4;
 
-    // 3. Renderizar ardillas HD con brincos suaves y cola esponjosa ondulante
-    const nArd = Math.min(this.ardillas.length, this.capArdillas);
-    for (let i = 0; i < nArd; i++) {
-      const a = this.ardillas[i];
-      const m = a.movSuave;
-      const s = Math.sin(a.fase);
-      const brinco = Math.abs(s) * 0.15 * m;
-      const pitch = Math.cos(a.fase) * 0.24 * m + 0.12 * (1 - m);
-      const e = a.escala;
+      a.instancia.raiz.position.set(a.x, a.y, a.z);
+      a.instancia.raiz.rotation.y = a.yaw;
 
-      _euler.set(pitch, a.yaw, 0);
-      _quat.setFromEuler(_euler);
-      _pos.set(a.x, a.y + brinco, a.z);
-      _esc.set(e, e, e);
-      _mat4.compose(_pos, _quat, _esc);
-
-      this.instArdilla.setMatrixAt(i, _mat4);
-      this.instArdillaDet.setMatrixAt(i, _mat4);
-      _cTmp.setHex(a.pelaje);
-      this.instArdilla.setColorAt(i, _cTmp);
-
-      // Cola esponjosa ondulando con expresividad
-      _vOff.set(0, 0.20 * e, 0.12 * e).applyQuaternion(_quat);
-      const ondaCola = Math.sin(this._tiempo * 6.0 + i * 2.1) * 0.24;
-      _euler.set(pitch * 0.4 + Math.sin(a.fase) * 0.28 * m, a.yaw, ondaCola);
-      _quat2.setFromEuler(_euler);
-      _pos.set(a.x + _vOff.x, a.y + brinco + _vOff.y, a.z + _vOff.z);
-      _mat4.compose(_pos, _quat2, _esc);
-      this.instArdillaCola.setMatrixAt(i, _mat4);
-      this.instArdillaCola.setColorAt(i, _cTmp);
-    }
-    this.instArdilla.count = nArd;
-    this.instArdillaDet.count = nArd;
-    this.instArdillaCola.count = nArd;
-
-    for (const im of this.todasInst) {
-      if (im.count > 0) im.instanceMatrix.needsUpdate = true;
-    }
-    for (const im of [
-      this.instPerro,
-      this.instPerroPata,
-      this.instPerroCola,
-      this.instCapibara,
-      this.instCapibaraPata,
-      this.instArdilla,
-      this.instArdillaCola,
-    ]) {
-      if (im.count > 0 && im.instanceColor) im.instanceColor.needsUpdate = true;
+      if (a.esGLB) {
+        this._actualizarAnimacionGLB(a, dt, corriendo, dFoco2);
+      } else {
+        a.instancia.animar(a.fase, a.movSuave, this._tiempo, a.semilla);
+      }
     }
   }
 
   disponer() {
     this.reiniciar();
-    for (const g of Object.values(this.geos)) g.dispose();
-    this.matPelaje.dispose();
-    this.matDetalle.dispose();
     this.escena.remove(this.grupo);
   }
 }

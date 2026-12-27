@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
 import { aplicarShaderPersonaje, subdividirOrganico } from './efectos.js';
+import { cargarPlantillaModelo, instanciarModeloAnimado } from './modelos3d.js';
 
 function matPbr(color, extra = {}) {
   return new THREE.MeshStandardMaterial({
@@ -50,446 +51,123 @@ function crearPlacaColombianaTex() {
 }
 
 /**
- * Protagonista llanero contemporáneo estilo GTA VI tropical:
- * - Geometrías anatómicas torneadas y suavizadas con LoopSubdivision (three-subdivide)
- * - Vestuario acorde moderno: guayabera/camisa llanera de lino marfil con mangas arremangadas,
- *   pañuelo fino ceñido al cuello, jean índigo oscuro, cinturón de cuero, botas lustradas y sombrero pelo e' guama
- * - Shader cinematográfico rim-light + subsurface en piel y telas
- * - Locomoción fluida continua con amortiguación exponencial, flexión de rodillas/codos/tobillos y respiración
+ * Protagonista Llanero 3D real basado en modelo esquelético GLB (llanero.glb / SkinnedMesh)
+ * con 17 animaciones de captura de movimiento (Idle, Walk, Run, SitDown) mezcladas
+ * con crossFadeTo y vestuario estilizado del Llano casanareño.
  */
 function crearLlanero(texSombra, opciones = {}) {
-  const { enBicicleta = false, texTela = null, texTelaRelieve = null } = opciones;
+  const { enBicicleta = false } = opciones;
   const grupo = new THREE.Group();
-
-  const mPiel = aplicarShaderPersonaje(
-    matPbr(0xd69b72, { roughness: 0.48, metalness: 0.02 }),
-    { fuerzaRim: 1.05, fuerzaWrap: 1.35, tinteSubsurface: 0xffc6a0 }
-  );
-  const mCabello = aplicarShaderPersonaje(
-    matPbr(0x1b1512, { roughness: 0.58, metalness: 0.04 }),
-    { fuerzaRim: 0.85, fuerzaWrap: 0.4 }
-  );
-  const mCamisa = aplicarShaderPersonaje(
-    matPbr(0xf7f3e9, {
-      map: texTela,
-      bumpMap: texTelaRelieve,
-      bumpScale: 0.012,
-      roughness: 0.58,
-      metalness: 0.02,
-    }),
-    { fuerzaRim: 0.95, fuerzaWrap: 0.95 }
-  );
-  const mCamisaDetalle = aplicarShaderPersonaje(
-    matPbr(0xe8e0cf, {
-      map: texTela,
-      roughness: 0.60,
-      metalness: 0.02,
-    }),
-    { fuerzaRim: 0.85, fuerzaWrap: 0.8 }
-  );
-  const mJean = aplicarShaderPersonaje(
-    matPbr(0x22384e, {
-      map: texTela,
-      bumpMap: texTelaRelieve,
-      bumpScale: 0.016,
-      roughness: 0.72,
-      metalness: 0.03,
-    }),
-    { fuerzaRim: 0.8, fuerzaWrap: 0.6 }
-  );
-  const mCinturon = aplicarShaderPersonaje(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x3b2214,
-      roughness: 0.30,
-      metalness: 0.08,
-      clearcoat: 0.58,
-      clearcoatRoughness: 0.24,
-    }),
-    { fuerzaRim: 0.7, fuerzaWrap: 0.3 }
-  );
-  const mBota = aplicarShaderPersonaje(
-    new THREE.MeshPhysicalMaterial({
-      color: 0x4c2b18,
-      roughness: 0.26,
-      metalness: 0.10,
-      clearcoat: 0.68,
-      clearcoatRoughness: 0.22,
-    }),
-    { fuerzaRim: 0.85, fuerzaWrap: 0.35 }
-  );
-  const mSuela = matPbr(0x191716, { roughness: 0.85 });
-  const mPanuelo = aplicarShaderPersonaje(
-    matPbr(0x9e2124, { roughness: 0.42, metalness: 0.06 }),
-    { fuerzaRim: 0.9, fuerzaWrap: 0.7 }
-  );
-  const mSombrero = aplicarShaderPersonaje(
-    matPbr(0xefe1be, {
-      map: texTela,
-      bumpMap: texTelaRelieve,
-      bumpScale: 0.010,
-      roughness: 0.62,
-      metalness: 0.02,
-    }),
-    { fuerzaRim: 1.0, fuerzaWrap: 0.85 }
-  );
-  const mCinta = matPbr(0x211813, { roughness: 0.36, metalness: 0.08 });
-  const mMetal = matPbr(0xe8c15a, { roughness: 0.18, metalness: 0.92 });
-  const mLente = new THREE.MeshPhysicalMaterial({
-    color: 0x101824,
-    metalness: 0.35,
-    roughness: 0.05,
-    clearcoat: 1.0,
-    envMapIntensity: 2.0,
-  });
 
   if (!enBicicleta) {
     grupo.add(crearSombraPiso(texSombra, 0.56, 0.56));
   }
 
-  const cuerpo = new THREE.Group();
-  grupo.add(cuerpo);
+  let instancia3d = null;
+  let envMapActual = null;
+  let eliminado = false;
+  let estadoAnim = null;
+  let inclinacionSuave = 0;
 
-  // Piernas anatómicas con jean entallado y botas llaneras esculpidas
-  const geoMuslo = new THREE.CapsuleGeometry(0.094, 0.31, 8, 16);
-  const geoPantorrilla = new THREE.CapsuleGeometry(0.076, 0.24, 8, 16);
-  const geoPieBota = subdividirOrganico(new THREE.CapsuleGeometry(0.066, 0.15, 6, 12), 1);
+  cargarPlantillaModelo('llanero')
+    .then((plantilla) => {
+      if (eliminado) return;
+      instancia3d = instanciarModeloAnimado(plantilla, {
+        escalaExtra: enBicicleta ? 0.92 : 1.0,
+        colores: {
+          brown: 0xf7f2e7, // camisa llanera blanca marfil
+          red: 0xb82424, // acento / pañuelo carmesí
+          lightblue: 0x223850, // jean índigo oscuro moderno
+          beige: 0xecdab4, // sombrero pelo e' guama arena crema
+          brown2: 0x4b2a17, // botas y cinta de cuero café bruñido
+          skin: 0xd69b72,
+        },
+        envMap: envMapActual,
+        sombras: true,
+        fuerzaRim: 1.05,
+        fuerzaWrap: 1.0,
+      });
 
-  const crearPierna = (xOff) => {
-    const cadera = new THREE.Group();
-    cadera.position.set(xOff, 0.94, 0);
+      if (enBicicleta) {
+        instancia3d.raiz.position.set(0, -0.08, 0.04);
+        instancia3d.raiz.rotation.x = -0.18;
+        instancia3d.establecerEstado('sit', ['SitDown', 'Idle'], 0.1, 0.6);
+      } else {
+        instancia3d.establecerEstado('idle', ['Idle'], 0.1, 1.0);
+      }
+      estadoAnim = enBicicleta ? 'sit' : 'idle';
+      grupo.add(instancia3d.raiz);
 
-    const muslo = new THREE.Mesh(geoMuslo, mJean);
-    muslo.position.y = -0.22;
-    muslo.scale.set(0.98, 1.0, 1.04);
-    cadera.add(muslo);
-
-    const rodilla = new THREE.Group();
-    rodilla.position.set(0, -0.44, 0);
-    cadera.add(rodilla);
-
-    const pantorrilla = new THREE.Mesh(geoPantorrilla, mJean);
-    pantorrilla.position.y = -0.17;
-    const canaBota = new THREE.Mesh(new THREE.CylinderGeometry(0.081, 0.073, 0.21, 16), mBota);
-    canaBota.position.y = -0.34;
-
-    const tobillo = new THREE.Group();
-    tobillo.position.set(0, -0.44, 0);
-    const pie = new THREE.Mesh(geoPieBota, mBota);
-    pie.rotation.x = Math.PI / 2;
-    pie.position.set(0, -0.01, -0.052);
-    const suela = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.15, 6, 10), mSuela);
-    suela.rotation.x = Math.PI / 2;
-    suela.scale.set(1.06, 1.02, 0.32);
-    suela.position.set(0, -0.052, -0.048);
-    tobillo.add(pie, suela);
-
-    rodilla.add(pantorrilla, canaBota, tobillo);
-    return { cadera, rodilla, tobillo };
-  };
-
-  const piernaIzq = crearPierna(-0.122);
-  const piernaDer = crearPierna(0.122);
-  cuerpo.add(piernaIzq.cadera, piernaDer.cadera);
-
-  // Pelvis orgánica continua (sin huecos entre torso y piernas)
-  const caderaBase = new THREE.Mesh(
-    subdividirOrganico(new THREE.SphereGeometry(0.175, 14, 10), 1),
-    mJean
-  );
-  caderaBase.scale.set(1.06, 0.62, 0.68);
-  caderaBase.position.y = 0.91;
-  cuerpo.add(caderaBase);
-
-  const torsoGrupo = new THREE.Group();
-  torsoGrupo.position.y = 0.99;
-  cuerpo.add(torsoGrupo);
-
-  // Torso esculpido en una sola silueta anatómica continua (pecho, cintura, faldón) + LoopSubdivision
-  const perfilTorso = [
-    new THREE.Vector2(0.0, -0.12),
-    new THREE.Vector2(0.198, -0.115),
-    new THREE.Vector2(0.186, 0.01),
-    new THREE.Vector2(0.168, 0.12),
-    new THREE.Vector2(0.182, 0.28),
-    new THREE.Vector2(0.214, 0.45),
-    new THREE.Vector2(0.202, 0.56),
-    new THREE.Vector2(0.115, 0.60),
-    new THREE.Vector2(0.092, 0.64),
-    new THREE.Vector2(0.0, 0.64),
-  ];
-  const geoTorsoBase = new THREE.LatheGeometry(perfilTorso, 20);
-  const geoTorso = subdividirOrganico(geoTorsoBase, 1);
-  if (geoTorso !== geoTorsoBase) geoTorsoBase.dispose();
-  const camisa = new THREE.Mesh(geoTorso, mCamisa);
-  camisa.scale.set(1.16, 1.0, 0.68);
-  torsoGrupo.add(camisa);
-
-  // Tapeta fina y discreta con 4 botones perlados/dorados suaves
-  const tapeta = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.52, 4, 8), mCamisaDetalle);
-  tapeta.scale.set(1.25, 1.0, 0.35);
-  tapeta.position.set(0, 0.28, -0.132);
-  torsoGrupo.add(tapeta);
-
-  for (let i = 0; i < 4; i++) {
-    const boton = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), mMetal);
-    boton.position.set(0, 0.49 - i * 0.11, -0.141);
-    torsoGrupo.add(boton);
-  }
-
-  // Cinturón de cuero natural con hebilla sobria y elegante
-  const cinturon = new THREE.Mesh(new THREE.TorusGeometry(0.172, 0.024, 10, 24), mCinturon);
-  cinturon.rotation.x = Math.PI / 2;
-  cinturon.scale.set(1.14, 0.72, 1.0);
-  cinturon.position.y = 0.035;
-  const hebilla = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.007, 8, 16), mMetal);
-  hebilla.scale.set(1.2, 0.85, 0.7);
-  hebilla.position.set(0, 0.035, -0.136);
-  torsoGrupo.add(cinturon, hebilla);
-
-  // Hombros suavemente integrados y cuello natural
-  for (const s of [-1, 1]) {
-    const hombro = new THREE.Mesh(new THREE.SphereGeometry(0.088, 16, 12), mCamisa);
-    hombro.scale.set(1.06, 0.94, 0.88);
-    hombro.position.set(s * 0.205, 0.525, 0);
-    torsoGrupo.add(hombro);
-  }
-
-  const cuelloPiel = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.076, 0.13, 16), mPiel);
-  cuelloPiel.position.y = 0.675;
-  torsoGrupo.add(cuelloPiel);
-
-  // Pañuelo llanero moderno fino y ceñido al cuello (sin cono rígido flotante)
-  const aroPanuelo = new THREE.Mesh(new THREE.TorusGeometry(0.094, 0.018, 10, 22), mPanuelo);
-  aroPanuelo.rotation.x = Math.PI / 2;
-  aroPanuelo.position.set(0, 0.618, 0.004);
-  const nudoPanuelo = new THREE.Mesh(new THREE.SphereGeometry(0.024, 12, 10), mPanuelo);
-  nudoPanuelo.scale.set(1.15, 0.8, 0.85);
-  nudoPanuelo.position.set(0.012, 0.602, -0.098);
-  const caidaPanuelo = new THREE.Mesh(new THREE.CapsuleGeometry(0.020, 0.065, 6, 10), mPanuelo);
-  caidaPanuelo.scale.set(1.2, 1.0, 0.35);
-  caidaPanuelo.rotation.z = -0.18;
-  caidaPanuelo.rotation.x = -0.14;
-  caidaPanuelo.position.set(0.022, 0.545, -0.114);
-  torsoGrupo.add(aroPanuelo, nudoPanuelo, caidaPanuelo);
-
-  // Brazos articulados con mangas arremangadas a medio brazo (piel real en antebrazo y mano)
-  const crearBrazo = (xOff, conReloj = false) => {
-    const hombro = new THREE.Group();
-    hombro.position.set(xOff, 0.525, 0);
-    const mangaSup = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.21, 8, 16), mCamisa);
-    mangaSup.position.y = -0.145;
-    const doblezManga = new THREE.Mesh(new THREE.TorusGeometry(0.060, 0.012, 8, 16), mCamisaDetalle);
-    doblezManga.rotation.x = Math.PI / 2;
-    doblezManga.position.y = -0.255;
-    hombro.add(mangaSup, doblezManga);
-
-    const codo = new THREE.Group();
-    codo.position.set(0, -0.285, 0);
-    hombro.add(codo);
-
-    const antePiel = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.19, 8, 14), mPiel);
-    antePiel.position.y = -0.125;
-    const mano = new THREE.Mesh(new THREE.SphereGeometry(0.050, 14, 12), mPiel);
-    mano.scale.set(0.82, 1.15, 0.78);
-    mano.position.y = -0.258;
-    codo.add(antePiel, mano);
-
-    if (conReloj) {
-      const correa = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.008, 8, 16), mCinturon);
-      correa.rotation.x = Math.PI / 2;
-      correa.position.y = -0.212;
-      const cajaReloj = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.008, 12), mMetal);
-      cajaReloj.rotation.z = Math.PI / 2;
-      cajaReloj.position.set(-0.051, -0.212, -0.005);
-      codo.add(correa, cajaReloj);
-    }
-
-    return { hombro, codo };
-  };
-  const brazoIzq = crearBrazo(-0.248, true);
-  const brazoDer = crearBrazo(0.248, false);
-  torsoGrupo.add(brazoIzq.hombro, brazoDer.hombro);
-
-  // Cabeza esculpida suave + barba perfilada + gafas aviador + sombrero pelo e' guama subdividido
-  const cabezaGrupo = new THREE.Group();
-  cabezaGrupo.position.y = 0.82;
-  torsoGrupo.add(cabezaGrupo);
-
-  const craneo = new THREE.Mesh(new THREE.SphereGeometry(0.150, 26, 20), mPiel);
-  craneo.scale.set(0.92, 1.08, 0.97);
-  cabezaGrupo.add(craneo);
-
-  const nariz = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.026, 6, 10), mPiel);
-  nariz.rotation.x = -0.35;
-  nariz.position.set(0, -0.006, -0.146);
-  const barba = new THREE.Mesh(
-    new THREE.SphereGeometry(0.144, 22, 14, 0, Math.PI * 2, Math.PI * 0.59, Math.PI * 0.32),
-    mCabello
-  );
-  barba.scale.set(0.91, 1.02, 0.96);
-  barba.position.set(0, -0.016, -0.011);
-  cabezaGrupo.add(nariz, barba);
-
-  for (const s of [-1, 1]) {
-    const oreja = new THREE.Mesh(new THREE.SphereGeometry(0.029, 12, 10), mPiel);
-    oreja.scale.set(0.52, 1.12, 0.78);
-    oreja.position.set(s * 0.138, 0.004, 0.0);
-    const ceja = new THREE.Mesh(new THREE.CapsuleGeometry(0.006, 0.030, 4, 8), mCabello);
-    ceja.rotation.z = Math.PI * 0.5 - s * 0.09;
-    ceja.position.set(s * 0.050, 0.058, -0.138);
-    cabezaGrupo.add(oreja, ceja);
-  }
-
-  const cabello = new THREE.Mesh(
-    new THREE.SphereGeometry(0.155, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    mCabello
-  );
-  cabello.rotation.x = 0.25;
-  cabello.position.set(0, 0.022, 0.014);
-  cabezaGrupo.add(cabello);
-
-  // Gafas aviador estilizadas
-  const puenteGafas = new THREE.Mesh(new THREE.CapsuleGeometry(0.004, 0.036, 4, 8), mMetal);
-  puenteGafas.rotation.z = Math.PI / 2;
-  puenteGafas.position.set(0, 0.025, -0.148);
-  const puenteSup = new THREE.Mesh(new THREE.CapsuleGeometry(0.0035, 0.096, 4, 8), mMetal);
-  puenteSup.rotation.z = Math.PI / 2;
-  puenteSup.position.set(0, 0.044, -0.147);
-  cabezaGrupo.add(puenteGafas, puenteSup);
-  for (const s of [-1, 1]) {
-    const lente = new THREE.Mesh(new THREE.CylinderGeometry(0.039, 0.035, 0.012, 18), mLente);
-    lente.rotation.x = Math.PI / 2;
-    lente.scale.set(1.12, 1, 0.84);
-    lente.position.set(s * 0.053, 0.020, -0.146);
-    const aro = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.0048, 8, 20), mMetal);
-    aro.scale.set(1.12, 0.84, 1);
-    aro.position.set(s * 0.053, 0.020, -0.148);
-    cabezaGrupo.add(lente, aro);
-  }
-
-  // Sombrero llanero pelo e' guama con perfil elegante y curvatura natural
-  const perfilSombrero = [
-    new THREE.Vector2(0.0, 0.168),
-    new THREE.Vector2(0.102, 0.184),
-    new THREE.Vector2(0.156, 0.150),
-    new THREE.Vector2(0.175, 0.020),
-    new THREE.Vector2(0.305, 0.0),
-    new THREE.Vector2(0.388, 0.028),
-    new THREE.Vector2(0.405, 0.048),
-  ];
-  const geoSombrero = new THREE.LatheGeometry(perfilSombrero, 36);
-  const posS = geoSombrero.attributes.position;
-  for (let i = 0; i < posS.count; i++) {
-    const x = posS.getX(i);
-    const y = posS.getY(i);
-    const z = posS.getZ(i);
-    const r = Math.hypot(x, z);
-    if (r > 0.19) {
-      const factorAla = (r - 0.19) / 0.215;
-      const curvaLat = (x * x) / (r * r + 1e-5);
-      posS.setY(i, y + factorAla * curvaLat * 0.060 - factorAla * (1 - curvaLat) * 0.018);
-    }
-  }
-  geoSombrero.computeVertexNormals();
-
-  const sombrero = new THREE.Group();
-  sombrero.position.set(0, 0.098, 0.005);
-  sombrero.rotation.x = -0.06;
-  const copaYAla = new THREE.Mesh(geoSombrero, mSombrero);
-  copaYAla.material.side = THREE.DoubleSide;
-  const cinta = new THREE.Mesh(new THREE.CylinderGeometry(0.173, 0.181, 0.040, 30), mCinta);
-  cinta.position.y = 0.034;
-  const ribeteSomb = new THREE.Mesh(new THREE.TorusGeometry(0.178, 0.0045, 6, 30), mMetal);
-  ribeteSomb.rotation.x = Math.PI / 2;
-  ribeteSomb.position.y = 0.016;
-  sombrero.add(copaYAla, cinta, ribeteSomb);
-  cabezaGrupo.add(sombrero);
-
-  grupo.traverse((o) => {
-    if (o.isMesh && o.material !== mLente) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-    }
-  });
-
-  if (enBicicleta) {
-    brazoIzq.hombro.rotation.x = 0.85;
-    brazoDer.hombro.rotation.x = 0.85;
-    brazoIzq.codo.rotation.x = 0.35;
-    brazoDer.codo.rotation.x = 0.35;
-    torsoGrupo.rotation.x = -0.28;
-    cabezaGrupo.rotation.x = 0.24;
-  }
-
-  // Estado continuo para locomoción ultra fluida (sin saltos al arrancar, correr o detenerse)
-  let movSuave = 0;
-  let fasePaso = 0;
-  let giroSuave = 0;
+      gsap.fromTo(
+        instancia3d.raiz.scale,
+        { x: 0.92, y: 0.92, z: 0.92 },
+        { x: 1, y: 1, z: 1, duration: 0.35, ease: 'power2.out' }
+      );
+    })
+    .catch(() => {
+      // Silencio si el modelo no logra cargarse
+    });
 
   return {
     grupo,
+    establecerEntorno(envMap) {
+      envMapActual = envMap;
+      if (instancia3d) instancia3d.establecerEntorno(envMap);
+    },
     animar(dt, velocidad, tiempo, giro = 0) {
-      const movObj = Math.min(1.65, Math.abs(velocidad) / 7.0);
-      const suav = 1 - Math.exp(-Math.min(0.1, dt) * 10.5);
-      movSuave += (movObj - movSuave) * suav;
-      giroSuave += ((giro || 0) - giroSuave) * (1 - Math.exp(-Math.min(0.1, dt) * 8.0));
+      if (!instancia3d) return;
+      const velAbs = Math.abs(velocidad);
+      const suav = 1 - Math.exp(-Math.min(0.1, dt) * 8.5);
+      inclinacionSuave += ((giro || 0) - inclinacionSuave) * suav;
 
       if (enBicicleta) {
-        fasePaso += dt * (movSuave > 0.03 ? 6.5 + movSuave * 3.8 : 1.5);
-        const amp = THREE.MathUtils.lerp(0.03, 0.56, Math.min(1, movSuave * 2.5));
-        piernaIzq.cadera.rotation.x = 0.65 + Math.sin(fasePaso) * amp;
-        piernaDer.cadera.rotation.x = 0.65 - Math.sin(fasePaso) * amp;
-        piernaIzq.rodilla.rotation.x = -0.75 - Math.cos(fasePaso) * amp * 0.62;
-        piernaDer.rodilla.rotation.x = -0.75 + Math.cos(fasePaso) * amp * 0.62;
-        piernaIzq.tobillo.rotation.x = Math.cos(fasePaso) * 0.14;
-        piernaDer.tobillo.rotation.x = -Math.cos(fasePaso) * 0.14;
+        instancia3d.raiz.rotation.z = inclinacionSuave * 0.08;
+        instancia3d.actualizar(dt * (velAbs > 0.3 ? 1.2 : 0.35));
         return;
       }
 
-      // Avance continuo de fase (no salta nunca al cambiar velocidad!)
-      const freq = THREE.MathUtils.lerp(1.65, 9.6 + Math.max(0, movSuave - 1) * 3.2, Math.min(1, movSuave * 1.6));
-      fasePaso += dt * freq;
+      if (velAbs < 0.25) {
+        if (estadoAnim !== 'idle') {
+          instancia3d.establecerEstado('idle', ['Idle'], 0.28, 1.0);
+          estadoAnim = 'idle';
+        }
+        instancia3d.ajustarVelocidad(1.0);
+      } else if (velAbs < 8.4) {
+        const escalaPaso = THREE.MathUtils.clamp(velAbs / 4.2, 0.72, 1.75);
+        if (estadoAnim !== 'walk') {
+          instancia3d.establecerEstado('walk', ['Walk'], 0.22, escalaPaso);
+          estadoAnim = 'walk';
+        } else {
+          instancia3d.ajustarVelocidad(escalaPaso);
+        }
+      } else {
+        const escalaCarrera = THREE.MathUtils.clamp(velAbs / 9.2, 0.95, 1.65);
+        if (estadoAnim !== 'run') {
+          instancia3d.establecerEstado('run', ['Run'], 0.20, escalaCarrera);
+          estadoAnim = 'run';
+        } else {
+          instancia3d.ajustarVelocidad(escalaCarrera);
+        }
+      }
 
-      const factorMov = THREE.MathUtils.smoothstep(movSuave, 0.02, 0.28);
-      const amp = Math.min(0.84, movSuave * 0.56);
-      const s = Math.sin(fasePaso);
-      const c = Math.cos(fasePaso);
-      const resp = Math.sin(tiempo * 2.1);
-
-      // Piernas con zancada orgánica, flexión real de rodilla y despegue de tobillo
-      piernaIzq.cadera.rotation.x = s * amp;
-      piernaDer.cadera.rotation.x = -s * amp;
-      piernaIzq.rodilla.rotation.x = -Math.max(0, -c) * amp * 1.05 * factorMov;
-      piernaDer.rodilla.rotation.x = -Math.max(0, c) * amp * 1.05 * factorMov;
-      piernaIzq.tobillo.rotation.x = Math.max(0, c) * amp * 0.32 * factorMov;
-      piernaDer.tobillo.rotation.x = Math.max(0, -c) * amp * 0.32 * factorMov;
-
-      // Brazos relajados con balanceo contra-rotatorio y flexión natural de codos
-      brazoIzq.hombro.rotation.x = -s * amp * 0.72;
-      brazoDer.hombro.rotation.x = s * amp * 0.72;
-      brazoIzq.hombro.rotation.z = -0.045 - factorMov * 0.025;
-      brazoDer.hombro.rotation.z = 0.045 + factorMov * 0.025;
-      brazoIzq.codo.rotation.x = THREE.MathUtils.lerp(0.11, 0.22 + Math.max(0, -s) * 0.48, factorMov);
-      brazoDer.codo.rotation.x = THREE.MathUtils.lerp(0.11, 0.22 + Math.max(0, s) * 0.48, factorMov);
-
-      // Torsión natural del torso, respiración en reposo, balanceo pélvico y mirada suave
-      torsoGrupo.rotation.y = s * Math.min(1.1, movSuave) * 0.095;
-      torsoGrupo.rotation.x = -Math.min(1.3, movSuave) * 0.095 + resp * 0.012 * (1 - factorMov);
-      torsoGrupo.rotation.z = -s * 0.032 * factorMov + giroSuave * 0.06;
-      caderaBase.rotation.y = -s * 0.055 * factorMov;
-
-      const miradaIdle = Math.sin(tiempo * 0.65) * 0.16 + Math.sin(tiempo * 0.28) * 0.08;
-      cabezaGrupo.rotation.y = THREE.MathUtils.lerp(miradaIdle, -s * 0.055, factorMov);
-      cabezaGrupo.rotation.x = THREE.MathUtils.lerp(Math.sin(tiempo * 0.9) * 0.035, 0.03, factorMov);
-      sombrero.rotation.z = -s * 0.025 * factorMov;
-
-      // Elevación del centro de gravedad suave (doble frecuencia del paso + respiración)
-      const pasoY = Math.abs(s) * 0.062 * factorMov;
-      const idleY = resp * 0.010 * (1 - factorMov);
-      cuerpo.position.y = pasoY + idleY;
-      cuerpo.position.x = s * 0.018 * factorMov;
+      // Inclinación dinámica suave al virar (estilo GTA)
+      instancia3d.raiz.rotation.z = THREE.MathUtils.clamp(inclinacionSuave * 0.09, -0.14, 0.14);
+      instancia3d.actualizar(dt);
+    },
+    disponer() {
+      eliminado = true;
+      if (instancia3d) {
+        gsap.killTweensOf(instancia3d.raiz.scale);
+        instancia3d.disponer();
+        instancia3d = null;
+      }
     },
   };
+}
+
+// Placeholder de compatibilidad interna (no se ejecuta, el resto del archivo continúa con crearBicicleta)
+function _compatMantener() {
+  return { aplicarShaderPersonaje, subdividirOrganico };
 }
 
 /**
@@ -609,12 +287,18 @@ function crearBicicleta(texSombra, opciones = {}) {
         THREE.MathUtils.clamp((giro || 0) * 0.4, -0.45, 0.45),
         Math.min(1, dt * 10)
       );
-      ciclista.animar(dt, velocidad, tiempo);
+      ciclista.animar(dt, velocidad, tiempo, giro);
       grupo.rotation.z = THREE.MathUtils.lerp(
         grupo.rotation.z,
         (giro || 0) * 0.18,
         Math.min(1, dt * 8)
       );
+    },
+    establecerEntorno(envMap) {
+      if (ciclista.establecerEntorno) ciclista.establecerEntorno(envMap);
+    },
+    disponer() {
+      if (ciclista.disponer) ciclista.disponer();
     },
   };
 }
@@ -1226,6 +910,9 @@ export function crearGestorPersonajes(_gradiente, texturas) {
       }
     },
     establecerEntorno(envMap) {
+      for (const m of Object.values(modelos)) {
+        if (typeof m.establecerEntorno === 'function') m.establecerEntorno(envMap);
+      }
       raiz.traverse((o) => {
         if (o.isMesh && o.material && (o.material.isMeshStandardMaterial || o.material.isMeshPhysicalMaterial)) {
           o.material.envMap = envMap;
@@ -1245,6 +932,7 @@ export function crearGestorPersonajes(_gradiente, texturas) {
     disponer() {
       for (const m of Object.values(modelos)) {
         gsap.killTweensOf(m.grupo.scale);
+        if (typeof m.disponer === 'function') m.disponer();
       }
       raiz.traverse((o) => {
         if (o.isMesh) {
