@@ -89,8 +89,8 @@ function crearLlanero(texSombra, opciones = {}) {
       });
 
       if (enBicicleta) {
-        instancia3d.raiz.position.set(0, -0.08, 0.04);
-        instancia3d.raiz.rotation.x = -0.18;
+        instancia3d.raiz.position.set(0, -0.04, 0.0);
+        instancia3d.raiz.rotation.x = 0;
         instancia3d.establecerEstado('sit', ['SitDown', 'Idle'], 0.1, 0.6);
       } else {
         instancia3d.establecerEstado('idle', ['Idle'], 0.1, 1.0);
@@ -263,8 +263,8 @@ function crearBicicleta(texSombra, opciones = {}) {
     texTela: opciones.texTela || null,
     texTelaRelieve: opciones.texTelaRelieve || null,
   });
-  ciclista.grupo.position.set(0, 0.34, 0.30);
-  ciclista.grupo.scale.setScalar(0.88);
+  ciclista.grupo.position.set(0, 0.30, -0.05);
+  ciclista.grupo.scale.setScalar(0.90);
   grupo.add(ciclista.grupo);
 
   grupo.traverse((o) => {
@@ -451,12 +451,16 @@ function crearSparkGT(texSombra) {
     cabezal.position.set(sx, 1.35, 0.27);
     chasis.add(asiento, cabezal);
   }
-  // Silueta del conductor al volante
-  const condTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.38, 10), matPbr(0xf0eadc));
+  // Silueta del conductor al volante (visible solo cuando alguien conduce)
+  const grupoConductor = new THREE.Group();
+  const condTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.38, 10), matPbr(0xf7f2e7));
   condTorso.position.set(-0.34, 1.06, 0.04);
-  const condCabeza = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), matPbr(0xcf946c));
-  condCabeza.position.set(-0.34, 1.32, 0.02);
-  chasis.add(condTorso, condCabeza);
+  const condCabeza = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), matPbr(0xd69b72));
+  condCabeza.position.set(-0.34, 1.31, 0.02);
+  const condSombrero = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.21, 0.06, 12), matPbr(0xecdab4));
+  condSombrero.position.set(-0.34, 1.40, 0.02);
+  grupoConductor.add(condTorso, condCabeza, condSombrero);
+  chasis.add(grupoConductor);
 
   // Cabina acristalada panorámica
   const siluetaCabina = new THREE.Shape();
@@ -486,7 +490,7 @@ function crearSparkGT(texSombra) {
   const cabina = new THREE.Mesh(geoCabina, mVidrio);
   chasis.add(cabina);
 
-  // Techo blanco pintado con barras portaequipaje deportivas, alerón y pilares A/B/C
+  // Techo pintado con barras portaequipaje deportivas, alerón, letrero TAXI opcional y pilares A/B/C
   const techo = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.07, 1.54), mPintura);
   techo.position.set(0, 1.47, 0.52);
   const aleron = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.06, 0.30), mPintura);
@@ -500,7 +504,58 @@ function crearSparkGT(texSombra) {
   const antena = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.15, 6), mNegroBrillo);
   antena.position.set(0, 1.54, 0.98);
   antena.rotation.x = 0.48;
-  chasis.add(techo, aleron, terceraLuz, limpiaTras, antena);
+
+  // Letrero luminoso TAXI (visible solo cuando el jugador toma un Taxi Llanero)
+  const letreroTaxi = new THREE.Group();
+  letreroTaxi.position.set(0, 1.59, 0.25);
+  const mTaxiLuz = new THREE.MeshStandardMaterial({
+    color: 0xffd224,
+    emissive: 0xffb800,
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+  });
+  const baseTaxi = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.24), mNegroBrillo);
+  baseTaxi.position.y = -0.05;
+  const cajaTaxi = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.20), mTaxiLuz);
+  cajaTaxi.position.y = 0.04;
+  letreroTaxi.add(baseTaxi, cajaTaxi);
+  letreroTaxi.visible = false;
+
+  chasis.add(techo, aleron, terceraLuz, limpiaTras, antena, letreroTaxi);
+
+  // Puerta articulada del conductor (bisagra delantera en x = -0.84, z = -0.56; gira en -Y hacia afuera)
+  const puertaConductor = new THREE.Group();
+  puertaConductor.position.set(-0.84, 0.70, -0.56);
+  const panelPuertaExt = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.62, 0.94), mPintura);
+  panelPuertaExt.position.set(-0.015, -0.06, 0.47);
+  const panelPuertaInt = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.54, 0.86), mInterior);
+  panelPuertaInt.position.set(0.045, -0.06, 0.47);
+  const marcoVentana = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.055, 0.84), mPintura);
+  marcoVentana.position.set(0.11, 0.66, 0.52);
+  const vidrioPuerta = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.42, 0.80), mVidrio);
+  vidrioPuerta.position.set(0.055, 0.44, 0.49);
+  vidrioPuerta.rotation.z = -0.15;
+  const postePuertaTras = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.46, 0.06), mNegroBrillo);
+  postePuertaTras.position.set(0.06, 0.44, 0.90);
+  postePuertaTras.rotation.z = -0.15;
+  const manijaPuerta = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.042, 0.16), mCromo);
+  manijaPuerta.position.set(-0.055, 0.14, 0.72);
+  const brazoEspIzq = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.05), mNegroBrillo);
+  brazoEspIzq.position.set(-0.04, 0.29, 0.04);
+  const carcasaEspIzq = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.08, 5, 10), mPintura);
+  carcasaEspIzq.rotation.z = Math.PI / 2;
+  carcasaEspIzq.position.set(-0.13, 0.31, 0.06);
+  puertaConductor.add(
+    panelPuertaExt,
+    panelPuertaInt,
+    marcoVentana,
+    vidrioPuerta,
+    postePuertaTras,
+    manijaPuerta,
+    brazoEspIzq,
+    carcasaEspIzq
+  );
+  chasis.add(puertaConductor);
 
   for (const s of [-1, 1]) {
     const pilarA = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.64, 0.085), mPintura);
@@ -517,15 +572,18 @@ function crearSparkGT(texSombra) {
     // Barras de techo y manijas cromadas
     const rielTecho = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 1.28), mNegroBrillo);
     rielTecho.position.set(s * 0.56, 1.515, 0.54);
-    const manijaDel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.16), mCromo);
-    manijaDel.position.set(s * 0.87, 0.84, -0.05);
+    if (s > 0) {
+      const manijaDel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.16), mCromo);
+      manijaDel.position.set(s * 0.87, 0.84, -0.05);
+      chasis.add(manijaDel);
+    }
     const manijaTras = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.15), mCromo);
     manijaTras.position.set(s * 0.87, 0.86, 0.68);
     // Doble salida de escape cromada deportiva
     const escape = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.14, 12), mCromo);
     escape.rotation.x = Math.PI / 2;
     escape.position.set(s * 0.46, 0.30, 1.88);
-    chasis.add(pilarA, pilarB, pilarC, rielTecho, manijaDel, manijaTras, escape);
+    chasis.add(pilarA, pilarB, pilarC, rielTecho, manijaTras, escape);
   }
 
   // Parrilla frontal deportiva doble con marco cromado y difusor trasero
@@ -578,11 +636,14 @@ function crearSparkGT(texSombra) {
     stop.position.set(s * 0.62, 0.80, 1.77);
     stop.rotation.y = -s * 0.20;
 
-    const brazoEsp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.05), mNegroBrillo);
-    brazoEsp.position.set(s * 0.84, 0.99, -0.58);
-    const carcasaEsp = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.08, 5, 10), mPintura);
-    carcasaEsp.rotation.z = Math.PI / 2;
-    carcasaEsp.position.set(s * 0.93, 1.01, -0.56);
+    if (s > 0) {
+      const brazoEsp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.05), mNegroBrillo);
+      brazoEsp.position.set(s * 0.84, 0.99, -0.58);
+      const carcasaEsp = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.08, 5, 10), mPintura);
+      carcasaEsp.rotation.z = Math.PI / 2;
+      carcasaEsp.position.set(s * 0.93, 1.01, -0.56);
+      chasis.add(brazoEsp, carcasaEsp);
+    }
 
     for (const zArco of [-1.14, 1.14]) {
       const arco = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.045, 8, 16, Math.PI), mNegroBrillo);
@@ -591,7 +652,7 @@ function crearSparkGT(texSombra) {
       chasis.add(arco);
     }
 
-    chasis.add(faro, drl, exploradora, haz, stop, brazoEsp, carcasaEsp);
+    chasis.add(faro, drl, exploradora, haz, stop);
   }
 
   // Ruedas modernas con rin de aleación de 5 radios y mordaza roja
@@ -642,8 +703,41 @@ function crearSparkGT(texSombra) {
 
   let rotRuedas = 0;
   let velPrev = 0;
+  let escalaBase = [1, 1, 1];
   return {
     grupo,
+    puertaConductor,
+    abrirPuerta(anguloRad = 1.12, duracion = 0.28) {
+      gsap.killTweensOf(puertaConductor.rotation);
+      // En el costado izquierdo (-X), un ángulo negativo abre la puerta hacia afuera
+      gsap.to(puertaConductor.rotation, {
+        y: -Math.abs(anguloRad),
+        duration: duracion,
+        ease: anguloRad > 0.05 ? 'power2.out' : 'power2.in',
+      });
+    },
+    cerrarPuerta(duracion = 0.24) {
+      gsap.killTweensOf(puertaConductor.rotation);
+      gsap.to(puertaConductor.rotation, {
+        y: 0,
+        duration: duracion,
+        ease: 'power2.in',
+      });
+    },
+    establecerConductorVisible(visible) {
+      grupoConductor.visible = Boolean(visible);
+    },
+    aplicarEstiloVehiculo(estilo = {}) {
+      const colorHex = estilo.color !== undefined ? estilo.color : 0xf7f9fc;
+      mPintura.color.setHex(colorHex);
+      letreroTaxi.visible = Boolean(estilo.esTaxi);
+      const esc = Array.isArray(estilo.escala) && estilo.escala.length === 3 ? estilo.escala : [1, 1, 1];
+      escalaBase = [esc[0], esc[1], esc[2]];
+      grupo.scale.set(esc[0], esc[1], esc[2]);
+    },
+    obtenerEscalaBase() {
+      return escalaBase;
+    },
     establecerLuces(nivelNoche) {
       mFaro.emissiveIntensity = 1.8 + nivelNoche * 2.2;
       mDrl.emissiveIntensity = 2.0 + nivelNoche * 1.8;
@@ -659,6 +753,7 @@ function crearSparkGT(texSombra) {
       const angDir = THREE.MathUtils.clamp((giro || 0) * 0.44, -0.46, 0.46);
       rDI.pivote.rotation.y = THREE.MathUtils.lerp(rDI.pivote.rotation.y, angDir, Math.min(1, dt * 11));
       rDD.pivote.rotation.y = THREE.MathUtils.lerp(rDD.pivote.rotation.y, angDir, Math.min(1, dt * 11));
+      volante.rotation.z = THREE.MathUtils.lerp(volante.rotation.z, angDir * 2.1, Math.min(1, dt * 12));
 
       const acel = THREE.MathUtils.clamp((velocidad - velPrev) / Math.max(0.016, dt), -25, 25);
       velPrev = velocidad;
@@ -871,6 +966,78 @@ function crearAvioneta() {
   };
 }
 
+/**
+ * Conductor expulsado (estilo GTA) al tomar un vehículo del tráfico:
+ * aparece al lado de la puerta del conductor y sale corriendo por la calle unos segundos.
+ */
+export function crearNpcExpulsado(escena, x, y, z, yawAuto, envMap = null) {
+  const grupo = new THREE.Group();
+  // Lado izquierdo de la puerta del conductor en coordenadas mundo
+  const izqX = -Math.cos(yawAuto);
+  const izqZ = Math.sin(yawAuto);
+  grupo.position.set(x + izqX * 1.45, y + 0.37, z + izqZ * 1.45);
+  // Corre hacia afuera y ligeramente hacia atrás del auto
+  const dirX = izqX * 0.85 + Math.sin(yawAuto) * 0.52;
+  const dirZ = izqZ * 0.85 + Math.cos(yawAuto) * 0.52;
+  const mag = Math.hypot(dirX, dirZ) || 1;
+  const vx = (dirX / mag) * 4.9;
+  const vz = (dirZ / mag) * 4.9;
+  grupo.rotation.y = Math.atan2(-vx, -vz);
+  escena.add(grupo);
+
+  let instancia = null;
+  let activo = true;
+  let tiempoVida = 0;
+  const duracionMax = 4.2;
+  const clave = Math.random() < 0.5 ? 'hombre_casual' : 'mujer_casual';
+
+  cargarPlantillaModelo(clave)
+    .then((plantilla) => {
+      if (!activo) return;
+      instancia = instanciarModeloAnimado(plantilla, {
+        escalaExtra: 1.0,
+        envMap,
+        sombras: false,
+      });
+      instancia.establecerEstado('run', ['Run', 'Walk'], 0.08, 1.18);
+      grupo.add(instancia.raiz);
+    })
+    .catch(() => {});
+
+  return {
+    get activo() {
+      return activo;
+    },
+    actualizar(dt, alturaTerrenoFn) {
+      if (!activo) return;
+      tiempoVida += dt;
+      // Pausa breve de sobresalto (0.18s) y luego sale corriendo
+      if (tiempoVida > 0.18) {
+        grupo.position.x += vx * dt;
+        grupo.position.z += vz * dt;
+        if (alturaTerrenoFn) {
+          grupo.position.y = alturaTerrenoFn(grupo.position.x, grupo.position.z) + 0.37;
+        }
+      }
+      if (instancia) {
+        instancia.actualizar(dt);
+      }
+      if (tiempoVida >= duracionMax) {
+        this.disponer();
+      }
+    },
+    disponer() {
+      if (!activo) return;
+      activo = false;
+      escena.remove(grupo);
+      if (instancia) {
+        instancia.disponer();
+        instancia = null;
+      }
+    },
+  };
+}
+
 export function crearGestorPersonajes(_gradiente, texturas) {
   const texSombra = texturas?.sombraContacto || null;
   const texTela = texturas?.telaElegante || null;
@@ -883,42 +1050,79 @@ export function crearGestorPersonajes(_gradiente, texturas) {
     avioneta: crearAvioneta(),
   };
 
-  for (const [id, m] of Object.entries(modelos)) {
-    m.grupo.visible = id === 'a_pie';
-    raiz.add(m.grupo);
+  // a_pie, bicicleta y avioneta viven en raiz; el auto vive en su propio grupo mundo (autoGrupo)
+  // para poder permanecer estacionado en la calle o abrir su puerta mientras el llanero entra/sale.
+  for (const id of ['a_pie', 'bicicleta', 'avioneta']) {
+    modelos[id].grupo.visible = id === 'a_pie';
+    raiz.add(modelos[id].grupo);
   }
+  const autoGrupo = modelos.auto.grupo;
+  autoGrupo.visible = false;
 
   let actual = 'a_pie';
 
   return {
     raiz,
-    seleccionar(vehiculo) {
+    autoGrupo,
+    seleccionar(vehiculo, opciones = {}) {
+      const { animarPop = true, mantenerAutoVisible = false } = opciones;
       const nuevo = modelos[vehiculo] ? vehiculo : 'a_pie';
       const cambio = nuevo !== actual;
       actual = nuevo;
-      for (const [id, m] of Object.entries(modelos)) {
-        m.grupo.visible = id === actual;
+      for (const id of ['a_pie', 'bicicleta', 'avioneta']) {
+        modelos[id].grupo.visible = id === actual;
       }
-      if (cambio && modelos[actual]) {
+      if (actual === 'auto') {
+        autoGrupo.visible = true;
+        modelos.auto.establecerConductorVisible(true);
+      } else if (!mantenerAutoVisible) {
+        autoGrupo.visible = false;
+      }
+      if (cambio && animarPop && modelos[actual]) {
         const g = modelos[actual].grupo;
+        const escObj =
+          actual === 'auto' && modelos.auto.obtenerEscalaBase
+            ? modelos.auto.obtenerEscalaBase()
+            : [1, 1, 1];
         gsap.killTweensOf(g.scale);
         gsap.fromTo(
           g.scale,
-          { x: 0.88, y: 0.88, z: 0.88 },
-          { x: 1, y: 1, z: 1, duration: 0.34, ease: 'back.out(1.7)' }
+          { x: escObj[0] * 0.90, y: escObj[1] * 0.90, z: escObj[2] * 0.90 },
+          { x: escObj[0], y: escObj[1], z: escObj[2], duration: 0.30, ease: 'back.out(1.5)' }
         );
       }
+    },
+    abrirPuertaAuto(angulo = 1.12, duracion = 0.28) {
+      modelos.auto.abrirPuerta(angulo, duracion);
+    },
+    cerrarPuertaAuto(duracion = 0.24) {
+      modelos.auto.cerrarPuerta(duracion);
+    },
+    aplicarEstiloAuto(estilo) {
+      modelos.auto.aplicarEstiloVehiculo(estilo);
+    },
+    establecerConductorAutoVisible(visible) {
+      modelos.auto.establecerConductorVisible(visible);
+    },
+    colocarAutoMundo(x, y, z, yaw, visible = true) {
+      autoGrupo.position.set(x, y, z);
+      autoGrupo.rotation.y = yaw;
+      autoGrupo.visible = visible;
     },
     establecerEntorno(envMap) {
       for (const m of Object.values(modelos)) {
         if (typeof m.establecerEntorno === 'function') m.establecerEntorno(envMap);
       }
-      raiz.traverse((o) => {
-        if (o.isMesh && o.material && (o.material.isMeshStandardMaterial || o.material.isMeshPhysicalMaterial)) {
-          o.material.envMap = envMap;
-          o.material.needsUpdate = true;
-        }
-      });
+      const aplicar = (obj) => {
+        obj.traverse((o) => {
+          if (o.isMesh && o.material && (o.material.isMeshStandardMaterial || o.material.isMeshPhysicalMaterial)) {
+            o.material.envMap = envMap;
+            o.material.needsUpdate = true;
+          }
+        });
+      };
+      aplicar(raiz);
+      aplicar(autoGrupo);
     },
     establecerLuces(nivelNoche) {
       if (modelos.auto && typeof modelos.auto.establecerLuces === 'function') {
@@ -934,24 +1138,28 @@ export function crearGestorPersonajes(_gradiente, texturas) {
         gsap.killTweensOf(m.grupo.scale);
         if (typeof m.disponer === 'function') m.disponer();
       }
-      raiz.traverse((o) => {
-        if (o.isMesh) {
-          if (o.geometry) o.geometry.dispose();
-          if (o.material) {
-            if (
-              o.material.map &&
-              o.material.map !== texSombra &&
-              o.material.map !== texTela
-            ) {
-              o.material.map.dispose();
+      const limpiar = (obj) => {
+        obj.traverse((o) => {
+          if (o.isMesh) {
+            if (o.geometry) o.geometry.dispose();
+            if (o.material) {
+              if (
+                o.material.map &&
+                o.material.map !== texSombra &&
+                o.material.map !== texTela
+              ) {
+                o.material.map.dispose();
+              }
+              if (o.material.bumpMap && o.material.bumpMap !== texTelaRelieve) {
+                o.material.bumpMap.dispose();
+              }
+              o.material.dispose();
             }
-            if (o.material.bumpMap && o.material.bumpMap !== texTelaRelieve) {
-              o.material.bumpMap.dispose();
-            }
-            o.material.dispose();
           }
-        }
-      });
+        });
+      };
+      limpiar(raiz);
+      limpiar(autoGrupo);
     },
   };
 }

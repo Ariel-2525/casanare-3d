@@ -284,8 +284,28 @@ body {
   border-radius: 11px;
   padding: 8px 13px;
   cursor: pointer;
+  white-space: nowrap;
   box-shadow: var(--sombra);
   transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+@media (max-width: 1140px) and (min-width: 820px) {
+  .hud-barra-superior {
+    gap: 6px;
+  }
+  .hud-grupo-izq,
+  .hud-grupo-der {
+    gap: 5px;
+  }
+  .btn-hud,
+  .badge-ciudad {
+    font-size: 0.76rem;
+    padding: 6px 9px;
+  }
+  .btn-seg {
+    font-size: 0.72rem;
+    padding: 4px 7px;
+  }
 }
 
 .btn-hud:hover,
@@ -797,6 +817,288 @@ body {
   filter: brightness(1.06);
 }
 
+/* Botón de sonido y acción contextual estilo GTA */
+.btn-sonido.activo {
+  border-color: var(--borde-oro);
+  color: var(--oro);
+}
+
+.btn-sonido:not(.activo) {
+  opacity: 0.66;
+}
+
+.btn-accion-vehiculo {
+  position: absolute;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  appearance: none;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #10241b;
+  background: linear-gradient(180deg, #f3c864 0%, #d39622 100%);
+  border: 1.5px solid #fae3a2;
+  border-radius: 999px;
+  padding: 10px 20px;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(7, 20, 14, 0.52);
+  white-space: nowrap;
+  z-index: 22;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.btn-accion-vehiculo:hover {
+  transform: translateX(-50%) translateY(-2px);
+  filter: brightness(1.06);
+}
+
+/* Tablero interactivo de conducción (velocímetro, timón, freno y acelerador) */
+.hud .panel-conduccion,
+.hud .timon-wrap {
+  pointer-events: auto;
+}
+
+.panel-conduccion {
+  position: absolute;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(13, 33, 25, 0.90) 0%, rgba(9, 24, 18, 0.94) 100%);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--borde-oro);
+  box-shadow: 0 14px 36px rgba(4, 14, 10, 0.56);
+  z-index: 21;
+}
+
+.timon-wrap {
+  position: relative;
+  width: 86px;
+  height: 86px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(229, 179, 66, 0.14) 0%, rgba(11, 27, 20, 0.65) 72%);
+  border: 1px solid rgba(229, 179, 66, 0.34);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.timon-wrap.activo {
+  cursor: grabbing;
+  border-color: var(--oro);
+  box-shadow: 0 0 16px rgba(229, 179, 66, 0.42);
+}
+
+.timon-svg {
+  width: 74px;
+  height: 74px;
+  display: block;
+  transform-origin: 50% 50%;
+  transition: transform 0.05s linear;
+  pointer-events: none;
+}
+
+.timon-etiqueta {
+  position: absolute;
+  bottom: -2px;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--arena);
+  background: rgba(9, 24, 18, 0.92);
+  padding: 1px 6px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.tablero-velocimetro {
+  position: relative;
+  width: 146px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.velocimetro-svg {
+  width: 100%;
+  height: 74px;
+  display: block;
+}
+
+.vel-lectura {
+  margin-top: -18px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 5px;
+}
+
+.vel-numero {
+  font-size: 1.38rem;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--crema);
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.vel-unidad {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--oro);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.vel-meta {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 146px;
+}
+
+.vel-marcha {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--oro);
+  color: #10241b;
+  font-size: 0.74rem;
+  font-weight: 900;
+}
+
+.vel-vehiculo {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--arena);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tablero-pedales {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tablero-acciones-sup {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-tablero-mini {
+  flex: 1;
+  appearance: none;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--crema);
+  background: rgba(29, 91, 64, 0.62);
+  border: 1px solid var(--borde-suave);
+  border-radius: 8px;
+  padding: 5px 10px;
+  cursor: pointer;
+  touch-action: none;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-tablero-mini:hover,
+.btn-tablero-mini.activo {
+  background: var(--oro);
+  color: #10241b;
+  border-color: #f8de96;
+}
+
+.btn-tablero-salir {
+  background: rgba(180, 52, 42, 0.42);
+  border-color: rgba(242, 120, 108, 0.45);
+}
+
+.btn-tablero-salir:hover {
+  background: #d94336;
+  color: #fff;
+  border-color: #ff9c94;
+}
+
+.tablero-pedales-fila {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-pedal {
+  appearance: none;
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 76px;
+  padding: 10px 8px 8px;
+  border-radius: 11px;
+  font-size: 0.69rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: var(--crema);
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.08s ease, background 0.12s ease, box-shadow 0.12s ease;
+}
+
+.pedal-rayas {
+  display: block;
+  width: 34px;
+  height: 16px;
+  border-radius: 4px;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.34) 0px,
+    rgba(255, 255, 255, 0.34) 2px,
+    transparent 2px,
+    transparent 5px
+  );
+  pointer-events: none;
+}
+
+.btn-pedal-freno {
+  background: linear-gradient(180deg, rgba(168, 42, 36, 0.85) 0%, rgba(112, 24, 20, 0.92) 100%);
+  border: 1.5px solid rgba(255, 134, 124, 0.52);
+}
+
+.btn-pedal-freno.activo {
+  transform: translateY(2px) scale(0.97);
+  background: linear-gradient(180deg, #ea493d 0%, #bd261c 100%);
+  box-shadow: 0 0 16px rgba(234, 73, 61, 0.6);
+}
+
+.btn-pedal-acelerar {
+  background: linear-gradient(180deg, rgba(38, 124, 84, 0.90) 0%, rgba(20, 74, 49, 0.95) 100%);
+  border: 1.5px solid rgba(229, 179, 66, 0.56);
+}
+
+.btn-pedal-acelerar.activo {
+  transform: translateY(2px) scale(0.97);
+  background: linear-gradient(180deg, #32a86e 0%, #1d7a4c 100%);
+  border-color: var(--oro);
+  box-shadow: 0 0 16px rgba(50, 168, 110, 0.58);
+}
+
 /* Adaptación móvil (puntero grueso o ancho < 820 px) */
 @media (pointer: coarse), (max-width: 819px) {
   .solo-escritorio {
@@ -928,10 +1230,50 @@ body {
   }
 
   .toast {
-    bottom: 108px;
+    bottom: 112px;
     max-width: calc(100vw - 24px);
     white-space: normal;
     text-align: center;
+  }
+
+  .panel-conduccion {
+    bottom: 64px;
+    left: 10px;
+    right: 10px;
+    transform: none;
+    gap: 8px;
+    padding: 8px 10px;
+    justify-content: space-between;
+  }
+
+  .timon-wrap {
+    width: 72px;
+    height: 72px;
+  }
+
+  .timon-svg {
+    width: 64px;
+    height: 64px;
+  }
+
+  .tablero-velocimetro {
+    width: 118px;
+  }
+
+  .vel-numero {
+    font-size: 1.25rem;
+  }
+
+  .btn-pedal {
+    min-width: 58px;
+    padding: 8px 6px;
+    font-size: 0.64rem;
+  }
+
+  .btn-accion-vehiculo {
+    bottom: 72px;
+    font-size: 0.82rem;
+    padding: 9px 15px;
   }
 }
 

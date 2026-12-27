@@ -240,10 +240,10 @@ export class SistemaFauna {
   }
 
   _calcularObjetivo(calidad) {
-    if (!calidad) return 18;
-    if (calidad.id === 'alto') return 26;
-    if (calidad.id === 'medio') return 18;
-    return 12;
+    if (!calidad) return 24;
+    if (calidad.id === 'alto') return 32;
+    if (calidad.id === 'medio') return 24;
+    return 16;
   }
 
   establecerEntorno(envMap) {
@@ -366,18 +366,21 @@ export class SistemaFauna {
   _crearAnimal(focoX, focoZ) {
     const r = this._rand();
     let especie = 'capibara';
-    if (r < 0.34) {
+    if (r < 0.48) {
       especie = 'perro';
-    } else if (r < 0.66) {
+    } else if (r < 0.74) {
       especie = 'capibara';
-    } else if (r < 0.88) {
+    } else if (r < 0.90) {
       especie = 'zorro';
     } else {
       especie = 'caballo';
     }
 
-    // Perros pueden aparecer en aceras o parques; el resto en parques/zonas verdes
-    const enAcera = especie === 'perro' && this.tramosAcera.length > 0 && (this.parques.length === 0 || this._rand() < 0.42);
+    // Más mascotas (perros) corriendo activamente por las calles y parques
+    const enAcera =
+      especie === 'perro' &&
+      this.tramosAcera.length > 0 &&
+      (this.parques.length === 0 || this._rand() < 0.65);
 
     let x = 0;
     let z = 0;
@@ -465,14 +468,17 @@ export class SistemaFauna {
     instancia.raiz.rotation.y = yaw;
     this.grupo.add(instancia.raiz);
 
+    const esPerroCorredor = especie === 'perro' && this._rand() < 0.72;
     const vel =
       especie === 'capibara'
         ? 0.72 + this._rand() * 0.35
         : especie === 'zorro'
-          ? 2.15 + this._rand() * 0.85
+          ? 2.25 + this._rand() * 0.85
           : especie === 'caballo'
-            ? 1.35 + this._rand() * 0.45
-            : 1.65 + this._rand() * 0.65;
+            ? 1.40 + this._rand() * 0.45
+            : esPerroCorredor
+              ? 2.15 + this._rand() * 0.65
+              : 1.65 + this._rand() * 0.55;
 
     return {
       especie,
@@ -494,7 +500,9 @@ export class SistemaFauna {
       movSuave: 1,
       fase: this._rand() * Math.PI * 2,
       semilla: this._rand() * 10,
-      pausa: this._rand() * 1.5,
+      pausa: esPerroCorredor ? 0 : this._rand() * 1.4,
+      corriendoActivo: esPerroCorredor,
+      carreraTimer: esPerroCorredor ? 4.5 + this._rand() * 5.0 : 2.0 + this._rand() * 3.5,
       estadoAnim: 'walk',
     };
   }
@@ -514,13 +522,13 @@ export class SistemaFauna {
       }
     } else if (corriendo) {
       if (a.estadoAnim !== 'gallop') {
-        a.instancia.establecerEstado('gallop', ['AnimalArmature|Gallop', 'AnimalArmature|Walk'], 0.20, 1.15);
+        a.instancia.establecerEstado('gallop', ['AnimalArmature|Gallop', 'AnimalArmature|Walk'], 0.18, 1.24);
         a.estadoAnim = 'gallop';
       }
     } else {
-      const ts = THREE.MathUtils.clamp(a.vel / 1.5, 0.75, 1.35);
+      const ts = THREE.MathUtils.clamp(a.vel / 1.5, 0.75, 1.38);
       if (a.estadoAnim !== 'walk') {
-        a.instancia.establecerEstado('walk', ['AnimalArmature|Walk'], 0.26, ts);
+        a.instancia.establecerEstado('walk', ['AnimalArmature|Walk'], 0.24, ts);
         a.estadoAnim = 'walk';
       } else {
         a.instancia.ajustarVelocidad(ts);
@@ -560,7 +568,7 @@ export class SistemaFauna {
     }
 
     let creados = 0;
-    while (this.animales.length < this.objetivoTotal && creados < 4) {
+    while (this.animales.length < this.objetivoTotal && creados < 5) {
       const a = this._crearAnimal(focoX, focoZ);
       if (!a) break;
       this.animales.push(a);
@@ -579,27 +587,47 @@ export class SistemaFauna {
         continue;
       }
 
-      let corriendo = false;
+      // Alternar rachas de carrera alegre en mascotas (perros) por calles y parques
+      if (a.especie === 'perro') {
+        a.carreraTimer -= dt;
+        if (a.carreraTimer <= 0) {
+          a.corriendoActivo = !a.corriendoActivo;
+          a.carreraTimer = a.corriendoActivo
+            ? 4.0 + this._rand() * 5.0
+            : 2.2 + this._rand() * 3.0;
+        }
+      }
+
+      let corriendo = Boolean(a.corriendoActivo);
       if (a.pausa > 0) {
         a.pausa -= dt;
         a.movSuave += (0 - a.movSuave) * suavMov;
         a.fase += dt * 2.2;
+        corriendo = false;
       } else {
         a.movSuave += (1 - a.movSuave) * suavMov;
 
         if (a.enAcera && a.tramo) {
-          a.s += a.vel * a.movSuave * a.dir * dt;
+          let velActual = a.vel * a.movSuave * (corriendo ? 1.85 : 1.0);
+          if (jugador) {
+            const dJ2 = (jugador.x - a.x) ** 2 + (jugador.z - a.z) ** 2;
+            if (dJ2 < 7.5 * 7.5) {
+              velActual = Math.max(velActual, a.vel * 2.05);
+              corriendo = true;
+            }
+          }
+          a.s += velActual * a.dir * dt;
           if (a.s <= 0.5 || a.s >= a.tramo.largo - 0.5) {
             a.dir = -a.dir;
-            a.pausa = 1.4 + this._rand() * 2.4;
+            a.pausa = a.corriendoActivo ? 0.35 + this._rand() * 0.6 : 1.1 + this._rand() * 1.8;
           }
           const nx = a.tramo.x0 + a.tramo.ux * a.s;
           const nz = a.tramo.z0 + a.tramo.uz * a.s;
-          a.x = THREE.MathUtils.lerp(a.x, nx, Math.min(1, dt * 8));
-          a.z = THREE.MathUtils.lerp(a.z, nz, Math.min(1, dt * 8));
+          a.x = THREE.MathUtils.lerp(a.x, nx, Math.min(1, dt * 9));
+          a.z = THREE.MathUtils.lerp(a.z, nz, Math.min(1, dt * 9));
           a.y = this.mundo.alturaTerreno(a.x, a.z) + a.yOff;
-          a.yaw = interpolarAngulo(a.yaw, Math.atan2(-(a.tramo.ux * a.dir), -(a.tramo.uz * a.dir)), Math.min(1, dt * 8));
-          a.fase += a.vel * a.movSuave * dt * 5.2;
+          a.yaw = interpolarAngulo(a.yaw, Math.atan2(-(a.tramo.ux * a.dir), -(a.tramo.uz * a.dir)), Math.min(1, dt * 9));
+          a.fase += velActual * dt * 5.2;
         } else {
           const dx = a.metaX - a.x;
           const dz = a.metaZ - a.z;
@@ -611,13 +639,15 @@ export class SistemaFauna {
             a.pausa =
               a.especie === 'capibara' || a.especie === 'caballo'
                 ? 2.8 + this._rand() * 4.5
-                : 1.2 + this._rand() * 2.5;
+                : a.corriendoActivo
+                  ? 0.4 + this._rand() * 0.8
+                  : 1.0 + this._rand() * 2.0;
           } else {
-            let vel = a.vel * a.movSuave;
+            let vel = a.vel * a.movSuave * (corriendo ? 1.80 : 1.0);
             if (jugador && (a.especie === 'zorro' || a.especie === 'perro')) {
               const dJ2 = (jugador.x - a.x) ** 2 + (jugador.z - a.z) ** 2;
-              if (dJ2 < 5.5 * 5.5) {
-                vel *= 1.85;
+              if (dJ2 < 7.0 * 7.0) {
+                vel = Math.max(vel, a.vel * 2.0);
                 corriendo = true;
               }
             }
@@ -633,7 +663,7 @@ export class SistemaFauna {
               a.metaZ = nuevo.z;
             }
             a.y = this.mundo.alturaTerreno(a.x, a.z) + a.yOff;
-            a.yaw = interpolarAngulo(a.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 7));
+            a.yaw = interpolarAngulo(a.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 8));
             a.fase += Math.max(0.2, vel) * dt * 5.2;
           }
         }

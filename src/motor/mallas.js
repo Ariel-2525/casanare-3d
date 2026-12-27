@@ -1715,6 +1715,253 @@ export function crearGeometriasFloraYMobiliario() {
   const carretaAmbulante = combinarGeometriasSimples(carPartes, true);
   carPartes.forEach((p) => p.geo.dispose());
 
+  // 23. Parasoles / toldos colombianos inclinados a rayas (proyectan hacia +Z desde fachada)
+  const construirParasol = (colorA, colorB) => {
+    const partes = [];
+    const franjas = 5;
+    const anchoTotal = 3.35;
+    const anchoFranja = anchoTotal / franjas;
+    for (let i = 0; i < franjas; i++) {
+      const fx = -anchoTotal * 0.5 + anchoFranja * (i + 0.5);
+      const col = i % 2 === 0 ? colorA : colorB;
+      // Lona inclinada superior
+      partes.push({
+        geo: new THREE.BoxGeometry(anchoFranja * 0.99, 0.06, 1.48),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(fx, 2.74, 0.72)
+          .multiply(new THREE.Matrix4().makeRotationX(0.32)),
+        color: col,
+      });
+      // Faldón frontal colgante
+      partes.push({
+        geo: new THREE.BoxGeometry(anchoFranja * 0.99, 0.24, 0.05),
+        matriz: new THREE.Matrix4().makeTranslation(fx, 2.38, 1.42),
+        color: col,
+      });
+    }
+    // Laterales triangulares/faldones + 2 brazos metálicos de anclaje a la fachada
+    for (const sx of [-anchoTotal * 0.5, anchoTotal * 0.5]) {
+      partes.push(
+        {
+          geo: new THREE.CylinderGeometry(0.025, 0.025, 1.46, 6),
+          matriz: new THREE.Matrix4()
+            .makeTranslation(sx, 2.34, 0.68)
+            .multiply(new THREE.Matrix4().makeRotationX(1.22)),
+          color: 0x2b323b,
+        },
+        {
+          geo: new THREE.CylinderGeometry(0.022, 0.022, 1.38, 6),
+          matriz: new THREE.Matrix4()
+            .makeTranslation(sx, 2.50, 0.70)
+            .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+          color: 0x2b323b,
+        }
+      );
+    }
+    // Barra frontal metálica
+    partes.push({
+      geo: new THREE.CylinderGeometry(0.024, 0.024, anchoTotal + 0.06, 6),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 2.48, 1.41)
+        .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
+      color: 0x252c34,
+    });
+    const g = combinarGeometriasSimples(partes, true);
+    partes.forEach((p) => p.geo.dispose());
+    return g;
+  };
+  const parasolCasa = construirParasol(0xc94f2d, 0xf6ebd6); // terracota y crema llanero
+  const parasolComercio = construirParasol(0x1f7a53, 0xf2c94c); // verde esmeralda y oro
+
+  // 24. Antejardín típico colombiano (muro bajo en ladrillo, reja, escalón, jardineras y flores)
+  const antPartes = [
+    // Piso cerámico de entrada central + escalón hacia puerta
+    {
+      geo: new THREE.BoxGeometry(1.18, 0.09, 1.66),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.045, 0.84),
+      color: 0xc97b55,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.22, 0.14, 0.36),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.10, 0.22),
+      color: 0xe6dac5,
+    },
+  ];
+  // Dos materas / jardines laterales (izquierda y derecha de la entrada)
+  for (const sx of [-1.25, 1.25]) {
+    antPartes.push(
+      // Murete bajo en ladrillo a la vista / terracota
+      {
+        geo: new THREE.BoxGeometry(1.28, 0.46, 1.56),
+        matriz: new THREE.Matrix4().makeTranslation(sx, 0.23, 0.80),
+        color: 0xb95f3c,
+      },
+      // Remate crema en el borde superior del murete
+      {
+        geo: new THREE.BoxGeometry(1.34, 0.07, 1.62),
+        matriz: new THREE.Matrix4().makeTranslation(sx, 0.48, 0.80),
+        color: 0xede4d3,
+      },
+      // Tierra oscura vegetal
+      {
+        geo: new THREE.BoxGeometry(1.10, 0.10, 1.36),
+        matriz: new THREE.Matrix4().makeTranslation(sx, 0.48, 0.80),
+        color: 0x4d3726,
+      },
+      // Arbusto ornamental tupido
+      {
+        geo: new THREE.SphereGeometry(0.46, 10, 8),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(sx, 0.72, 0.82)
+          .multiply(new THREE.Matrix4().makeScale(1.18, 0.68, 1.24)),
+        color: 0x35783a,
+      },
+      // Rejilla frontal metálica baja típica de antejardín colombiano
+      {
+        geo: new THREE.BoxGeometry(1.26, 0.04, 0.04),
+        matriz: new THREE.Matrix4().makeTranslation(sx, 0.88, 1.56),
+        color: 0x20272f,
+      }
+    );
+    // Barrotes verticales de la reja
+    for (let bx = -0.52; bx <= 0.53; bx += 0.26) {
+      antPartes.push({
+        geo: new THREE.CylinderGeometry(0.016, 0.016, 0.40, 5),
+        matriz: new THREE.Matrix4().makeTranslation(sx + bx, 0.68, 1.56),
+        color: 0x252d36,
+      });
+    }
+    // Flores tropicales (veraneras / geranios) sobre cada lado
+    for (const [fx, fy, fz, colF] of [
+      [-0.26, 0.96, 0.66, 0xe83b84],
+      [0.22, 0.94, 0.96, 0xffc832],
+      [0.02, 1.00, 0.76, 0xff5a3c],
+      [-0.18, 0.90, 1.08, 0xfaf0d2],
+    ]) {
+      antPartes.push({
+        geo: new THREE.SphereGeometry(0.11, 8, 6),
+        matriz: new THREE.Matrix4().makeTranslation(sx + fx, fy, fz),
+        color: colF,
+      });
+    }
+  }
+  const antejardinCasa = combinarGeometriasSimples(antPartes, true);
+  antPartes.forEach((p) => p.geo.dispose());
+
+  // 25. Acopio / punto de basura urbano reconocible (contenedor con ruedas, bolsas negras/blancas, cajas y aviso)
+  const basPartes = [
+    // Placa de concreto del punto de acopio
+    {
+      geo: new THREE.BoxGeometry(2.65, 0.08, 1.42),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.04, 0),
+      color: 0x8d9296,
+    },
+    // Franja amarilla de señalización frontal en la losa
+    {
+      geo: new THREE.BoxGeometry(2.65, 0.09, 0.14),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.045, 0.66),
+      color: 0xeab626,
+    },
+    // Contenedor municipal verde grande con tapa inclinada y ruedas (-0.56, 0)
+    {
+      geo: new THREE.BoxGeometry(1.06, 0.92, 0.78),
+      matriz: new THREE.Matrix4().makeTranslation(-0.56, 0.56, -0.04),
+      color: 0x226e44,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.12, 0.12, 0.84),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-0.56, 1.06, -0.04)
+        .multiply(new THREE.Matrix4().makeRotationX(0.10)),
+      color: 0x1b2228,
+    },
+    // Contenedor azul de reciclaje al lado (0.36, 0)
+    {
+      geo: new THREE.BoxGeometry(0.58, 0.78, 0.58),
+      matriz: new THREE.Matrix4().makeTranslation(0.36, 0.48, -0.10),
+      color: 0x2266b8,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.62, 0.09, 0.62),
+      matriz: new THREE.Matrix4().makeTranslation(0.36, 0.90, -0.10),
+      color: 0x1a2026,
+    },
+    // Bolsas de basura anudadas (negras y blancas) apiladas en el acopio
+    {
+      geo: new THREE.SphereGeometry(0.27, 10, 8),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0.92, 0.25, 0.14)
+        .multiply(new THREE.Matrix4().makeScale(1.05, 0.88, 1.0)),
+      color: 0x1b2025,
+    },
+    {
+      geo: new THREE.ConeGeometry(0.10, 0.14, 7),
+      matriz: new THREE.Matrix4().makeTranslation(0.92, 0.49, 0.14),
+      color: 0x1b2025,
+    },
+    {
+      geo: new THREE.SphereGeometry(0.24, 10, 8),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0.62, 0.23, 0.34)
+        .multiply(new THREE.Matrix4().makeScale(1.1, 0.82, 0.95)),
+      color: 0xe9eef2,
+    },
+    {
+      geo: new THREE.ConeGeometry(0.09, 0.12, 7),
+      matriz: new THREE.Matrix4().makeTranslation(0.62, 0.43, 0.34),
+      color: 0xe9eef2,
+    },
+    {
+      geo: new THREE.SphereGeometry(0.23, 10, 8),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0.12, 0.22, 0.36)
+        .multiply(new THREE.Matrix4().makeScale(1.0, 0.85, 1.08)),
+      color: 0x20262c,
+    },
+    {
+      geo: new THREE.SphereGeometry(0.20, 10, 8),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0.84, 0.48, -0.18)
+        .multiply(new THREE.Matrix4().makeScale(1.0, 0.82, 1.0)),
+      color: 0x242a31,
+    },
+    // Cajas de cartón reciclable apiladas junto al contenedor
+    {
+      geo: new THREE.BoxGeometry(0.46, 0.32, 0.42),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0.88, 0.24, -0.30)
+        .multiply(new THREE.Matrix4().makeRotationY(0.22)),
+      color: 0xb68652,
+    },
+    // Poste y letrero vertical de identificación del punto de acopio
+    {
+      geo: new THREE.CylinderGeometry(0.04, 0.045, 2.05, 8),
+      matriz: new THREE.Matrix4().makeTranslation(-1.18, 1.02, -0.46),
+      color: 0x2e3640,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.66, 0.46, 0.06),
+      matriz: new THREE.Matrix4().makeTranslation(-1.18, 1.88, -0.46),
+      color: 0x1d7a4a,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.56, 0.14, 0.08),
+      matriz: new THREE.Matrix4().makeTranslation(-1.18, 1.96, -0.46),
+      color: 0xf4c430,
+    },
+  ];
+  for (const [wx, wz] of [[-0.96, -0.34], [-0.16, -0.34], [-0.96, 0.26], [-0.16, 0.26]]) {
+    const gr = new THREE.CylinderGeometry(0.09, 0.09, 0.07, 8);
+    gr.rotateZ(Math.PI * 0.5);
+    basPartes.push({
+      geo: gr,
+      matriz: new THREE.Matrix4().makeTranslation(wx, 0.12, wz),
+      color: 0x14181c,
+    });
+  }
+  const acopioBasura = combinarGeometriasSimples(basPartes, true);
+  basPartes.forEach((p) => p.geo.dispose());
+
   return {
     troncoArbol,
     copaArbol,
@@ -1733,6 +1980,10 @@ export function crearGeometriasFloraYMobiliario() {
     arbustoParque,
     jardinFloral,
     carretaAmbulante,
+    parasolCasa,
+    parasolComercio,
+    antejardinCasa,
+    acopioBasura,
     arcoMicrofutbol,
     aroBaloncesto,
     escenarioConcha,
@@ -3186,6 +3437,10 @@ export function construirCelda3D(
     const posTerrazas = [];
     const posTotems = [];
     const posHidrantes = [];
+    const posParasolesCasa = [];
+    const posParasolesComercio = [];
+    const posAntejardines = [];
+    const posAcopiosBasura = [];
     const posVallas = [[], [], [], []];
     const posVallasTodas = [];
 
@@ -3196,6 +3451,133 @@ export function construirCelda3D(
       }
       return true;
     };
+
+    // Parasoles / toldos colombianos y antejardines típicos en fachadas residenciales y comerciales
+    const maxParasoles = densUrb > 0.6 ? 40 : 22;
+    const maxAntejardines = densUrb > 0.6 ? 32 : 18;
+    for (let i = 0; i < edificiosMeta.length; i++) {
+      if (
+        posParasolesCasa.length + posParasolesComercio.length >= maxParasoles &&
+        posAntejardines.length >= maxAntejardines
+      ) {
+        break;
+      }
+      const ed = edificiosMeta[i];
+      if (ed.area < 28 || ed.area > 1600 || ed.altura < 3.1 || !ed.anillo || ed.anillo.length < 3) {
+        continue;
+      }
+      const rh = hashCoordenada(ed.centroX * 1.13 + 7.3, ed.centroZ * 0.91 - 4.1);
+      const quiereParasol =
+        posParasolesCasa.length + posParasolesComercio.length < maxParasoles &&
+        (ed.u === 'Comercio' ? rh < 0.68 : rh < 0.42);
+      const quiereAntejardin =
+        posAntejardines.length < maxAntejardines &&
+        ed.u !== 'Industrial' &&
+        ed.u !== 'Comercio' &&
+        rh > 0.24 &&
+        rh < 0.68;
+      if (!quiereParasol && !quiereAntejardin) continue;
+
+      let mejor = null;
+      const nVert = ed.anillo.length;
+      for (let k = 0; k < nVert; k++) {
+        const a = ed.anillo[k];
+        const b = ed.anillo[(k + 1) % nVert];
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        const largo = Math.hypot(dx, dz);
+        if (largo < 4.5 || largo > 28) continue;
+        const midX = (a[0] + b[0]) * 0.5;
+        const midZ = (a[1] + b[1]) * 0.5;
+        let nx = -dz / largo;
+        let nz = dx / largo;
+        // Asegurar normal saliente hacia afuera del edificio
+        if ((midX - ed.centroX) * nx + (midZ - ed.centroZ) * nz < 0) {
+          nx = -nx;
+          nz = -nz;
+        }
+        const px = midX + nx * 1.65;
+        const pz = midZ + nz * 1.65;
+        if (sobreEdificio(px, pz, 0.32) || muyCercaDeCalzada(px, pz, 0.38)) continue;
+        // Preferir fachadas amplias con espacio libre al frente
+        if (!mejor || largo > mejor.largo) {
+          mejor = { midX, midZ, nx, nz, largo };
+        }
+      }
+      if (!mejor) continue;
+
+      const rotFachada = Math.atan2(mejor.nx, mejor.nz);
+      const yFrente = alturaFn(mejor.midX + mejor.nx * 0.5, mejor.midZ + mejor.nz * 0.5) + 0.34;
+
+      if (quiereParasol) {
+        const lista =
+          ed.u === 'Comercio' || rh < 0.18 ? posParasolesComercio : posParasolesCasa;
+        lista.push({
+          x: mejor.midX + mejor.nx * 0.05,
+          y: yFrente,
+          z: mejor.midZ + mejor.nz * 0.05,
+          rot: rotFachada,
+          esc: Math.min(1.12, Math.max(0.84, mejor.largo / 5.2)),
+        });
+      }
+      if (
+        quiereAntejardin &&
+        estaLejosDeLista(posAntejardines, mejor.midX, mejor.midZ, 5.2) &&
+        !muyCercaDeCalzada(mejor.midX + mejor.nx * 1.85, mejor.midZ + mejor.nz * 1.85, 0.45)
+      ) {
+        posAntejardines.push({
+          x: mejor.midX + mejor.nx * 0.05,
+          y: yFrente,
+          z: mejor.midZ + mejor.nz * 0.05,
+          rot: rotFachada,
+          esc: Math.min(1.06, Math.max(0.84, mejor.largo / 5.4)),
+        });
+      }
+    }
+
+    // Acopios / puntos de basura reconocibles cerca de esquinas urbanas y zonas comerciales
+    const maxAcopios = densUrb > 0.6 ? 9 : 5;
+    for (const [tipo, , pts] of datos.v || []) {
+      if (posAcopiosBasura.length >= maxAcopios) break;
+      if (tipo !== 'primaria' && tipo !== 'secundaria' && tipo !== 'terciaria' && tipo !== 'residencial') {
+        continue;
+      }
+      const offAcopio = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 1.28;
+      for (let i = 0; i < pts.length - 1 && posAcopiosBasura.length < maxAcopios; i++) {
+        const [x0, z0] = pts[i];
+        const [x1, z1] = pts[i + 1];
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const largo = Math.hypot(dx, dz);
+        if (largo < 14) continue;
+        const ux = dx / largo;
+        const uz = dz / largo;
+        const nx = -uz;
+        const nz = ux;
+        const rEsc = hashCoordenada(x0 * 0.73 + x1 * 0.41, z0 * 0.59 + z1 * 0.83);
+        if (rEsc > 0.36) continue;
+        const tPos = rEsc < 0.18 ? 0.16 : 0.84;
+        const bx = x0 + dx * tPos;
+        const bz = z0 + dz * tPos;
+        const lado = rEsc > 0.18 ? 1 : -1;
+        const ax = bx + nx * offAcopio * lado;
+        const az = bz + nz * offAcopio * lado;
+        if (
+          !sobreEdificio(ax, az, 1.35) &&
+          !muyCercaDeCalzada(ax, az, 0.28) &&
+          estaLejosDeLista(posAcopiosBasura, ax, az, 38) &&
+          estaLejosDeLista(posAntejardines, ax, az, 3.6)
+        ) {
+          posAcopiosBasura.push({
+            x: ax,
+            y: alturaFn(ax, az) + 0.39,
+            z: az,
+            rot: Math.atan2(-nx * lado, -nz * lado),
+            esc: 1.0,
+          });
+        }
+      }
+    }
 
     // Semáforos modernos en intersecciones urbanas con pasos cebra sobre vías principales/secundarias/terciarias
     for (const item of datos.x || []) {
@@ -3853,6 +4235,10 @@ export function construirCelda3D(
     montarInstanciado(grupoDetalle, geoFlora.totemBase, materiales.mobiliarioColor, posTotems, calidad.sombras, false);
     montarInstanciado(grupoDetalle, geoFlora.totemPanel, materiales.totemNeon, posTotems, false, false);
     montarInstanciado(grupoDetalle, geoFlora.hidrante, materiales.mobiliarioColor, posHidrantes, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.parasolCasa, materiales.mobiliarioColor, posParasolesCasa, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.parasolComercio, materiales.mobiliarioColor, posParasolesComercio, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.antejardinCasa, materiales.mobiliarioColor, posAntejardines, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.acopioBasura, materiales.mobiliarioColor, posAcopiosBasura, calidad.sombras, calidad.sombras);
   }
 
   // 5. Etiquetas de lugares y calles

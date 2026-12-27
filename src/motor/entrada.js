@@ -2,10 +2,13 @@ export class ControladorEntrada {
   constructor(opciones) {
     this.obtenerCanvas = opciones.obtenerCanvas;
     this.obtenerModo = opciones.obtenerModo;
+    this.obtenerVehiculo = opciones.obtenerVehiculo || (() => 'a_pie');
     this.estaModalAbierto = opciones.estaModalAbierto;
     this.onMirarArrastre = opciones.onMirarArrastre;
     this.onZoomExplorador = opciones.onZoomExplorador;
     this.onCambiarCamara = opciones.onCambiarCamara;
+    this.onAccionVehiculo = opciones.onAccionVehiculo;
+    this.onBocina = opciones.onBocina;
     this.onToqueAereo = opciones.onToqueAereo;
     this.onDobleToqueAereo = opciones.onDobleToqueAereo;
     this.onAtajoCiudad = opciones.onAtajoCiudad;
@@ -17,6 +20,12 @@ export class ControladorEntrada {
     this.joyY = 0; // -1 arriba (adelante), +1 abajo (atrás)
     this.botonSubir = false;
     this.botonBajar = false;
+    this.pedalAcelerar = false;
+    this.pedalFreno = false;
+    this.timonValor = 0; // -1 izquierda, +1 derecha
+    this._timonPointerId = null;
+    this._timonCentroX = 0;
+    this._timonRadio = 48;
 
     this._punterosActivos = new Map();
     this._gestoAereo = null;
@@ -161,11 +170,106 @@ export class ControladorEntrada {
     });
   }
 
+  vincularControlesConduccion({ btnAcelerar, btnFreno, timonEl, btnBocina, btnSalir }) {
+    const enlazarPedal = (el, setter) => {
+      if (!el) return;
+      const activar = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        setter(true);
+        el.classList.add('activo');
+      };
+      const desactivar = (e) => {
+        if (e) e.stopPropagation();
+        setter(false);
+        el.classList.remove('activo');
+      };
+      el.addEventListener('pointerdown', activar);
+      el.addEventListener('pointerup', desactivar);
+      el.addEventListener('pointercancel', desactivar);
+      el.addEventListener('pointerleave', desactivar);
+    };
+
+    enlazarPedal(btnAcelerar, (v) => {
+      this.pedalAcelerar = v;
+    });
+    enlazarPedal(btnFreno, (v) => {
+      this.pedalFreno = v;
+    });
+
+    if (timonEl) {
+      const actualizarTimon = (clientX) => {
+        const dx = clientX - this._timonCentroX;
+        this.timonValor = Math.max(-1, Math.min(1, dx / this._timonRadio));
+      };
+      const soltarTimon = () => {
+        this._timonPointerId = null;
+        this.timonValor = 0;
+        timonEl.classList.remove('activo');
+      };
+      timonEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (this._timonPointerId !== null) return;
+        this._timonPointerId = e.pointerId;
+        try {
+          timonEl.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignorar si el navegador no soporta capture
+        }
+        const r = timonEl.getBoundingClientRect();
+        this._timonCentroX = r.left + r.width * 0.5;
+        this._timonRadio = Math.max(32, r.width * 0.44);
+        timonEl.classList.add('activo');
+        actualizarTimon(e.clientX);
+      });
+      timonEl.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== this._timonPointerId) return;
+        e.stopPropagation();
+        e.preventDefault();
+        actualizarTimon(e.clientX);
+      });
+      timonEl.addEventListener('pointerup', (e) => {
+        if (e.pointerId !== this._timonPointerId) return;
+        e.stopPropagation();
+        soltarTimon();
+      });
+      timonEl.addEventListener('pointercancel', (e) => {
+        if (e.pointerId !== this._timonPointerId) return;
+        soltarTimon();
+      });
+    }
+
+    if (btnBocina) {
+      btnBocina.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        btnBocina.classList.add('activo');
+        if (this.onBocina) this.onBocina();
+      });
+      const soltarBocina = (e) => {
+        if (e) e.stopPropagation();
+        btnBocina.classList.remove('activo');
+      };
+      btnBocina.addEventListener('pointerup', soltarBocina);
+      btnBocina.addEventListener('pointercancel', soltarBocina);
+      btnBocina.addEventListener('pointerleave', soltarBocina);
+    }
+
+    if (btnSalir) {
+      btnSalir.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (this.onAccionVehiculo) this.onAccionVehiculo();
+      });
+    }
+  }
+
   _manejarKeyDown(e) {
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
       return;
     }
     const code = e.code;
+    const repetida = e.repeat;
     this.teclas.add(code);
 
     if (code === 'Escape') {
@@ -175,7 +279,7 @@ export class ControladorEntrada {
     if (this.estaModalAbierto && this.estaModalAbierto()) {
       return;
     }
-    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !repetida) {
       if (code === 'Digit1' || code === 'Numpad1') {
         if (this.onAtajoCiudad) this.onAtajoCiudad('1');
       } else if (code === 'Digit2' || code === 'Numpad2') {
@@ -187,6 +291,14 @@ export class ControladorEntrada {
       } else if (code === 'KeyC') {
         if (this.obtenerModo() === 'explorador' && this.onCambiarCamara) {
           this.onCambiarCamara();
+        }
+      } else if (code === 'KeyE' || (code === 'KeyF' && this.obtenerVehiculo() !== 'avioneta')) {
+        if (this.obtenerModo() === 'explorador' && this.onAccionVehiculo) {
+          this.onAccionVehiculo();
+        }
+      } else if (code === 'KeyH') {
+        if (this.obtenerModo() === 'explorador' && this.onBocina) {
+          this.onBocina();
         }
       }
     }
@@ -218,6 +330,10 @@ export class ControladorEntrada {
     this.joyY = 0;
     this.botonSubir = false;
     this.botonBajar = false;
+    this.pedalAcelerar = false;
+    this.pedalFreno = false;
+    this.timonValor = 0;
+    this._timonPointerId = null;
     this._arrastreMirar = null;
     this._gestoAereo = null;
     this._punterosActivos.clear();
@@ -381,6 +497,11 @@ export class ControladorEntrada {
     if (this.teclas.has('KeyD') || this.teclas.has('ArrowRight')) derecha += 1;
     if (this.teclas.has('KeyA') || this.teclas.has('ArrowLeft')) derecha -= 1;
 
+    // Controles táctiles/en pantalla del tablero de conducción
+    if (this.pedalAcelerar) adelante += 1;
+    if (this.pedalFreno) adelante -= 1;
+    if (Math.abs(this.timonValor) > 0.04) derecha += this.timonValor;
+
     // Joystick: arriba (joyY < 0) es adelante (+1); derecha (joyX > 0) es derecha (+1)
     if (Math.abs(this.joyY) > 0.08) adelante -= this.joyY;
     if (Math.abs(this.joyX) > 0.08) derecha += this.joyX;
@@ -389,6 +510,11 @@ export class ControladorEntrada {
     derecha = Math.max(-1, Math.min(1, derecha));
 
     const correr = this.teclas.has('ShiftLeft') || this.teclas.has('ShiftRight');
+    const acelerando = adelante > 0.08;
+    const frenando =
+      this.pedalFreno ||
+      this.teclas.has('Space') ||
+      adelante < -0.08;
 
     let subir = 0;
     if (this.teclas.has('KeyR') || this.teclas.has('Space') || this.botonSubir) subir += 1;
@@ -401,7 +527,7 @@ export class ControladorEntrada {
       subir -= 1;
     }
 
-    return { adelante, derecha, correr, subir };
+    return { adelante, derecha, correr, subir, acelerando, frenando };
   }
 
   disponer() {

@@ -78,6 +78,15 @@
           >
             Visor aéreo
           </button>
+          <button
+            id="btn-sonido"
+            type="button"
+            class="btn-hud btn-sonido activo"
+            aria-pressed="true"
+            title="Activar o silenciar efectos de sonido"
+          >
+            Sonido
+          </button>
         </div>
 
         <div class="hud-grupo-der solo-escritorio">
@@ -108,7 +117,9 @@
       <aside id="panel-ayuda" class="panel-ayuda solo-escritorio" hidden>
         <h2>Controles de escritorio</h2>
         <ul>
-          <li><strong>W A S D / Flechas:</strong> moverse o desplazar el visor aéreo</li>
+          <li><strong>W A S D / Flechas:</strong> moverse, conducir o desplazar el visor aéreo</li>
+          <li><strong>F / E:</strong> abrir puerta y entrar, tomar cualquier vehículo cercano o salir</li>
+          <li><strong>H:</strong> bocina del vehículo o timbre de bicicleta</li>
           <li><strong>Arrastrar ratón / Rueda:</strong> girar cámara y acercar o alejar</li>
           <li><strong>C:</strong> cambiar ángulo de cámara (Seguimiento / Cercana / Panorámica)</li>
           <li><strong>Mayús:</strong> correr a pie</li>
@@ -160,6 +171,96 @@
         Cargando celdas…
       </div>
       <div id="toast" class="toast" hidden role="status"></div>
+
+      <!-- Botón contextual estilo GTA para tomar o entrar a un vehículo cercano -->
+      <button
+        id="btn-accion-vehiculo"
+        type="button"
+        class="btn-accion-vehiculo"
+        hidden
+      >
+        Tomar vehículo
+      </button>
+
+      <!-- Tablero interactivo de conducción (visible en modo auto) -->
+      <section
+        id="panel-conduccion"
+        class="panel-conduccion"
+        hidden
+        aria-label="Tablero de conducción"
+      >
+        <div
+          id="timon-conduccion"
+          class="timon-wrap"
+          role="slider"
+          aria-label="Timón de dirección"
+          aria-valuemin="-100"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <svg id="timon-svg" class="timon-svg" viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="41" fill="none" stroke="#182026" stroke-width="11" />
+            <circle cx="50" cy="50" r="41" fill="none" stroke="#36424a" stroke-width="6.5" />
+            <path d="M44 9 A41 41 0 0 1 56 9" fill="none" stroke="#e5b342" stroke-width="5.5" stroke-linecap="round" />
+            <path d="M16 54 L41 50 L59 50 L84 54" fill="none" stroke="#242e35" stroke-width="8" stroke-linecap="round" />
+            <path d="M50 56 L50 88" fill="none" stroke="#242e35" stroke-width="9" stroke-linecap="round" />
+            <circle cx="50" cy="52" r="14" fill="#171f24" stroke="#d8ad45" stroke-width="2.4" />
+            <circle cx="50" cy="52" r="5" fill="#e5b342" />
+          </svg>
+          <span class="timon-etiqueta">Timón</span>
+        </div>
+
+        <div class="tablero-velocimetro">
+          <svg class="velocimetro-svg" viewBox="0 0 140 84" aria-hidden="true">
+            <path
+              d="M 18 72 A 52 52 0 0 1 122 72"
+              fill="none"
+              stroke="rgba(223,208,178,0.18)"
+              stroke-width="9"
+              stroke-linecap="round"
+            />
+            <path
+              id="vel-arco-rpm"
+              d="M 18 72 A 52 52 0 0 1 122 72"
+              fill="none"
+              stroke="#e5b342"
+              stroke-width="9"
+              stroke-linecap="round"
+              stroke-dasharray="164"
+              stroke-dashoffset="164"
+            />
+            <g id="vel-aguja" transform="rotate(-90 70 72)">
+              <line x1="70" y1="72" x2="70" y2="26" stroke="#ff523d" stroke-width="3" stroke-linecap="round" />
+              <circle cx="70" cy="72" r="5.5" fill="#f8f2e4" />
+            </g>
+          </svg>
+          <div class="vel-lectura">
+            <span id="vel-kmh" class="vel-numero">0</span>
+            <span class="vel-unidad">km/h</span>
+          </div>
+          <div class="vel-meta">
+            <span id="vel-marcha" class="vel-marcha">N</span>
+            <span id="vel-vehiculo" class="vel-vehiculo">Spark GT</span>
+          </div>
+        </div>
+
+        <div class="tablero-pedales">
+          <div class="tablero-acciones-sup">
+            <button id="btn-bocina" type="button" class="btn-tablero-mini">Bocina</button>
+            <button id="btn-salir-auto" type="button" class="btn-tablero-mini btn-tablero-salir">Salir</button>
+          </div>
+          <div class="tablero-pedales-fila">
+            <button id="btn-pedal-freno" type="button" class="btn-pedal btn-pedal-freno">
+              <span class="pedal-rayas" aria-hidden="true"></span>
+              <span>FRENO</span>
+            </button>
+            <button id="btn-pedal-acelerar" type="button" class="btn-pedal btn-pedal-acelerar">
+              <span class="pedal-rayas" aria-hidden="true"></span>
+              <span>ACELERAR</span>
+            </button>
+          </div>
+        </div>
+      </section>
 
       <!-- Selector de desplazamiento y ángulo de cámara (solo en modo explorador) -->
       <nav

@@ -214,20 +214,21 @@ function crearAnimadorEsqueletoHumano(clon) {
   clon.position.copy(posPrev);
   clon.updateMatrixWorld(true);
 
+  // Orden Rx * Ry * Rz: primero Rz baja el brazo desde pose T, luego Ry orienta hacia delante y Rx balancea adelante/atrás
   const aplicar = (nombre, rx, ry, rz) => {
     const b = rig[nombre];
     if (!b) return;
     _qTmpA.identity();
-    if (rz) {
-      _qTmpB.setFromAxisAngle(b.axZ, rz);
+    if (rx) {
+      _qTmpB.setFromAxisAngle(b.axX, rx);
       _qTmpA.multiply(_qTmpB);
     }
     if (ry) {
       _qTmpB.setFromAxisAngle(b.axY, ry);
       _qTmpA.multiply(_qTmpB);
     }
-    if (rx) {
-      _qTmpB.setFromAxisAngle(b.axX, rx);
+    if (rz) {
+      _qTmpB.setFromAxisAngle(b.axZ, rz);
       _qTmpA.multiply(_qTmpB);
     }
     b.bone.quaternion.copy(_qTmpA).multiply(b.qRest);
@@ -239,6 +240,7 @@ function crearAnimadorEsqueletoHumano(clon) {
   let pesoRun = 0;
   let pesoCarry = 0;
   let pesoSit = 0;
+  let pesoDrive = 0;
   let fase = Math.random() * Math.PI * 2;
   let tiempo = Math.random() * 10;
 
@@ -247,88 +249,134 @@ function crearAnimadorEsqueletoHumano(clon) {
   const actualizarPose = (dt) => {
     const d = Math.min(0.1, dt);
     tiempo += d;
-    const suav = 1 - Math.exp(-d * 9.0);
+    const suav = 1 - Math.exp(-d * 9.5);
 
     const objWalk = estado === 'walk' || estado === 'walk_carry' ? 1 : 0;
     const objRun = estado === 'run' ? 1 : 0;
     const objCarry = estado === 'walk_carry' ? 1 : 0;
     const objSit = estado === 'sit' ? 1 : 0;
+    const objDrive = estado === 'drive' ? 1 : 0;
 
     pesoWalk += (objWalk - pesoWalk) * suav;
     pesoRun += (objRun - pesoRun) * suav;
     pesoCarry += (objCarry - pesoCarry) * suav;
     pesoSit += (objSit - pesoSit) * suav;
+    pesoDrive += (objDrive - pesoDrive) * suav;
 
     const mov = Math.min(1, pesoWalk + pesoRun);
-    const freq = (pesoRun > 0.35 ? 10.2 : 6.8) * Math.max(0.5, timeScale);
+    const freq = (pesoRun > 0.35 ? 10.6 : 7.2) * Math.max(0.55, timeScale);
     fase += d * (mov > 0.03 ? freq : 1.8);
 
     const s = Math.sin(fase);
     const c = Math.cos(fase);
-    const resp = Math.sin(tiempo * 2.0);
+    const s2 = Math.sin(fase * 2);
+    const resp = Math.sin(tiempo * 2.1);
 
-    // Amplitudes anatómicas exactas para caminata y carrera realista
-    const ampMuslo = (0.50 * pesoWalk + 0.88 * pesoRun);
-    const ampRodilla = (0.78 * pesoWalk + 1.38 * pesoRun);
-    const ampBrazo = (0.44 * pesoWalk + 0.92 * pesoRun) * (1 - pesoCarry * 0.78);
-    const inclinacion = 0.06 * pesoWalk + 0.20 * pesoRun;
+    // Zancada expresiva y fluida: columna flexible, caderas con balanceo, rodillas y brazos bien marcados
+    const ampMuslo = 0.66 * pesoWalk + 1.08 * pesoRun;
+    const ampRodilla = 1.06 * pesoWalk + 1.56 * pesoRun;
+    const ampBrazo = (0.64 * pesoWalk + 1.14 * pesoRun) * (1 - pesoCarry * 0.8);
+    const inclinacion = 0.14 * pesoWalk + 0.30 * pesoRun + 0.42 * pesoSit;
 
-    // 1. Cadera: rotación pélvica orgánica y bob vertical en metros reales sobre clon.position.y (sin estirar huesos x100)
-    const bobY = (Math.abs(s) * (0.032 * pesoWalk + 0.068 * pesoRun)) + resp * 0.008 * (1 - mov);
-    clon.position.y = baseClonY + bobY - 0.14 * pesoSit;
+    // 1. Cadera: bob vertical real + balanceo pélvico lateral y rotación opuesta al pecho
+    const bobY = Math.abs(s) * (0.044 * pesoWalk + 0.085 * pesoRun) + resp * 0.008 * (1 - mov);
+    clon.position.y = baseClonY + bobY - 0.12 * pesoSit - 0.18 * pesoDrive;
     if (rig.Hips) {
-      aplicar('Hips', 0.04 * mov - 0.18 * pesoSit, -s * 0.08 * mov, -s * 0.035 * mov);
+      aplicar(
+        'Hips',
+        0.07 * mov - 0.12 * pesoSit - 0.14 * pesoDrive,
+        -s * (0.14 * pesoWalk + 0.20 * pesoRun),
+        -s * (0.065 * pesoWalk + 0.095 * pesoRun)
+      );
     }
 
-    // 2. Columna vertebral (contrarrotación natural de torso y pecho + respiración)
-    const torsion = s * (0.09 * pesoWalk + 0.15 * pesoRun);
-    aplicar('Abdomen', inclinacion * 0.45 + resp * 0.012 * (1 - mov) + 0.24 * pesoSit, torsion * 0.45, s * 0.022 * mov);
-    aplicar('Torso', inclinacion * 0.35 + resp * 0.015 * (1 - mov), torsion * 0.55, 0);
-    aplicar('Chest', inclinacion * 0.20 - resp * 0.014 * (1 - mov), torsion * 0.35, 0);
+    // 2. Columna articulada en 3 segmentos (Abdomen, Torso, Chest) con contrarrotación orgánica tipo GTA
+    const torsion = s * (0.15 * pesoWalk + 0.24 * pesoRun);
+    const vaivenCol = s * (0.045 * pesoWalk + 0.065 * pesoRun);
+    aplicar(
+      'Abdomen',
+      inclinacion * 0.44 + s2 * 0.025 * mov + resp * 0.015 * (1 - mov),
+      torsion * 0.45,
+      vaivenCol
+    );
+    aplicar(
+      'Torso',
+      inclinacion * 0.34 + resp * 0.018 * (1 - mov),
+      torsion * 0.60,
+      vaivenCol * 0.65
+    );
+    aplicar(
+      'Chest',
+      inclinacion * 0.22 - resp * 0.016 * (1 - mov),
+      torsion * 0.45,
+      -vaivenCol * 0.4
+    );
 
-    // 3. Cuello y cabeza (estabilizada al caminar, mirada curiosa natural en reposo)
+    // 3. Cuello y cabeza: compensan la inclinación de columna para mirar al horizonte + mirada curiosa en reposo
     const miradaIdle = (Math.sin(tiempo * 0.65) * 0.18 + Math.sin(tiempo * 0.29) * 0.09) * (1 - mov);
-    aplicar('Neck', -inclinacion * 0.45 - 0.14 * pesoSit, miradaIdle * 0.4 - torsion * 0.4, 0);
-    aplicar('Head', -inclinacion * 0.30 + Math.sin(tiempo * 0.9) * 0.03 * (1 - mov), miradaIdle * 0.6 - torsion * 0.35, 0);
+    aplicar('Neck', -inclinacion * 0.52, miradaIdle * 0.4 - torsion * 0.45, 0);
+    aplicar('Head', -inclinacion * 0.36 + Math.sin(tiempo * 0.9) * 0.03 * (1 - mov), miradaIdle * 0.6 - torsion * 0.4, 0);
 
-    // 4. Piernas con flexión real de cadera, rodilla y tobillo (en espacio GLB +Z frente: -X = adelante, +X = rodilla atrás)
-    if (pesoSit > 0.5) {
-      const ped = Math.sin(fase * 1.1) * 0.45 * Math.min(1, timeScale);
-      aplicar('UpperLegL', -1.05 + ped, 0, -0.06);
-      aplicar('UpperLegR', -1.05 - ped, 0, 0.06);
-      aplicar('LowerLegL', 1.15 - ped * 0.55, 0, 0);
-      aplicar('LowerLegR', 1.15 + ped * 0.55, 0, 0);
-      aplicar('FootL', -0.15, 0, 0);
-      aplicar('FootR', -0.15, 0, 0);
+    // 4. Piernas con flexión real de cadera, rodilla y empuje de tobillo
+    if (pesoSit > 0.45 || pesoDrive > 0.45) {
+      const ped = pesoSit > 0.45 ? Math.sin(fase * 1.15) * 0.52 * Math.min(1.2, timeScale) : 0;
+      aplicar('UpperLegL', -1.18 + ped, 0, -0.07);
+      aplicar('UpperLegR', -1.18 - ped, 0, 0.07);
+      aplicar('LowerLegL', 1.28 - ped * 0.62, 0, 0);
+      aplicar('LowerLegR', 1.28 + ped * 0.62, 0, 0);
+      aplicar('FootL', -0.18 + ped * 0.25, 0, 0);
+      aplicar('FootR', -0.18 - ped * 0.25, 0, 0);
     } else {
-      const musloL = -s * ampMuslo;
-      const musloR = s * ampMuslo;
-      const rodillaL = Math.max(0, c) * ampRodilla + 0.04 * (1 - mov);
-      const rodillaR = Math.max(0, -c) * ampRodilla + 0.04 * (1 - mov);
-      const pieL = -Math.max(0, -c) * 0.28 * mov + Math.max(0, c) * 0.18 * mov;
-      const pieR = -Math.max(0, c) * 0.28 * mov + Math.max(0, -c) * 0.18 * mov;
+      const musloL = -s * ampMuslo - 0.05 * mov;
+      const musloR = s * ampMuslo - 0.05 * mov;
+      const rodillaL = Math.max(0, c) * ampRodilla + 0.06 * mov + 0.03 * (1 - mov);
+      const rodillaR = Math.max(0, -c) * ampRodilla + 0.06 * mov + 0.03 * (1 - mov);
+      const pieL = -Math.max(0, -c) * 0.36 * mov + Math.max(0, c) * 0.24 * mov;
+      const pieR = -Math.max(0, c) * 0.36 * mov + Math.max(0, -c) * 0.24 * mov;
 
-      aplicar('UpperLegL', musloL, 0, -0.025);
-      aplicar('UpperLegR', musloR, 0, 0.025);
+      aplicar('UpperLegL', musloL, 0, -0.03);
+      aplicar('UpperLegR', musloR, 0, 0.03);
       aplicar('LowerLegL', rodillaL, 0, 0);
       aplicar('LowerLegR', rodillaR, 0, 0);
       aplicar('FootL', pieL, 0, 0);
       aplicar('FootR', pieR, 0, 0);
     }
 
-    // 5. Hombros y brazos relajados naturalmente junto al cuerpo (±1.42 rad en Z) + balanceo + codos flexionados
-    const bajarBrazo = 1.42 - 0.14 * pesoRun - 0.24 * pesoCarry - 0.38 * pesoSit;
-    const brazoL = (s * ampBrazo) - 0.68 * pesoCarry - 0.92 * pesoSit;
-    const brazoR = (-s * ampBrazo) - 0.68 * pesoCarry - 0.92 * pesoSit;
-    const codoL = -(0.22 + 0.28 * pesoWalk + 1.05 * pesoRun + Math.max(0, -s) * 0.34 * mov + 0.45 * pesoCarry + 0.32 * pesoSit);
-    const codoR = -(0.22 + 0.28 * pesoWalk + 1.05 * pesoRun + Math.max(0, s) * 0.34 * mov + 0.45 * pesoCarry + 0.32 * pesoSit);
+    // 5. Brazos: agarre real al manubrio en bicicleta / volante en auto, o balanceo fluido en caminata y carrera
+    if (pesoSit > 0.45 || pesoDrive > 0.45) {
+      // Manos proyectadas directamente hacia adelante (+Z en GLB) tomando ambos puños del manubrio/volante
+      const esBici = pesoSit >= pesoDrive;
+      const angY = esBici ? 1.32 : 1.26;
+      const angX = esBici ? 0.18 : 0.26;
+      const angZ = esBici ? 0.14 : 0.22;
+      aplicar('ShoulderL', 0.08, -0.12, -0.06);
+      aplicar('ShoulderR', 0.08, 0.12, 0.06);
+      aplicar('UpperArmL', angX, -angY, -angZ);
+      aplicar('UpperArmR', angX, angY, angZ);
+      aplicar('LowerArmL', esBici ? 0.08 : -0.18, -0.16, 0);
+      aplicar('LowerArmR', esBici ? 0.08 : -0.18, 0.16, 0);
+    } else if (pesoCarry > 0.45) {
+      // Vendedor empujando carreta con ambas manos al frente sobre las manijas
+      aplicar('ShoulderL', 0.06, -0.08, -0.08);
+      aplicar('ShoulderR', 0.06, 0.08, 0.08);
+      aplicar('UpperArmL', 0.32, -1.24, -0.32);
+      aplicar('UpperArmR', 0.32, 1.24, 0.32);
+      aplicar('LowerArmL', -0.22, -0.14, 0);
+      aplicar('LowerArmR', -0.22, 0.14, 0);
+    } else {
+      const bajarBrazo = 1.40 - 0.16 * pesoRun;
+      const brazoL = s * ampBrazo;
+      const brazoR = -s * ampBrazo;
+      const codoL = -(0.22 + 0.34 * pesoWalk + 1.12 * pesoRun + Math.max(0, -s) * 0.42 * mov);
+      const codoR = -(0.22 + 0.34 * pesoWalk + 1.12 * pesoRun + Math.max(0, s) * 0.42 * mov);
 
-    aplicar('ShoulderL', 0, 0, -0.08 + resp * 0.015 * (1 - mov));
-    aplicar('ShoulderR', 0, 0, 0.08 - resp * 0.015 * (1 - mov));
-    aplicar('UpperArmL', brazoL, 0, -bajarBrazo);
-    aplicar('UpperArmR', brazoR, 0, bajarBrazo);
-    aplicar('LowerArmL', codoL, 0, 0);
-    aplicar('LowerArmR', codoR, 0, 0);
+      aplicar('ShoulderL', s * 0.06 * mov, 0, -0.07 + resp * 0.015 * (1 - mov));
+      aplicar('ShoulderR', -s * 0.06 * mov, 0, 0.07 - resp * 0.015 * (1 - mov));
+      aplicar('UpperArmL', brazoL, 0, -bajarBrazo);
+      aplicar('UpperArmR', brazoR, 0, bajarBrazo);
+      aplicar('LowerArmL', codoL, 0, 0);
+      aplicar('LowerArmR', codoR, 0, 0);
+    }
   };
 
   // Aplicar pose relajada inicial de inmediato (nunca se verá en pose T!)

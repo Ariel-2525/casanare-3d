@@ -18,7 +18,7 @@ export const NIVELES_CALIDAD = {
     densidadUrbana: 0.45,
     maxVehiculos: 16,
     maxPeatones: 14,
-    maxFauna: 12,
+    maxFauna: 16,
     anisotropia: 2,
   },
   medio: {
@@ -40,7 +40,7 @@ export const NIVELES_CALIDAD = {
     densidadUrbana: 0.82,
     maxVehiculos: 36,
     maxPeatones: 22,
-    maxFauna: 18,
+    maxFauna: 24,
     anisotropia: 8,
   },
   alto: {
@@ -62,7 +62,7 @@ export const NIVELES_CALIDAD = {
     densidadUrbana: 1.0,
     maxVehiculos: 58,
     maxPeatones: 32,
-    maxFauna: 26,
+    maxFauna: 32,
     anisotropia: 12,
   },
 };

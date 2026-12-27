@@ -22,12 +22,22 @@ import { SistemaFauna } from './fauna.js';
 import { Minimapa2D } from './minimapa.js';
 import { Mundo3D } from './mundo.js';
 import { SistemaPeatones } from './peatones.js';
-import { crearGestorPersonajes } from './personajes.js';
+import { crearGestorPersonajes, crearNpcExpulsado } from './personajes.js';
 import { formatearLatLon } from './proyeccion.js';
+import { SistemaSonido } from './sonido.js';
 import { crearBancoTexturas, disponerBancoTexturas } from './texturas.js';
 import { SistemaTrafico } from './trafico.js';
 
 const ARRIBA = new THREE.Vector3(0, 1, 0);
+
+const ESTILO_SPARK_BASE = {
+  nombre: 'Spark GT',
+  perfil: 'auto',
+  color: 0xf7f9fc,
+  velMax: 20.0,
+  escala: [1.0, 1.0, 1.0],
+  esTaxi: false,
+};
 
 const VELOCIDADES = {
   a_pie: 7.2,
@@ -77,6 +87,16 @@ export class AplicacionCasanare {
 
     this.indicePresetCam = 0;
     this.zoomExplorador = 1.0;
+
+    // Sistema de audio procedural (Web Audio) y estado de conducción estilo GTA
+    this.sonido = new SistemaSonido();
+    this.estiloAutoActual = { ...ESTILO_SPARK_BASE };
+    this.vehiculoEstacionado = null;
+    this._enAnimacionPuerta = false;
+    this._secuenciaPuertaTimers = [];
+    this._npcsExpulsados = [];
+    this._vehiculoCercano = null;
+    this._ultimoFrenoSonido = 0;
 
     // Estado del avatar/vehículo
     this.jugador = {
@@ -236,6 +256,7 @@ export class AplicacionCasanare {
       this.calidad,
       this.entornoRT?.texture || null
     );
+    this.trafico.onBocinaTrafico = () => this.sonido.reproducirBocinaTrafico();
     this.peatones = new SistemaPeatones(
       this.escena,
       this.mundo,
@@ -254,17 +275,22 @@ export class AplicacionCasanare {
 
     this.personajes = crearGestorPersonajes(this.gradienteToon, this.texturas);
     this.personajes.raiz.visible = false;
+    this.personajes.autoGrupo.visible = false;
     this.escena.add(this.personajes.raiz);
+    this.escena.add(this.personajes.autoGrupo);
 
     this.minimapa = new Minimapa2D(this.dom.minimapaCanvas);
 
     this.entrada = new ControladorEntrada({
       obtenerCanvas: () => this.renderizador?.domElement,
       obtenerModo: () => this.modo,
+      obtenerVehiculo: () => this.vehiculo,
       estaModalAbierto: () => !this.dom.modalEdificio.hidden,
       onMirarArrastre: (dx, dy, esTactil) => this._rotarCamaraExplorador(dx, dy, esTactil),
       onZoomExplorador: (deltaY) => this._zoomCamaraExplorador(deltaY),
       onCambiarCamara: () => this.ciclarPresetCamara(),
+      onAccionVehiculo: () => this._manejarAccionVehiculo(),
+      onBocina: () => this._tocarBocina(),
       onToqueAereo: (cx, cy) => this._inspeccionarEnPantalla(cx, cy),
       onDobleToqueAereo: (cx, cy) => this._bajarACalleEnPantalla(cx, cy),
       onAtajoCiudad: (num) => this._seleccionarPorAtajo(num),
@@ -273,6 +299,21 @@ export class AplicacionCasanare {
     });
     this.entrada.vincularJoystick(this.dom.joystickBase, this.dom.joystickPerilla);
     this.entrada.vincularBotonesAltura(this.dom.btnSubir, this.dom.btnBajar);
+    this.entrada.vincularControlesConduccion({
+      btnAcelerar: this.dom.btnPedalAcelerar,
+      btnFreno: this.dom.btnPedalFreno,
+      timonEl: this.dom.timonConduccion,
+      btnBocina: this.dom.btnBocina,
+      btnSalir: this.dom.btnSalirAuto,
+    });
+
+    // Desbloquear Web Audio en el primer gesto del usuario
+    const desbloquearAudio = () => {
+      this.sonido.desbloquear();
+    };
+    window.addEventListener('pointerdown', desbloquearAudio, { passive: true });
+    window.addEventListener('keydown', desbloquearAudio, { passive: true });
+    this._onDesbloquearAudio = desbloquearAudio;
 
     this._aplicarAmbiente(this.ambiente.id);
     this._aplicarCalidadAlRender();
@@ -503,6 +544,25 @@ export class AplicacionCasanare {
     this.dom.btnMunicipios.addEventListener('click', () => this.abrirPortada());
     this.dom.btnModo.addEventListener('click', () => this._alternarModo());
 
+    if (this.dom.btnSonido) {
+      this.dom.btnSonido.addEventListener('click', () => {
+        this.sonido.desbloquear();
+        const nuevoEstado = !this.sonido.activo;
+        this.sonido.establecerActivo(nuevoEstado);
+        this.dom.btnSonido.classList.toggle('activo', nuevoEstado);
+        this.dom.btnSonido.setAttribute('aria-pressed', String(nuevoEstado));
+        this.dom.btnSonido.textContent = nuevoEstado ? 'Sonido' : 'Silencio';
+        this._mostrarToast(nuevoEstado ? 'Sonido activado' : 'Sonido silenciado');
+      });
+    }
+
+    if (this.dom.btnAccionVehiculo) {
+      this.dom.btnAccionVehiculo.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._manejarAccionVehiculo();
+      });
+    }
+
     for (const btn of this.dom.botonesCalidad) {
       btn.addEventListener('click', () => this.cambiarCalidad(btn.dataset.calidad));
     }
@@ -519,10 +579,16 @@ export class AplicacionCasanare {
       this.dom.btnCamara.addEventListener('click', () => this.ciclarPresetCamara());
     }
 
-    // Evitar que clics o toques en la barra aérea disparen gestos del lienzo
+    // Evitar que clics o toques en la barra aérea o el tablero disparen gestos del lienzo
     const detenerPropagacion = (e) => e.stopPropagation();
     for (const ev of ['pointerdown', 'pointerup', 'click', 'dblclick']) {
       this.dom.barraAerea.addEventListener(ev, detenerPropagacion);
+      if (this.dom.panelConduccion) {
+        this.dom.panelConduccion.addEventListener(ev, detenerPropagacion);
+      }
+      if (this.dom.btnAccionVehiculo) {
+        this.dom.btnAccionVehiculo.addEventListener(ev, detenerPropagacion);
+      }
     }
 
     this.dom.btnAereoArrastrar.addEventListener('click', () =>
@@ -628,6 +694,8 @@ export class AplicacionCasanare {
   }
 
   abrirPortada() {
+    this._cancelarAnimacionPuerta();
+    this.sonido.actualizarMotor(false, 0, false);
     this.cerrarModalEdificio();
     this.dom.portada.hidden = false;
     this.dom.hud.hidden = true;
@@ -647,6 +715,14 @@ export class AplicacionCasanare {
     if (this._abortCiudad) this._abortCiudad.abort();
     this._abortCiudad = new AbortController();
     const signal = this._abortCiudad.signal;
+
+    this._cancelarAnimacionPuerta();
+    this._limpiarNpcsExpulsados();
+    this.vehiculoEstacionado = null;
+    this.estiloAutoActual = { ...ESTILO_SPARK_BASE };
+    this.personajes.aplicarEstiloAuto(this.estiloAutoActual);
+    this.personajes.cerrarPuertaAuto(0.01);
+    this.sonido.actualizarMotor(false, 0, false);
 
     this.cerrarModalEdificio();
     this.transicion = null;
@@ -672,7 +748,7 @@ export class AplicacionCasanare {
       this._poblarPuntosClave();
 
       this.vehiculo = 'a_pie';
-      this.personajes.seleccionar('a_pie');
+      this.personajes.seleccionar('a_pie', { animarPop: false, mantenerAutoVisible: false });
       this._sincronizarBotonesVehiculo();
       this.indicePresetCam = 0;
       this.zoomExplorador = 1.0;
@@ -728,6 +804,7 @@ export class AplicacionCasanare {
 
   irAPuntoClave(pt) {
     if (!this.manifest || !pt) return;
+    this._cancelarAnimacionPuerta();
     this.cerrarModalEdificio();
     this.transicion = null;
 
@@ -753,16 +830,21 @@ export class AplicacionCasanare {
 
   establecerModo(nuevoModo) {
     if (!this.manifest) return;
+    this._cancelarAnimacionPuerta();
     this.modo = nuevoModo;
     this.transicion = null;
     const esAereo = nuevoModo === 'aereo';
 
     if (!esAereo) {
       this.cerrarModalEdificio();
+    } else {
+      this.sonido.actualizarMotor(false, 0, false);
     }
 
     this.controls.enabled = esAereo;
-    this.personajes.raiz.visible = !esAereo;
+    this.personajes.raiz.visible = !esAereo && this.vehiculo !== 'auto';
+    this.personajes.autoGrupo.visible =
+      !esAereo && (this.vehiculo === 'auto' || Boolean(this.vehiculoEstacionado));
     this.dom.barraAerea.hidden = !esAereo;
     this.dom.barraVehiculos.hidden = esAereo;
     if (this.dom.filaVelocidad) {
@@ -799,11 +881,338 @@ export class AplicacionCasanare {
     this.establecerModo(this.modo === 'aereo' ? 'explorador' : 'aereo');
   }
 
+  _cancelarAnimacionPuerta() {
+    for (const id of this._secuenciaPuertaTimers) {
+      clearTimeout(id);
+    }
+    this._secuenciaPuertaTimers.length = 0;
+    gsap.killTweensOf(this.jugador);
+    this._enAnimacionPuerta = false;
+  }
+
+  _limpiarNpcsExpulsados() {
+    for (const npc of this._npcsExpulsados) {
+      npc.disponer();
+    }
+    this._npcsExpulsados.length = 0;
+  }
+
+  _programarPasoPuerta(ms, fn) {
+    const id = setTimeout(() => {
+      const idx = this._secuenciaPuertaTimers.indexOf(id);
+      if (idx >= 0) this._secuenciaPuertaTimers.splice(idx, 1);
+      fn();
+    }, ms);
+    this._secuenciaPuertaTimers.push(id);
+  }
+
+  _buscarObjetivoVehiculoCercano() {
+    if (this.modo !== 'explorador' || this.vehiculo === 'auto' || this.vehiculo === 'avioneta') {
+      return null;
+    }
+    let mejorTrafico = null;
+    if (this.trafico) {
+      mejorTrafico = this.trafico.buscarVehiculoCercano(this.jugador.x, this.jugador.z, 11.5);
+    }
+    let mejorEstacionado = null;
+    if (this.vehiculoEstacionado) {
+      const dEst = Math.hypot(
+        this.vehiculoEstacionado.x - this.jugador.x,
+        this.vehiculoEstacionado.z - this.jugador.z
+      );
+      if (dEst <= 8.5) {
+        mejorEstacionado = { ...this.vehiculoEstacionado, distancia: dEst };
+      }
+    }
+    if (mejorTrafico && (!mejorEstacionado || mejorTrafico.distancia <= mejorEstacionado.distancia)) {
+      return { origen: 'trafico', datos: mejorTrafico };
+    }
+    if (mejorEstacionado) {
+      return { origen: 'estacionado', datos: mejorEstacionado };
+    }
+    return null;
+  }
+
+  _manejarAccionVehiculo() {
+    if (this.modo !== 'explorador' || this._enAnimacionPuerta) return;
+    this.sonido.desbloquear();
+
+    if (this.vehiculo === 'auto') {
+      this._iniciarSalidaVehiculo();
+      return;
+    }
+
+    const objetivo = this._buscarObjetivoVehiculoCercano();
+    if (objetivo) {
+      this._iniciarEntradaVehiculo(objetivo);
+      return;
+    }
+
+    if (this.vehiculo === 'bicicleta') {
+      this.cambiarVehiculo('a_pie');
+      return;
+    }
+
+    this._mostrarToast('Acércate a un vehículo o pulsa Spark GT para abrir la puerta y conducir.');
+  }
+
+  _iniciarEntradaVehiculo(objetivo) {
+    if (this._enAnimacionPuerta) return;
+    this.sonido.desbloquear();
+    this._enAnimacionPuerta = true;
+    this.jugador.velocidadActual = 0;
+
+    let cx = this.jugador.x;
+    let cz = this.jugador.z;
+    let cy = this.jugador.y;
+    let cyaw = this.jugador.yaw;
+    let estilo = { ...ESTILO_SPARK_BASE };
+    let esRoboTrafico = false;
+
+    if (objetivo.origen === 'trafico' && this.trafico) {
+      const capturado = this.trafico.extraerVehiculoCercano(this.jugador.x, this.jugador.z, 12.0);
+      if (!capturado) {
+        this._enAnimacionPuerta = false;
+        return;
+      }
+      cx = capturado.x;
+      cz = capturado.z;
+      cy = this.mundo.alturaTerreno(cx, cz);
+      cyaw = capturado.yaw;
+      estilo = {
+        nombre: capturado.nombre,
+        perfil: capturado.perfil,
+        color: capturado.color,
+        velMax: capturado.velMax || 20,
+        escala: capturado.escala || [1, 1, 1],
+        esTaxi: Boolean(capturado.esTaxi),
+      };
+      esRoboTrafico = true;
+    } else if (objetivo.origen === 'estacionado' && this.vehiculoEstacionado) {
+      cx = this.vehiculoEstacionado.x;
+      cz = this.vehiculoEstacionado.z;
+      cy = this.mundo.alturaTerreno(cx, cz);
+      cyaw = this.vehiculoEstacionado.yaw;
+      estilo = { ...this.vehiculoEstacionado.estilo };
+    } else {
+      // Colocar el Spark GT junto al jugador (puerta del conductor mirando hacia el llanero)
+      const derX = Math.cos(this.jugador.yaw);
+      const derZ = -Math.sin(this.jugador.yaw);
+      const libre = this.mundo.resolverColision2D(
+        this.jugador.x + derX * 2.05,
+        this.jugador.z + derZ * 2.05,
+        1.45
+      );
+      cx = libre.x;
+      cz = libre.z;
+      cy = this.mundo.alturaTerreno(cx, cz);
+      cyaw = this.jugador.yaw;
+      estilo = { ...ESTILO_SPARK_BASE };
+    }
+
+    // Mostrar al jugador a pie al lado del vehículo mientras abre la puerta
+    this.vehiculo = 'a_pie';
+    this.personajes.aplicarEstiloAuto(estilo);
+    this.personajes.colocarAutoMundo(cx, cy + 0.29, cz, cyaw, true);
+    this.personajes.establecerConductorAutoVisible(false);
+    this.personajes.seleccionar('a_pie', { animarPop: false, mantenerAutoVisible: true });
+    this.personajes.raiz.visible = true;
+    if (this.dom.btnAccionVehiculo) this.dom.btnAccionVehiculo.hidden = true;
+
+    // Si es un vehículo tomado del tráfico, sacar al conductor anterior y hacerlo correr
+    if (esRoboTrafico) {
+      const npc = crearNpcExpulsado(
+        this.escena,
+        cx,
+        cy,
+        cz,
+        cyaw,
+        this.entornoRT?.texture || null
+      );
+      this._npcsExpulsados.push(npc);
+      this.sonido.reproducirBocina(estilo.perfil, 0.22, 0.22);
+      this._mostrarToast(`Tomaste un ${estilo.nombre} · Pulsa F o Salir para bajarte`);
+    } else {
+      this._mostrarToast(`Abriendo puerta de ${estilo.nombre}…`);
+    }
+
+    // Punto exterior justo frente a la puerta del conductor (-X local del vehículo)
+    const izqX = -Math.cos(cyaw);
+    const izqZ = Math.sin(cyaw);
+    const puertaX = cx + izqX * 1.62;
+    const puertaZ = cz + izqZ * 1.62;
+    const yawHaciaCabina = Math.atan2(-(cx - puertaX), -(cz - puertaZ));
+
+    // Paso 1: abrir puerta + caminar hacia la puerta abierta
+    this.personajes.abrirPuertaAuto(1.14, 0.28);
+    this.sonido.reproducirPuerta(true);
+    gsap.to(this.jugador, {
+      x: puertaX,
+      z: puertaZ,
+      yaw: yawHaciaCabina,
+      duration: 0.24,
+      ease: 'power2.out',
+      onUpdate: () => {
+        this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
+      },
+    });
+
+    // Paso 2: ingresar a la cabina del conductor
+    this._programarPasoPuerta(250, () => {
+      gsap.to(this.jugador, {
+        x: cx,
+        z: cz,
+        duration: 0.25,
+        ease: 'power2.inOut',
+        onUpdate: () => {
+          this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
+        },
+      });
+    });
+
+    // Paso 3: sentarse al timón, cerrar la puerta y encender el motor
+    this._programarPasoPuerta(520, () => {
+      this.estiloAutoActual = estilo;
+      this.vehiculoEstacionado = null;
+      this.vehiculo = 'auto';
+      this.jugador.x = cx;
+      this.jugador.z = cz;
+      this.jugador.y = cy;
+      this.jugador.yaw = cyaw;
+      this.jugador.velocidadActual = 0;
+
+      this.personajes.raiz.visible = false;
+      this.personajes.seleccionar('auto', { animarPop: false, mantenerAutoVisible: true });
+      this.personajes.establecerConductorAutoVisible(true);
+      this.personajes.cerrarPuertaAuto(0.24);
+      this.sonido.reproducirPuerta(false);
+      this.sonido.reproducirArranque();
+
+      this._enAnimacionPuerta = false;
+      this._sincronizarBotonesVehiculo();
+      this._actualizarControlesMovil();
+      this._actualizarAtmosfera();
+      if (this.dom.velVehiculo) {
+        this.dom.velVehiculo.textContent = estilo.nombre;
+      }
+    });
+  }
+
+  _iniciarSalidaVehiculo() {
+    if (this._enAnimacionPuerta || this.vehiculo !== 'auto') return;
+    this.sonido.desbloquear();
+    this._enAnimacionPuerta = true;
+    this.jugador.velocidadActual = 0;
+    this.sonido.actualizarMotor(false, 0, false);
+
+    const cx = this.jugador.x;
+    const cy = this.mundo.alturaTerreno(cx, this.jugador.z);
+    const cz = this.jugador.z;
+    const cyaw = this.jugador.yaw;
+
+    // Dejar el vehículo estacionado en la calle
+    this.vehiculoEstacionado = {
+      x: cx,
+      y: cy,
+      z: cz,
+      yaw: cyaw,
+      estilo: { ...this.estiloAutoActual },
+    };
+
+    const izqX = -Math.cos(cyaw);
+    const izqZ = Math.sin(cyaw);
+    const salida = this.mundo.resolverColision2D(cx + izqX * 1.98, cz + izqZ * 1.98, 0.72);
+    const yawSalida = Math.atan2(-(salida.x - cx), -(salida.z - cz));
+
+    // Paso 1: abrir la puerta del conductor
+    this.personajes.abrirPuertaAuto(1.14, 0.26);
+    this.sonido.reproducirPuerta(true);
+
+    // Paso 2: salir de la cabina a pie sin rozar la carrocería
+    this._programarPasoPuerta(240, () => {
+      this.vehiculo = 'a_pie';
+      this.personajes.establecerConductorAutoVisible(false);
+      this.personajes.seleccionar('a_pie', { animarPop: false, mantenerAutoVisible: true });
+      this.personajes.raiz.visible = true;
+      this.jugador.x = cx + izqX * 1.18;
+      this.jugador.z = cz + izqZ * 1.18;
+      this.jugador.yaw = yawSalida;
+      this._sincronizarBotonesVehiculo();
+      this._actualizarControlesMovil();
+
+      gsap.to(this.jugador, {
+        x: salida.x,
+        z: salida.z,
+        duration: 0.28,
+        ease: 'power2.out',
+        onUpdate: () => {
+          this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
+        },
+      });
+    });
+
+    // Paso 3: cerrar la puerta detrás del llanero
+    this._programarPasoPuerta(530, () => {
+      this.personajes.cerrarPuertaAuto(0.24);
+      this.sonido.reproducirPuerta(false);
+      this._enAnimacionPuerta = false;
+      this._mostrarToast(`${this.estiloAutoActual.nombre} estacionado`);
+    });
+  }
+
+  _tocarBocina() {
+    this.sonido.desbloquear();
+    if (this.vehiculo === 'auto') {
+      this.sonido.reproducirBocina(this.estiloAutoActual?.perfil || 'auto', 0.34, 0.36);
+    } else if (this.vehiculo === 'bicicleta') {
+      this.sonido.reproducirBocina('bicicleta', 0.22, 0.32);
+    } else if (this.vehiculo === 'avioneta') {
+      this.sonido.reproducirBocina('avioneta', 0.30, 0.26);
+    }
+  }
+
   cambiarVehiculo(nuevo) {
-    if (!VELOCIDADES[nuevo]) return;
+    if (!VELOCIDADES[nuevo] || this._enAnimacionPuerta) return;
+    this.sonido.desbloquear();
     const anterior = this.vehiculo;
+
+    // Al entrar o salir del modo auto en explorador, ejecutar la secuencia GTA de puerta
+    if (this.modo === 'explorador' && nuevo === 'auto' && anterior !== 'auto') {
+      if (anterior === 'avioneta') {
+        const libre = this.mundo.buscarViaLibreCercana(this.jugador.x, this.jugador.z, true);
+        this.jugador.x = libre.x;
+        this.jugador.z = libre.z;
+        this.jugador.y = this.mundo.alturaTerreno(libre.x, libre.z);
+        this.jugador.velocidadActual = 0;
+      }
+      const cercano = this._buscarObjetivoVehiculoCercano();
+      this._iniciarEntradaVehiculo(cercano || { origen: 'propio' });
+      return;
+    }
+
+    if (this.modo === 'explorador' && anterior === 'auto' && nuevo === 'a_pie') {
+      this._iniciarSalidaVehiculo();
+      return;
+    }
+
     this.vehiculo = nuevo;
-    this.personajes.seleccionar(nuevo);
+    if (anterior === 'auto' && nuevo !== 'auto') {
+      this.vehiculoEstacionado = {
+        x: this.jugador.x,
+        y: this.mundo.alturaTerreno(this.jugador.x, this.jugador.z),
+        z: this.jugador.z,
+        yaw: this.jugador.yaw,
+        estilo: { ...this.estiloAutoActual },
+      };
+      this.personajes.establecerConductorAutoVisible(false);
+    }
+
+    const mantenerAuto = Boolean(this.vehiculoEstacionado) && nuevo !== 'avioneta';
+    this.personajes.seleccionar(nuevo, { animarPop: true, mantenerAutoVisible: mantenerAuto });
+    this.personajes.raiz.visible = this.modo === 'explorador' && nuevo !== 'auto';
+    if (!mantenerAuto && nuevo !== 'auto') {
+      this.personajes.autoGrupo.visible = false;
+    }
 
     if (anterior === 'avioneta' && nuevo !== 'avioneta') {
       const libre = this.mundo.buscarViaLibreCercana(this.jugador.x, this.jugador.z, true);
@@ -813,6 +1222,10 @@ export class AplicacionCasanare {
       this.jugador.velocidadActual = 0;
     } else if (nuevo === 'avioneta') {
       this.jugador.alturaVuelo = Math.max(36, Math.min(220, this.jugador.alturaVuelo || 48));
+    }
+
+    if (nuevo !== 'auto' && nuevo !== 'avioneta') {
+      this.sonido.actualizarMotor(false, 0, false);
     }
 
     this._sincronizarBotonesVehiculo();
@@ -831,8 +1244,16 @@ export class AplicacionCasanare {
   _actualizarControlesMovil() {
     const enExplorador = this.modo === 'explorador';
     const enAvioneta = enExplorador && this.vehiculo === 'avioneta';
+    const enAuto = enExplorador && this.vehiculo === 'auto';
     this.dom.controlesAltura.hidden = !enAvioneta;
-    this.dom.joystickWrap.hidden = !enExplorador;
+    // Al conducir en auto, el tablero (timón + pedales) reemplaza al joystick táctil
+    this.dom.joystickWrap.hidden = !enExplorador || enAuto;
+    if (this.dom.panelConduccion) {
+      this.dom.panelConduccion.hidden = !enAuto;
+    }
+    if (this.dom.btnAccionVehiculo && (enAuto || !enExplorador)) {
+      this.dom.btnAccionVehiculo.hidden = true;
+    }
   }
 
   _aplicarHerramientaAerea(herramienta) {
@@ -988,13 +1409,17 @@ export class AplicacionCasanare {
   }
 
   _descenderACalleConTransicion(xObj, zObj, forzarAPie = false) {
+    this._cancelarAnimacionPuerta();
     this.mundo.actualizarCentro(xObj, zObj, true);
     const libre = this.mundo.buscarViaLibreCercana(xObj, zObj, true);
     const yLibre = this.mundo.alturaTerreno(libre.x, libre.z);
 
     if (forzarAPie) {
       this.vehiculo = 'a_pie';
-      this.personajes.seleccionar('a_pie');
+      this.personajes.seleccionar('a_pie', {
+        animarPop: false,
+        mantenerAutoVisible: Boolean(this.vehiculoEstacionado),
+      });
       this._sincronizarBotonesVehiculo();
     }
 
@@ -1016,7 +1441,9 @@ export class AplicacionCasanare {
 
     this.modo = 'explorador';
     this.controls.enabled = false;
-    this.personajes.raiz.visible = true;
+    this.personajes.raiz.visible = this.vehiculo !== 'auto';
+    this.personajes.autoGrupo.visible =
+      this.vehiculo === 'auto' || Boolean(this.vehiculoEstacionado);
     this.dom.barraAerea.hidden = true;
     this.dom.barraVehiculos.hidden = false;
     if (this.dom.filaVelocidad) {
@@ -1112,8 +1539,69 @@ export class AplicacionCasanare {
     this.camara.lookAt(pose.objetivo);
   }
 
+  _actualizarTableroConduccion(inp) {
+    if (!this.dom.panelConduccion || this.dom.panelConduccion.hidden) return;
+    const vel = this.jugador.velocidadActual;
+    const velAbs = Math.abs(vel);
+    const velMax = this.estiloAutoActual?.velMax || VELOCIDADES.auto;
+    const kmh = Math.round(velAbs * 3.6);
+    const fracVel = THREE.MathUtils.clamp(velAbs / Math.max(12, velMax), 0, 1);
+
+    if (this.dom.velKmh) this.dom.velKmh.textContent = String(kmh);
+    if (this.dom.velVehiculo) {
+      this.dom.velVehiculo.textContent = this.estiloAutoActual?.nombre || 'Spark GT';
+    }
+    if (this.dom.velMarcha) {
+      let marcha = 'N';
+      if (vel < -0.35) marcha = 'R';
+      else if (velAbs > 0.35) {
+        marcha = String(Math.min(5, Math.max(1, Math.ceil(fracVel * 5))));
+      }
+      this.dom.velMarcha.textContent = marcha;
+    }
+
+    // Aguja y arco RPM (arco de 164 unidades, ángulo de -90° a +90°)
+    const rpmFrac = velAbs < 0.3
+      ? 0.08 + (inp.acelerando ? 0.25 : 0)
+      : THREE.MathUtils.clamp(0.18 + ((fracVel * 5) % 1) * 0.62 + fracVel * 0.22, 0.14, 1.0);
+    if (this.dom.velArcoRpm) {
+      this.dom.velArcoRpm.style.strokeDashoffset = (164 * (1 - rpmFrac)).toFixed(1);
+    }
+    if (this.dom.velAguja) {
+      const ang = -90 + fracVel * 180;
+      this.dom.velAguja.setAttribute('transform', `rotate(${ang.toFixed(1)} 70 72)`);
+    }
+
+    // Rotación visual del timón sincronizada con teclado, joystick o arrastre directo
+    if (this.dom.timonSvg) {
+      const angTimon = THREE.MathUtils.clamp(inp.derecha, -1, 1) * 112;
+      this.dom.timonSvg.style.transform = `rotate(${angTimon.toFixed(1)}deg)`;
+    }
+    if (this.dom.timonConduccion) {
+      this.dom.timonConduccion.setAttribute('aria-valuenow', String(Math.round(inp.derecha * 100)));
+    }
+    if (this.dom.btnPedalAcelerar) {
+      this.dom.btnPedalAcelerar.classList.toggle('activo', Boolean(inp.acelerando));
+    }
+    if (this.dom.btnPedalFreno) {
+      this.dom.btnPedalFreno.classList.toggle('activo', Boolean(inp.frenando));
+    }
+  }
+
   _actualizarExplorador(dt) {
     const inp = this.entrada.leerMovimiento();
+
+    if (this._enAnimacionPuerta) {
+      // Durante la secuencia GTA de abrir puerta / entrar / salir, animar al llanero caminando suavemente
+      const yActor = this.jugador.y + 0.37;
+      this.personajes.raiz.position.set(this.jugador.x, yActor, this.jugador.z);
+      this.personajes.raiz.rotation.y = this.jugador.yaw;
+      this.personajes.actualizar(dt, 2.8, this._tiempoTotal, 0, 0);
+      const pose = this._calcularPoseCamaraExplorador();
+      this.camara.position.lerp(pose.pos, Math.min(1, dt * 8));
+      this.camara.lookAt(pose.objetivo);
+      return;
+    }
 
     if (this.vehiculo === 'a_pie') {
       this.camara.getWorldDirection(this._vDir);
@@ -1156,10 +1644,27 @@ export class AplicacionCasanare {
       this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
       this.jugador.giroVisual = 0;
       this.jugador.ascensoVisual = 0;
+      this.sonido.actualizarPasos(dt, this.jugador.velocidadActual, inp.correr);
+      this.sonido.actualizarMotor(false, 0, false);
     } else if (this.vehiculo === 'bicicleta' || this.vehiculo === 'auto') {
-      const velMax = VELOCIDADES[this.vehiculo];
+      const velMax =
+        this.vehiculo === 'auto'
+          ? this.estiloAutoActual?.velMax || VELOCIDADES.auto
+          : VELOCIDADES.bicicleta;
       const velObj = inp.adelante * velMax;
-      const acel = this.vehiculo === 'auto' ? 7.5 : 8.5;
+      const acel = this.vehiculo === 'auto' ? (inp.frenando ? 11.5 : 7.5) : 8.5;
+
+      // Chirrido breve de frenado fuerte en auto
+      if (
+        this.vehiculo === 'auto' &&
+        inp.frenando &&
+        this.jugador.velocidadActual > 8.5 &&
+        this._tiempoTotal - this._ultimoFrenoSonido > 1.1
+      ) {
+        this._ultimoFrenoSonido = this._tiempoTotal;
+        this.sonido.reproducirFreno();
+      }
+
       this.jugador.velocidadActual = THREE.MathUtils.lerp(
         this.jugador.velocidadActual,
         velObj,
@@ -1194,6 +1699,18 @@ export class AplicacionCasanare {
       this.jugador.z = nuevo.z;
       this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
       this.jugador.ascensoVisual = 0;
+
+      if (this.vehiculo === 'auto') {
+        this.sonido.actualizarMotor(
+          true,
+          this.jugador.velocidadActual,
+          inp.acelerando,
+          this.estiloAutoActual?.perfil || 'auto'
+        );
+        this._actualizarTableroConduccion(inp);
+      } else {
+        this.sonido.actualizarMotor(false, 0, false);
+      }
 
       if (Math.abs(this.jugador.velocidadActual) > 0.8) {
         this.camExplorador.yaw = interpolarAngulo(
@@ -1232,6 +1749,8 @@ export class AplicacionCasanare {
         220
       );
 
+      this.sonido.actualizarMotor(true, this.jugador.velocidadActual, inp.acelerando, 'avioneta');
+
       this.camExplorador.yaw = interpolarAngulo(
         this.camExplorador.yaw,
         this.jugador.yaw,
@@ -1245,8 +1764,12 @@ export class AplicacionCasanare {
         : this.vehiculo === 'a_pie'
           ? this.jugador.y + 0.37
           : this.jugador.y + 0.29;
-    this.personajes.raiz.position.set(this.jugador.x, yActor, this.jugador.z);
-    this.personajes.raiz.rotation.y = this.jugador.yaw;
+    if (this.vehiculo === 'auto') {
+      this.personajes.colocarAutoMundo(this.jugador.x, yActor, this.jugador.z, this.jugador.yaw, true);
+    } else {
+      this.personajes.raiz.position.set(this.jugador.x, yActor, this.jugador.z);
+      this.personajes.raiz.rotation.y = this.jugador.yaw;
+    }
     this.personajes.actualizar(
       dt,
       this.jugador.velocidadActual,
@@ -1390,6 +1913,21 @@ export class AplicacionCasanare {
       this.dom.telVelocidad.textContent = `${kmh} km/h · ${rumboCardinal(angulo)}`;
     }
 
+    // Actualizar aviso contextual estilo GTA si hay un vehículo cercano para abrir puerta y tomar
+    if (this.dom.btnAccionVehiculo) {
+      const obj = !this._enAnimacionPuerta ? this._buscarObjetivoVehiculoCercano() : null;
+      this._vehiculoCercano = obj;
+      if (obj) {
+        const nombre = obj.origen === 'trafico' ? obj.datos.nombre : obj.datos.estilo.nombre;
+        const verbo = obj.origen === 'trafico' ? 'Tomar' : 'Entrar a';
+        const sufijo = this.esMovil ? '' : ' [F]';
+        this.dom.btnAccionVehiculo.textContent = `${verbo} ${nombre}${sufijo}`;
+        this.dom.btnAccionVehiculo.hidden = false;
+      } else {
+        this.dom.btnAccionVehiculo.hidden = true;
+      }
+    }
+
     this.minimapa.dibujar(
       foco.x,
       foco.z,
@@ -1483,6 +2021,14 @@ export class AplicacionCasanare {
       if (this.fauna) {
         this.fauna.actualizar(dt, foco.x, foco.z, jugadorSuelo, altCam);
       }
+      // Actualizar conductores expulsados corriendo por la calle
+      for (let i = this._npcsExpulsados.length - 1; i >= 0; i--) {
+        const npc = this._npcsExpulsados[i];
+        npc.actualizar(dt, (x, z) => this.mundo.alturaTerreno(x, z));
+        if (!npc.activo) {
+          this._npcsExpulsados.splice(i, 1);
+        }
+      }
 
       this._actualizarLuzYSombras();
       this.mundo.actualizarEtiquetas(
@@ -1501,6 +2047,13 @@ export class AplicacionCasanare {
 
   disponer() {
     cancelAnimationFrame(this._rafId);
+    this._cancelarAnimacionPuerta();
+    this._limpiarNpcsExpulsados();
+    if (this._onDesbloquearAudio) {
+      window.removeEventListener('pointerdown', this._onDesbloquearAudio);
+      window.removeEventListener('keydown', this._onDesbloquearAudio);
+    }
+    if (this.sonido) this.sonido.disponer();
     gsap.killTweensOf(this.luzHemisferio);
     gsap.killTweensOf(this.luzSol);
     gsap.killTweensOf(this.camExplorador);

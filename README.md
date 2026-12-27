@@ -11,25 +11,26 @@ El proyecto es completamente independiente y estático: no utiliza Google Maps, 
   - Calzadas de asfalto con cunetas, demarcación vial colombiana, sellos de intersección y **pasos peatonales (cebras)** en cruces urbanos reales.
   - **Andenes continuos con losetas de concreto y sardinel elevado**, acoplados al borde exacto de la calzada y a manzanas pavimentadas sin brechas.
   - **Depuración vial automática**: las fachadas se ajustan al paramento para evitar edificaciones atravesadas sobre las calles.
-  - **Fachadas arquitectónicas HD** (atlas 1024 px con 4 variantes residenciales y 4 comerciales), orientación hacia la vía, muros medianeros limpios, marquesinas 3D, reflejos en vidrios y cubiertas variadas (teja de barro con cumbrera, zinc acanalado y losa moderna con parapeto y equipos de azotea).
+  - **Fachadas arquitectónicas HD, parasoles y antejardines colombianos** (atlas 1024 px con 4 variantes residenciales y 4 comerciales), orientación hacia la vía, muros medianeros limpios, marquesinas 3D, **parasoles / toldos inclinados a rayas** (terracota/crema y verde/oro), **antejardines típicos colombianos** (murete de ladrillo, reja, escalón y flores), reflejos en vidrios y cubiertas variadas (teja de barro con cumbrera, zinc acanalado y losa moderna con parapeto y equipos de azotea).
   - **Iluminación, post-procesado cinematográfico y atmósfera tropical estilo GTA VI**: pipeline con **`postprocessing`** (**SMAA** en Medio/Alto y **FXAA** ligero en Bajo para eliminar bordes pixelados, **Bloom** con `mipmapBlur`, **ACES Filmic Tone Mapping**, gradación cromática y viñeta sutil), domo de cielo atmosférico con nubes y estrellas, y transiciones suaves con **`gsap`** al alternar `Día`, `Mañana`, `Atardecer` y `Noche` o cambiar de cámara y vehículo.
-- **Escenas urbanas, parques equipados, flora florecida, deporte y publicidad**:
+- **Escenas urbanas, parques equipados, flora florecida, deporte, basura y publicidad**:
   - **Concha Acústica y canchas reales**: la Concha Acústica de Aguazul y las canchas deportivas OSM se modelan como complejos abiertos con **canchas reglamentarias de microfútbol y baloncesto** (piso demarcado, arcos con red, tableros con aro y escenario abierto).
   - **Flora elegante del Llano, mobiliario PBR HD y pasto orgánico sin lineado**: árboles con sombreado suave esculpidos con racimos delicados de flores de Casanare (**Araguaney dorado**, **Ocobo rosa/magenta** y **Acacia coral**), palmas de 12 pencas, arbustos suavizados con flores, jardineras hexagonales, césped procedural HD con mapa de relieve, **bancas y sillas de parque con mesas** en acabado PBR con textura fina de madera/metal, **parques infantiles**, **canecas ecológicas**, **dispensadores de agua** y terrazas con sombrillas tropicales.
-  - **Comercio callejero y domicilios**: **carretas de vendedores ambulantes** con ruedas de radios, toldo festoneado, vendedor llanero elegante y frutas esculpidas, además de estaciones de repartidores (`DOMICILIOS · ZONA REPARTIDORES · EXPRESS 24H`).
+  - **Comercio callejero, domicilios y acopios de basura**: **carretas de vendedores ambulantes** con ruedas de radios, toldo festoneado, vendedor llanero elegante y frutas esculpidas, estaciones de repartidores (`DOMICILIOS · ZONA REPARTIDORES · EXPRESS 24H`) y **acopios urbanos de basura identificables** en esquinas (contenedores municipal y de reciclaje con ruedas, bolsas negras/blancas anudadas, cajas de cartón y aviso).
   - **Vallas publicitarias iluminadas** en avenidas principales y lugares memorables, además de semáforos modernos en intersecciones con pasos cebra, paraderos de bus acristalados, tótems luminosos neón e hidrantes en esquinas.
 - **Ciudad viva (tráfico, peatones 3D animados y fauna con esqueleto real)**:
-  - **Flota vehicular de 5 arquetipos esculpidos** con pintura `clearcoat`, vidrios reflectantes, placas y luces LED circulando por carriles reales: sedanes fastback (incluidos taxis amarillos), camionetas 4×4 doble cabina, deportivos coupé con alerón GT, **motos de repartidores a domicilio** con maleta térmica y casco, y furgones/busetas urbanas modernas.
-  - **Peatones 3D reales con esqueleto y captura de movimiento** (`public/modelos/*.glb`, licencia CC0 Quaternius, cargados con `GLTFLoader` + `SkeletonUtils` + `THREE.AnimationMixer` y transiciones `crossFadeTo`): 7 modelos humanos distintos (hombres y mujeres casuales, elegantes, urbanos, comerciales y llaneros) con vestuario variado y animaciones reales `Idle`, `Walk`, `Run` (corredores) y `Walk_Carry` (vendedores con carreta y compradores entrando y saliendo de almacenes con bolsas boutique).
-  - **Fauna urbana y llanera con extremidades flexibles**: modelos 3D GLB con esqueleto y animaciones `Idle`, `Walk`, `Gallop` y `Eating` (**perros Shiba Inu y Husky**, **zorros** ágiles y **caballos llaneros**), junto a **capibaras (chigüiros)** con articulación real de 2 segmentos en sus 4 patas y cuello móvil para pastar.
-- **Modo Explorador** en tercera persona sobre calles reales, con cuatro formas de desplazamiento y tres vistas de cámara (`Seguimiento`, `Cercana`, `Panorámica`, tecla `C` con transición `gsap`):
-  - **A pie**: protagonista Llanero 3D real (`llanero.glb`, `SkinnedMesh` con 17 animaciones esqueléticas `Idle`, `Walk`, `Run` y `SitDown` mezcladas con `crossFadeTo`), sombrero llanero, camisa blanca marfil, chaleco, pañuelo carmesí, jean índigo y botas (`7,2 m/s`, `Mayús` para correr).
-  - **Bicicleta**: llanero pedaleando (`12,5 m/s`).
-  - **Spark GT blanco**: carrocería esculpida con cabina polarizada semitransparente que deja ver tablero, pantalla central, volante, asientos y conductor, barras de techo, doble escape cromado, luces LED y conos luminosos nocturnos (`20 m/s`).
-  - **Avioneta**: vuelo entre `16` y `220 m` sobre el terreno (`36 m/s`), con hélice giratoria e inclinación al virar.
+  - **Flota vehicular de 5 arquetipos esculpidos** con pintura `clearcoat`, vidrios reflectantes, placas y luces LED circulando por carriles reales: sedanes fastback (incluidos taxis amarillos), camionetas 4×4 doble cabina, deportivos coupé con alerón GT, **motos de repartidores a domicilio** con maleta térmica y casco, y furgones/busetas urbanas modernas. **Cualquier vehículo del tráfico puede tomarse estilo GTA** acercándose y pulsando `F` / `E` o el botón contextual en pantalla.
+  - **Peatones 3D reales con esqueleto articulado de 49 huesos** (`public/modelos/*.glb`, licencia CC0 Quaternius, cargados con `GLTFLoader` + `SkeletonUtils`): 9 modelos humanos adultos realistas con caminado dinámico (inclinación del torso, balanceo de columna y cadera, flexión de rodillas y braceo natural), corredores, vendedores ambulantes y compradores.
+  - **Fauna urbana y llanera con extremidades flexibles**: modelos 3D GLB con esqueleto y animaciones `Idle`, `Walk`, `Gallop` y `Eating` (**perros Shiba Inu y Husky corriendo activamente por calles y parques**, **zorros** ágiles y **caballos llaneros**), junto a **capibaras (chigüiros)** con articulación real de 2 segmentos en sus 4 patas y cuello móvil para pastar.
+- **Modo Explorador, conducción estilo GTA y audio procedural (Web Audio)**:
+  - **A pie**: protagonista Llanero 3D real (`llanero.glb`, esqueleto de 49 huesos con caminado y carrera dinámicos en columna, piernas y brazos), sombrero llanero, camisa blanca marfil, pañuelo carmesí, jean índigo y botas (`7,2 m/s`, `Mayús` para correr con sonido rítmico de pasos).
+  - **Bicicleta**: llanero sentado agarrando exactamente los manubrios y pedaleando (`12,5 m/s`, timbre en tecla `H`).
+  - **Conducción estilo GTA (`Spark GT` y toma de cualquier vehículo del tráfico)**: puerta del conductor articulada que se abre al entrar y se cierra al conducir; al tomar un vehículo del tráfico, el conductor anterior sale corriendo de la cabina; al bajarse (`F` / `E` / `Salir`), el vehículo permanece estacionado en la calle. Incluye **tablero de conducción interactivo en pantalla** con **timón giratorio**, **velocímetro y tacómetro RPM con marcha (`R`/`N`/`1`–`5`)**, pedales táctiles/visuales de **`FRENO`** y **`ACELERAR`**, botón **`Bocina`** y **`Salir`**.
+  - **Motor de sonido procedural (`src/motor/sonido.js`)**: sin archivos externos, sintetiza en tiempo real motor dinámico por perfil de vehículo, arranque, aceleración, frenado, apertura/cierre de puerta, pasos al caminar/correr y bocinas propias y del tráfico (con botón **Sonido / Silencio** en la barra superior).
+  - **Avioneta**: vuelo entre `16` y `220 m` sobre el terreno (`36 m/s`), con hélice giratoria, sonido de motor aéreo e inclinación al virar.
 - **Visor aéreo** con `OrbitControls`, arrastre natural del mapa, órbita, zoom, recentrado al norte geográfico (`-Z`), inspección de edificios y descenso suave a la calle con doble clic o doble toque.
 - **Inspección de edificios** con resaltado sobre el techo y ficha con nombre (si OpenStreetMap lo trae), uso, altura (indicando si es estimada), pisos estimados, área aproximada en m², municipio, coordenadas, fuente y botón **Explorar aquí**.
-- **HUD y minimapa 2D** con coordenadas, altura, celda activa, velocidad y rumbo, puntos clave, radar discreto de tráfico, calidad gráfica en escritorio (`Bajo`, `Medio`, `Alto`) y controles táctiles dedicados en celular (joystick virtual y botones `Subir`/`Bajar` en avioneta).
+- **HUD y minimapa 2D** con coordenadas, altura, celda activa, velocidad y rumbo, puntos clave, radar discreto de tráfico, calidad gráfica en escritorio (`Bajo`, `Medio`, `Alto`) y controles táctiles dedicados en celular (joystick virtual, tablero interactivo de conducción con timón y pedales en modo auto, y botones `Subir`/`Bajar` en avioneta).
 
 ## Cobertura actual pregenerada (`public/datos/`)
 
@@ -72,7 +73,9 @@ Consulta [source/LEEME.md](source/LEEME.md) para ver el detalle completo del pip
 ## Controles
 
 ### Escritorio
-- `W A S D` o flechas: avanzar hacia donde mira la cámara/vehículo y desplazarse lateralmente o girar.
+- `W A S D` o flechas: avanzar hacia donde mira la cámara/vehículo, conducir o desplazar el visor aéreo.
+- `F` / `E`: abrir puerta y entrar al vehículo, tomar cualquier vehículo cercano del tráfico o salir.
+- `H`: bocina del vehículo o timbre de bicicleta.
 - Arrastrar ratón: girar cámara en Explorador; desplazar (clic izquierdo) u orbitar (clic derecho) en Visor aéreo.
 - Rueda del ratón: acercar o alejar la cámara.
 - `C`: alternar preset de cámara (`Seguimiento` / `Cercana` / `Panorámica`).
@@ -84,8 +87,9 @@ Consulta [source/LEEME.md](source/LEEME.md) para ver el detalle completo del pip
 
 ### Celular
 - Calidad inicial automática en **Bajo** (puntero grueso o ancho menor a `820 px`).
-- Joystick virtual y arrastre sobre el lienzo para mirar en modo Explorador.
-- Selector de desplazamiento (`A pie`, `Bicicleta`, `Spark GT`, `Avioneta`) y botones `Subir` / `Bajar` visibles únicamente en avioneta.
+- Joystick virtual y arrastre sobre el lienzo para mirar a pie, en bicicleta o avioneta.
+- En modo auto: tablero táctil con timón arrastrable, velocímetro, pedales **`FRENO`** y **`ACELERAR`**, **`Bocina`** y **`Salir`**, además del botón contextual para tomar cualquier vehículo cercano.
+- Selector de desplazamiento (`A pie`, `Bicicleta`, `Spark GT`, `Avioneta`), control de **Sonido** y botones `Subir` / `Bajar` visibles únicamente en avioneta.
 - En Visor aéreo: un dedo desplaza (o orbita), pellizco hace zoom, toque corto inspecciona edificios, doble toque baja a la calle y barra aérea compacta en la parte inferior.
 
 ## Despliegue estático gratuito
@@ -109,12 +113,13 @@ El repositorio incluye [`vercel.json`](vercel.json) ya configurado (`npm run bui
 
 ```text
 ├── ciudades.json          # Parámetros de Tauramena, Aguazul, Yopal y fuentes abiertas
-├── index.html             # Entrada HTML y estructura semántica del HUD y modales
-├── package.json           # Dependencias (Vite 6, Three.js ^0.172) y scripts
+├── index.html             # Entrada HTML y estructura semántica del HUD, tablero y modales
+├── package.json           # Dependencias (Vite 6, Three.js ^0.172, postprocessing, gsap) y scripts
 ├── vite.config.js         # Salida en dist/ con base "./" y assets en dist/recursos/
 ├── vercel.json            # Configuración de despliegue estático en Vercel
 ├── public/
 │   ├── favicon.svg
+│   ├── modelos/           # 13 modelos GLB animados CC0 (9 humanos adultos + 4 animales)
 │   └── datos/             # Cartografía pregenerada (indice.json, manifest, minimapa y celdas .json.gz)
 ├── source/
 │   ├── construir.py       # Pipeline cartográfico abierto con depuración vial y cebras
@@ -124,19 +129,23 @@ El repositorio incluye [`vercel.json`](vercel.json) ya configurado (`npm run bui
     ├── main.js
     ├── estilos.css
     └── motor/
-        ├── aplicacion.js  # Escena, modos, cámara, iluminación, HUD y modal de inspección
+        ├── aplicacion.js  # Escena, modos, cámara, secuencia GTA de puertas, tablero y modal
         ├── calidad.js     # Perfiles Bajo / Medio / Alto, niebla y presupuestos de tráfico/LOD
         ├── carga.js       # Carga progresiva y decodificación gzip tolerante
-        ├── entrada.js     # Teclado, ratón, joystick táctil y gestos aéreos
+        ├── efectos.js     # Postprocesado SMAA/FXAA/Bloom y shader de iluminación de personajes
+        ├── entrada.js     # Teclado, ratón, joystick táctil, timón/pedales y gestos aéreos
         ├── estilo.js      # Paleta urbana/llanera, cielo atmosférico y entorno PMREM
-        ├── mallas.js      # Geometrías fusionadas por celda, calles, cebras, fachadas, techos y flora
+        ├── fauna.js       # Mascotas corriendo, zorros, caballos GLB y capibaras articulados
+        ├── mallas.js      # Calles, fachadas, parasoles, antejardines, acopios de basura y flora
         ├── minimapa.js    # Minimapa 2D en canvas con vías, manzanas y tráfico cercano
+        ├── modelos3d.js   # Cargador GLB y animador esquelético humano de 49 huesos
         ├── mundo.js       # Streaming de celdas, LOD de mobiliario, colisiones 2D y resaltado
-        ├── peatones.js    # Peatones articulados e instanciados sobre andenes y parques
-        ├── personajes.js  # Llanero, bicicleta, Spark GT blanco y avioneta procedurales
+        ├── peatones.js    # Peatones 3D reales con esqueleto sobre andenes y parques
+        ├── personajes.js  # Llanero, bicicleta, Spark GT con puerta articulada, NPCs expulsados y avioneta
         ├── proyeccion.js  # Proyección métrica local (X este, Z sur, Y arriba)
+        ├── sonido.js      # Motor de audio procedural Web Audio (motor, pasos, puertas, bocinas)
         ├── texturas.js    # Texturas procedurales HD (1024 px) y atlas arquitectónicos
-        └── trafico.js     # Tráfico vehicular instanciado sobre grafo real de carriles
+        └── trafico.js     # Tráfico vehicular capturable estilo GTA sobre grafo real de carriles
 ```
 
 ## Fuentes de datos y atribución

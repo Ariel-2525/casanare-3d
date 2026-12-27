@@ -927,6 +927,60 @@ export class SistemaTrafico {
     return null;
   }
 
+  _describirVehiculo(v) {
+    if (v.tipo === 0 && v.color === 0xf2be22) {
+      return { nombre: 'Taxi Llanero', perfil: 'auto', velMax: 21.0, escala: [1.02, 1.0, 1.08], esTaxi: true };
+    }
+    if (v.tipo === 0) {
+      return { nombre: 'Sedán Urbano', perfil: 'auto', velMax: 21.0, escala: [1.02, 0.98, 1.08], esTaxi: false };
+    }
+    if (v.tipo === 1) {
+      return { nombre: 'Camioneta 4×4', perfil: 'camioneta', velMax: 20.5, escala: [1.14, 1.18, 1.24], esTaxi: false };
+    }
+    if (v.tipo === 2) {
+      return { nombre: 'Coupé GT', perfil: 'deportivo', velMax: 26.5, escala: [1.08, 0.88, 1.12], esTaxi: false };
+    }
+    if (v.tipo === 3) {
+      return { nombre: 'Moto Express', perfil: 'moto', velMax: 23.0, escala: [0.85, 0.92, 0.92], esTaxi: false };
+    }
+    return { nombre: 'Furgón Urbano', perfil: 'furgon', velMax: 18.0, escala: [1.16, 1.32, 1.26], esTaxi: false };
+  }
+
+  buscarVehiculoCercano(x, z, radioMax = 7.5) {
+    let mejor = null;
+    let mejorD2 = radioMax * radioMax;
+    let mejorIdx = -1;
+    for (let i = 0; i < this.vehiculos.length; i++) {
+      const v = this.vehiculos[i];
+      const d2 = (v.x - x) ** 2 + (v.z - z) ** 2;
+      if (d2 < mejorD2) {
+        mejorD2 = d2;
+        mejor = v;
+        mejorIdx = i;
+      }
+    }
+    if (!mejor) return null;
+    const desc = this._describirVehiculo(mejor);
+    return {
+      indice: mejorIdx,
+      distancia: Math.sqrt(mejorD2),
+      tipo: mejor.tipo,
+      color: mejor.color,
+      x: mejor.x,
+      y: mejor.y,
+      z: mejor.z,
+      yaw: mejor.yaw,
+      ...desc,
+    };
+  }
+
+  extraerVehiculoCercano(x, z, radioMax = 7.5) {
+    const info = this.buscarVehiculoCercano(x, z, radioMax);
+    if (!info || info.indice < 0) return null;
+    this.vehiculos.splice(info.indice, 1);
+    return info;
+  }
+
   resolverColisionJugador(x, z, radioJugador = 0.85) {
     let rx = x;
     let rz = z;
@@ -1027,8 +1081,14 @@ export class SistemaTrafico {
           const avJ = dxJ * fx + dzJ * fz;
           const latJ = Math.abs(-dxJ * fz + dzJ * fx);
           if (avJ > 0.4 && latJ < 2.85) {
-            if (avJ < 6.4) velDeseada = 0;
-            else velDeseada = Math.min(velDeseada, velDeseada * ((avJ - 6.0) / 8.5));
+            if (avJ < 6.4) {
+              if (v.vel > 3.2 && typeof this.onBocinaTrafico === 'function') {
+                this.onBocinaTrafico();
+              }
+              velDeseada = 0;
+            } else {
+              velDeseada = Math.min(velDeseada, velDeseada * ((avJ - 6.0) / 8.5));
+            }
           }
         }
       }
