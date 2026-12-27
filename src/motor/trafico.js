@@ -1,45 +1,64 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 
-const COLORES_AUTOS = [
-  0xf4f5f7, // blanco perlado
+// Paletas automotrices tropicales y urbanas inspiradas en GTA VI / Casanare
+const COLORES_SEDAN = [
+  0xf5f7fa, // blanco perlado
   0xf2be22, // taxi amarillo colombiano
-  0xd6dce2, // plata metálico
-  0xb8292f, // rojo carmesí
-  0x244c7a, // azul profundo
-  0x3c434c, // gris grafito
-  0xeae3d2, // marfil cálido
-  0x1f5e4b, // verde esmeralda oscuro
+  0xd5dce3, // plata metálico
+  0xc62a34, // rojo cereza
+  0x22548a, // azul océano
+  0x363d46, // gris grafito
+  0xe8dfd0, // arena perla
+  0x1e6652, // verde esmeralda
 ];
 
-const COLORES_CAMIONETAS = [
-  0xf5f6f8, // blanco llanero (muy común en Casanare)
-  0xd0d6dc, // plata titanio
-  0x363d45, // gris oscuro
-  0x9b2c2c, // vino tinto
-  0xcbbba0, // arena / champaña
-  0x233e5c, // azul petróleo
+const COLORES_CAMIONETA = [
+  0xf6f7f9, // blanco llanero
+  0xced5dc, // plata titanio
+  0x303740, // antracita
+  0x8f262c, // vino metálico
+  0xc8b89d, // champaña
+  0x1f3f60, // azul profundo
 ];
 
-const COLORES_MOTOS = [
-  0xd12a2a,
-  0x1f242b,
-  0x2458a6,
-  0xf0b428,
-  0xf2f4f7,
+const COLORES_DEPORTIVO = [
+  0xff5d6c, // coral Vice
+  0x1fd0c8, // turquesa tropical
+  0xf7c52b, // amarillo solar
+  0xf8f9fc, // blanco glaciar
+  0xd63694, // magenta atardecer
+  0xe02828, // rojo deportivo
+  0x2874ff, // azul eléctrico
+];
+
+const COLORES_DELIVERY = [
+  0xff621f, // naranja domicilios
+  0x1db863, // verde express
+  0xe62b2b, // rojo pedidos
+  0xf4bc24, // amarillo rápido
+  0x2284e8, // azul mensajería
+];
+
+const COLORES_FURGON = [
+  0xf4f5f7, // blanco reparto
+  0xe9eef2, // gris claro comercial
+  0xf2c94c, // amarillo transporte
+  0x2c6e8f, // azul logístico
+  0xd9e8df, // menta suave
 ];
 
 const VEL_VIA = {
-  primaria: 12.6,
-  secundaria: 10.6,
-  terciaria: 8.8,
-  residencial: 7.2,
+  primaria: 13.0,
+  secundaria: 10.8,
+  terciaria: 9.0,
+  residencial: 7.4,
 };
 
 const OFFSET_CARRIL = {
-  primaria: 2.35,
-  secundaria: 1.95,
-  terciaria: 1.65,
+  primaria: 2.38,
+  secundaria: 1.96,
+  terciaria: 1.66,
   residencial: 1.38,
 };
 
@@ -80,7 +99,30 @@ function fusionarPartes(partes, conColor = false) {
   return out;
 }
 
-function agregarRuedasDetalle(lista, anchoEje, zDel, zTras, radio, grosor) {
+function extruirPerfilAuto(shape, ancho, bisel = 0.07, estrecharY0 = null, factorEstrechar = 0.14) {
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth: ancho,
+    bevelEnabled: true,
+    bevelThickness: bisel,
+    bevelSize: bisel * 0.72,
+    bevelSegments: 2,
+    curveSegments: 10,
+  });
+  g.translate(0, 0, -ancho * 0.5);
+  g.rotateY(-Math.PI * 0.5);
+  if (estrecharY0 !== null) {
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const t = THREE.MathUtils.clamp((y - estrecharY0) / 0.56, 0, 1);
+      pos.setX(i, pos.getX(i) * (1 - t * factorEstrechar));
+    }
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function agregarRuedasHD(lista, anchoEje, zDel, zTras, radio, grosor, conCaliper = true) {
   const posiciones = [
     [-anchoEje, radio, zDel],
     [anchoEje, radio, zDel],
@@ -88,248 +130,508 @@ function agregarRuedasDetalle(lista, anchoEje, zDel, zTras, radio, grosor) {
     [anchoEje, radio, zTras],
   ];
   for (const [wx, wy, wz] of posiciones) {
-    const gLlanta = new THREE.CylinderGeometry(radio, radio, grosor, 12);
+    const gLlanta = new THREE.CylinderGeometry(radio, radio, grosor, 14);
     gLlanta.rotateZ(Math.PI * 0.5);
     lista.push({
       geo: gLlanta,
       matriz: new THREE.Matrix4().makeTranslation(wx, wy, wz),
-      color: 0x1b1e22,
+      color: 0x181b1f,
     });
-    const gRin = new THREE.CylinderGeometry(radio * 0.58, radio * 0.58, grosor + 0.02, 10);
+    const gRin = new THREE.CylinderGeometry(radio * 0.62, radio * 0.62, grosor + 0.025, 12);
     gRin.rotateZ(Math.PI * 0.5);
     lista.push({
       geo: gRin,
       matriz: new THREE.Matrix4().makeTranslation(wx, wy, wz),
-      color: 0xcfd6de,
+      color: 0xd8dfe6,
     });
+    const gCentro = new THREE.CylinderGeometry(radio * 0.24, radio * 0.24, grosor + 0.04, 8);
+    gCentro.rotateZ(Math.PI * 0.5);
+    lista.push({
+      geo: gCentro,
+      matriz: new THREE.Matrix4().makeTranslation(wx, wy, wz),
+      color: 0x262c33,
+    });
+    if (conCaliper) {
+      lista.push({
+        geo: new THREE.BoxGeometry(grosor * 0.45, radio * 0.34, radio * 0.32),
+        matriz: new THREE.Matrix4().makeTranslation(wx * 0.94, wy + 0.02, wz + 0.08),
+        color: 0xd42c24,
+      });
+    }
   }
 }
 
 /**
- * Modelo 0: Automóvil sedán/hatchback moderno (frente hacia -Z).
+ * Modelo 0: Sedán Fastback moderno (cabina estilizada, retrovisores, alerón discreto y luces LED).
  */
-function crearGeometriaAuto() {
-  // Perfil lateral extruido para silueta aerodinámica moderna
-  const s = new THREE.Shape();
-  s.moveTo(-2.05, 0.24);
-  s.lineTo(1.98, 0.26);
-  s.lineTo(2.08, 0.58);
-  s.lineTo(1.92, 0.88);
-  s.lineTo(1.18, 0.94);
-  s.lineTo(0.58, 1.42);
-  s.lineTo(-0.76, 1.42);
-  s.lineTo(-1.32, 0.94);
-  s.lineTo(-1.98, 0.82);
-  s.lineTo(-2.10, 0.48);
-  s.closePath();
+function crearGeometriaSedan() {
+  const sBaja = new THREE.Shape();
+  sBaja.moveTo(-2.14, 0.24);
+  sBaja.quadraticCurveTo(-2.22, 0.54, -2.02, 0.78);
+  sBaja.lineTo(-1.18, 0.92);
+  sBaja.lineTo(1.74, 0.94);
+  sBaja.quadraticCurveTo(2.12, 0.88, 2.16, 0.56);
+  sBaja.lineTo(2.04, 0.24);
+  sBaja.closePath();
 
-  const ext = new THREE.ExtrudeGeometry(s, {
-    depth: 1.72,
-    bevelEnabled: true,
-    bevelThickness: 0.07,
-    bevelSize: 0.06,
-    bevelSegments: 2,
-  });
-  // Shape X -> -Z (frente es -2.10, trasera +2.08)? Ajuste: X de shape va a Z: -2.10 adelante (-Z), +2.08 atrás (+Z)
-  ext.translate(0, 0, -0.86);
-  ext.rotateY(-Math.PI * 0.5);
-  // Con rotateY(-PI/2): (x_shape, y, z_ext) -> (-z_ext, y, x_shape): x_shape=-2.1 queda en z=-2.1 (-Z = frente)
+  const sCab = new THREE.Shape();
+  sCab.moveTo(-1.14, 0.90);
+  sCab.lineTo(-0.46, 1.40);
+  sCab.quadraticCurveTo(0.28, 1.44, 0.96, 1.36);
+  sCab.lineTo(1.66, 0.90);
+  sCab.closePath();
 
-  const carroceria = fusionarPartes([{ geo: ext }], false);
-
-  const det = [];
-  // Cabina acristalada oscura ligeramente sobresaliente para ventanales nítidos
-  const cab = new THREE.BoxGeometry(1.62, 0.44, 1.82);
-  det.push({
-    geo: cab,
-    matriz: new THREE.Matrix4().makeTranslation(0, 1.15, -0.06),
-    color: 0x1c2a36,
-  });
-  // Parrilla frontal y parachoques inferior
-  det.push({
-    geo: new THREE.BoxGeometry(1.52, 0.24, 0.12),
-    matriz: new THREE.Matrix4().makeTranslation(0, 0.48, -2.11),
-    color: 0x1e2228,
-  });
-  // Faros LED delanteros
-  for (const sx of [-0.62, 0.62]) {
-    det.push({
-      geo: new THREE.BoxGeometry(0.32, 0.13, 0.10),
-      matriz: new THREE.Matrix4().makeTranslation(sx, 0.68, -2.08),
-      color: 0xf8fbff,
-    });
-    // Stops traseros rojos
-    det.push({
-      geo: new THREE.BoxGeometry(0.36, 0.14, 0.10),
-      matriz: new THREE.Matrix4().makeTranslation(sx, 0.76, 2.06),
-      color: 0xe22b2b,
-    });
-  }
-  // Placas amarillas colombianas
-  det.push({
-    geo: new THREE.BoxGeometry(0.34, 0.15, 0.06),
-    matriz: new THREE.Matrix4().makeTranslation(0, 0.42, -2.13),
-    color: 0xf0be32,
-  });
-  det.push({
-    geo: new THREE.BoxGeometry(0.34, 0.15, 0.06),
-    matriz: new THREE.Matrix4().makeTranslation(0, 0.54, 2.09),
-    color: 0xf0be32,
-  });
-
-  agregarRuedasDetalle(det, 0.86, -1.30, 1.28, 0.33, 0.22);
-  const detalle = fusionarPartes(det, true);
-  return { carroceria, detalle };
-}
-
-/**
- * Modelo 1: Camioneta Pick-up 4x4 doble cabina (emblemática de Aguazul y Yopal, frente -Z).
- */
-function crearGeometriaCamioneta() {
-  const s = new THREE.Shape();
-  s.moveTo(-2.48, 0.34);
-  s.lineTo(2.46, 0.36);
-  s.lineTo(2.52, 1.04);
-  s.lineTo(0.86, 1.04);
-  s.lineTo(0.76, 1.72);
-  s.lineTo(-0.82, 1.72);
-  s.lineTo(-1.36, 1.12);
-  s.lineTo(-2.38, 1.02);
-  s.lineTo(-2.52, 0.62);
-  s.closePath();
-
-  const ext = new THREE.ExtrudeGeometry(s, {
-    depth: 1.88,
-    bevelEnabled: true,
-    bevelThickness: 0.07,
-    bevelSize: 0.06,
-    bevelSegments: 2,
-  });
-  ext.translate(0, 0, -0.94);
-  ext.rotateY(-Math.PI * 0.5);
-  const carroceria = fusionarPartes([{ geo: ext }], false);
-
-  const det = [];
-  // Vidrios oscuros de doble cabina
-  det.push({
-    geo: new THREE.BoxGeometry(1.78, 0.52, 1.76),
-    matriz: new THREE.Matrix4().makeTranslation(0, 1.38, -0.14),
-    color: 0x1a2834,
-  });
-  // Interior del platón trasero y barra antivuelco negra
-  det.push({
-    geo: new THREE.BoxGeometry(1.66, 0.14, 1.52),
-    matriz: new THREE.Matrix4().makeTranslation(0, 1.05, 1.66),
-    color: 0x23282e,
-  });
-  det.push({
-    geo: new THREE.BoxGeometry(1.72, 0.58, 0.10),
-    matriz: new THREE.Matrix4().makeTranslation(0, 1.38, 0.86),
-    color: 0x262c33,
-  });
-  // Parrilla frontal robusta
-  det.push({
-    geo: new THREE.BoxGeometry(1.64, 0.36, 0.12),
-    matriz: new THREE.Matrix4().makeTranslation(0, 0.72, -2.51),
-    color: 0x20252b,
-  });
-  for (const sx of [-0.70, 0.70]) {
-    det.push({
-      geo: new THREE.BoxGeometry(0.32, 0.16, 0.10),
-      matriz: new THREE.Matrix4().makeTranslation(sx, 0.86, -2.50),
-      color: 0xf8fbff,
-    });
-    det.push({
-      geo: new THREE.BoxGeometry(0.22, 0.32, 0.10),
-      matriz: new THREE.Matrix4().makeTranslation(sx + (sx > 0 ? 0.12 : -0.12), 0.82, 2.50),
-      color: 0xe02828,
-    });
-  }
-  det.push({
-    geo: new THREE.BoxGeometry(0.36, 0.16, 0.06),
-    matriz: new THREE.Matrix4().makeTranslation(0, 0.48, -2.54),
-    color: 0xf0be32,
-  });
-  det.push({
-    geo: new THREE.BoxGeometry(0.36, 0.16, 0.06),
-    matriz: new THREE.Matrix4().makeTranslation(0, 0.52, 2.53),
-    color: 0xf0be32,
-  });
-
-  agregarRuedasDetalle(det, 0.94, -1.58, 1.54, 0.40, 0.26);
-  const detalle = fusionarPartes(det, true);
-  return { carroceria, detalle };
-}
-
-/**
- * Modelo 2: Motocicleta urbana con motociclista y casco (frente -Z).
- */
-function crearGeometriaMoto() {
   const pint = [
-    // Tanque y carenaje pintado + chaqueta del motociclista
+    { geo: extruirPerfilAuto(sBaja, 1.66, 0.08) },
     {
-      geo: new THREE.BoxGeometry(0.34, 0.30, 0.76),
-      matriz: new THREE.Matrix4().makeTranslation(0, 0.78, -0.14),
+      geo: new THREE.BoxGeometry(1.36, 0.06, 1.44),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.41, 0.24),
     },
     {
-      geo: new THREE.BoxGeometry(0.42, 0.48, 0.28),
+      geo: new THREE.BoxGeometry(1.48, 0.05, 0.22),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.97, 1.98),
+    },
+  ];
+  for (const sx of [-0.94, 0.94]) {
+    pint.push({
+      geo: new THREE.BoxGeometry(0.14, 0.08, 0.14),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.98, -0.78),
+    });
+  }
+  const carroceria = fusionarPartes(pint, false);
+
+  const det = [
+    { geo: extruirPerfilAuto(sCab, 1.46, 0.05, 0.90, 0.16), color: 0x162432 },
+    {
+      geo: new THREE.BoxGeometry(1.44, 0.26, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.48, -2.19),
+      color: 0x1a1e24,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.52, 0.18, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.34, 2.14),
+      color: 0x1a1e24,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.36, 0.15, 0.06),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.42, -2.23),
+      color: 0xf2be28,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.36, 0.15, 0.06),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.56, 2.18),
+      color: 0xf2be28,
+    },
+  ];
+  agregarRuedasHD(det, 0.87, -1.34, 1.32, 0.33, 0.23, true);
+  const detalle = fusionarPartes(det, true);
+
+  const luz = [];
+  for (const sx of [-0.62, 0.62]) {
+    luz.push({
+      geo: new THREE.BoxGeometry(0.38, 0.11, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.68, -2.16),
+      color: 0xfff8e2,
+    });
+  }
+  // Barra trasera LED continua estilo auto moderno
+  luz.push({
+    geo: new THREE.BoxGeometry(1.56, 0.11, 0.09),
+    matriz: new THREE.Matrix4().makeTranslation(0, 0.78, 2.14),
+    color: 0xff2824,
+  });
+  const luces = fusionarPartes(luz, true);
+
+  return { carroceria, detalle, luces };
+}
+
+/**
+ * Modelo 1: Camioneta 4×4 Doble Cabina moderna (barra antivuelco, estribos, rieles y LED).
+ */
+function crearGeometriaCamioneta() {
+  const sBaja = new THREE.Shape();
+  sBaja.moveTo(-2.52, 0.36);
+  sBaja.lineTo(2.48, 0.38);
+  sBaja.lineTo(2.56, 1.08);
+  sBaja.lineTo(-2.44, 1.08);
+  sBaja.quadraticCurveTo(-2.60, 0.88, -2.56, 0.56);
+  sBaja.closePath();
+
+  const sCab = new THREE.Shape();
+  sCab.moveTo(-1.32, 1.06);
+  sCab.lineTo(-0.78, 1.72);
+  sCab.lineTo(0.76, 1.72);
+  sCab.lineTo(0.88, 1.06);
+  sCab.closePath();
+
+  const pint = [
+    { geo: extruirPerfilAuto(sBaja, 1.84, 0.08) },
+    {
+      geo: new THREE.BoxGeometry(1.58, 0.08, 1.56),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.73, -0.02),
+    },
+  ];
+  for (const sx of [-1.03, 1.03]) {
+    pint.push({
+      geo: new THREE.BoxGeometry(0.15, 0.11, 0.16),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 1.24, -0.84),
+    });
+  }
+  const carroceria = fusionarPartes(pint, false);
+
+  const det = [
+    { geo: extruirPerfilAuto(sCab, 1.66, 0.05, 1.06, 0.14), color: 0x162534 },
+    // Platón oscuro + barra antivuelco + estribos laterales
+    {
+      geo: new THREE.BoxGeometry(1.66, 0.12, 1.56),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.09, 1.68),
+      color: 0x1f242a,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.68, 0.58, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.40, 0.90),
+      color: 0x252b32,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.68, 0.38, 0.12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.72, -2.56),
+      color: 0x1d2228,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.38, 0.16, 0.06),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.46, -2.60),
+      color: 0xf2be28,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.38, 0.16, 0.06),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.56, 2.58),
+      color: 0xf2be28,
+    },
+  ];
+  for (const sx of [-0.96, 0.96]) {
+    det.push({
+      geo: new THREE.BoxGeometry(0.14, 0.08, 1.98),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.36, -0.02),
+      color: 0x2a3038,
+    });
+    det.push({
+      geo: new THREE.BoxGeometry(0.06, 0.07, 1.40),
+      matriz: new THREE.Matrix4().makeTranslation(sx * 0.74, 1.79, -0.02),
+      color: 0x262c33,
+    });
+  }
+  agregarRuedasHD(det, 0.96, -1.60, 1.56, 0.41, 0.28, true);
+  const detalle = fusionarPartes(det, true);
+
+  const luz = [];
+  for (const sx of [-0.70, 0.70]) {
+    luz.push({
+      geo: new THREE.BoxGeometry(0.36, 0.16, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.88, -2.55),
+      color: 0xfff8e2,
+    });
+    luz.push({
+      geo: new THREE.BoxGeometry(0.22, 0.36, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(sx * 1.15, 0.84, 2.55),
+      color: 0xff2824,
+    });
+  }
+  const luces = fusionarPartes(luz, true);
+
+  return { carroceria, detalle, luces };
+}
+
+/**
+ * Modelo 2: Deportivo Coupé estilo GTA VI (bajo, ancho, fastback, alerón GT, tomas de aire y LED).
+ */
+function crearGeometriaDeportivo() {
+  const sBaja = new THREE.Shape();
+  sBaja.moveTo(-2.22, 0.19);
+  sBaja.quadraticCurveTo(-2.30, 0.44, -2.02, 0.64);
+  sBaja.lineTo(-1.08, 0.78);
+  sBaja.lineTo(1.78, 0.86);
+  sBaja.quadraticCurveTo(2.16, 0.80, 2.18, 0.48);
+  sBaja.lineTo(2.04, 0.20);
+  sBaja.closePath();
+
+  const sCab = new THREE.Shape();
+  sCab.moveTo(-0.98, 0.76);
+  sCab.lineTo(-0.24, 1.19);
+  sCab.quadraticCurveTo(0.42, 1.22, 1.12, 1.06);
+  sCab.lineTo(1.78, 0.82);
+  sCab.closePath();
+
+  const pint = [
+    { geo: extruirPerfilAuto(sBaja, 1.84, 0.08) },
+    // Alerón trasero deportivo GT
+    {
+      geo: new THREE.BoxGeometry(1.74, 0.055, 0.28),
       matriz: new THREE.Matrix4()
-        .makeTranslation(0, 1.18, 0.08)
-        .multiply(new THREE.Matrix4().makeRotationX(-0.24)),
+        .makeTranslation(0, 1.06, 1.98)
+        .multiply(new THREE.Matrix4().makeRotationX(-0.12)),
+    },
+    // Techo fastback pintado
+    {
+      geo: new THREE.BoxGeometry(1.22, 0.05, 0.92),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.20, 0.20),
+    },
+  ];
+  const carroceria = fusionarPartes(pint, false);
+
+  const det = [
+    { geo: extruirPerfilAuto(sCab, 1.56, 0.05, 0.76, 0.22), color: 0x13202e },
+    // Splitter delantero, difusor agresivo y soportes de alerón
+    {
+      geo: new THREE.BoxGeometry(1.86, 0.08, 0.26),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.20, -2.18),
+      color: 0x181c22,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.78, 0.20, 0.14),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.28, 2.16),
+      color: 0x181c22,
+    },
+    // Toma de aire central sobre el capó
+    {
+      geo: new THREE.BoxGeometry(0.62, 0.06, 0.44),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.74, -1.36),
+      color: 0x1d2228,
+    },
+  ];
+  for (const sx of [-0.56, 0.56]) {
+    det.push({
+      geo: new THREE.BoxGeometry(0.06, 0.22, 0.18),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.94, 1.94),
+      color: 0x181c22,
+    });
+    // Cuádruple escape cromado
+    det.push({
+      geo: new THREE.CylinderGeometry(0.048, 0.048, 0.14, 10),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(sx, 0.28, 2.22)
+        .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+      color: 0xdde3e8,
+    });
+  }
+  agregarRuedasHD(det, 0.95, -1.38, 1.36, 0.34, 0.27, true);
+  const detalle = fusionarPartes(det, true);
+
+  const luz = [];
+  for (const sx of [-0.68, 0.68]) {
+    luz.push({
+      geo: new THREE.BoxGeometry(0.42, 0.08, 0.14),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.56, -2.16),
+      color: 0xe6fbff,
+    });
+  }
+  luz.push({
+    geo: new THREE.BoxGeometry(1.74, 0.09, 0.10),
+    matriz: new THREE.Matrix4().makeTranslation(0, 0.68, 2.16),
+    color: 0xff1e38,
+  });
+  const luces = fusionarPartes(luz, true);
+
+  return { carroceria, detalle, luces };
+}
+
+/**
+ * Modelo 3: Moto de Repartidor a Domicilio (Delivery GTA VI / Colombia)
+ * Incluye maleta térmica grande en parrilla trasera y repartidor con casco integral y chaqueta.
+ */
+function crearGeometriaMotoDelivery() {
+  const pint = [
+    // Carenaje frontal + tanque
+    {
+      geo: new THREE.BoxGeometry(0.38, 0.34, 0.72),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.80, -0.22),
+    },
+    // Chaqueta del repartidor
+    {
+      geo: new THREE.CylinderGeometry(0.19, 0.16, 0.48, 9),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 1.20, 0.02)
+        .multiply(new THREE.Matrix4().makeRotationX(-0.22))
+        .multiply(new THREE.Matrix4().makeScale(1.15, 1, 0.78)),
+    },
+    // Maleta térmica de domicilios sobre parrilla trasera (cubo moderno biselado)
+    {
+      geo: new THREE.BoxGeometry(0.56, 0.52, 0.54),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.18, 0.66),
     },
   ];
   const carroceria = fusionarPartes(pint, false);
 
   const det = [];
-  // Ruedas delantera y trasera
-  for (const wz of [-0.72, 0.68]) {
-    const r = new THREE.CylinderGeometry(0.30, 0.30, 0.13, 12);
+  for (const wz of [-0.74, 0.68]) {
+    const r = new THREE.CylinderGeometry(0.30, 0.30, 0.14, 12);
     r.rotateZ(Math.PI * 0.5);
     det.push({
       geo: r,
       matriz: new THREE.Matrix4().makeTranslation(0, 0.30, wz),
-      color: 0x1b1e22,
+      color: 0x191d22,
     });
-  }
-  // Chasis, asiento, manubrio, piernas y casco del motociclista
-  det.push({
-    geo: new THREE.BoxGeometry(0.26, 0.24, 0.88),
-    matriz: new THREE.Matrix4().makeTranslation(0, 0.62, 0.16),
-    color: 0x252a30,
-  });
-  det.push({
-    geo: new THREE.BoxGeometry(0.68, 0.06, 0.08),
-    matriz: new THREE.Matrix4().makeTranslation(0, 1.02, -0.46),
-    color: 0x363d45,
-  });
-  // Piernas del conductor
-  for (const sx of [-0.17, 0.17]) {
+    const rin = new THREE.CylinderGeometry(0.18, 0.18, 0.16, 10);
+    rin.rotateZ(Math.PI * 0.5);
     det.push({
-      geo: new THREE.BoxGeometry(0.14, 0.46, 0.18),
-      matriz: new THREE.Matrix4().makeTranslation(sx, 0.72, 0.06),
-      color: 0x26384c,
+      geo: rin,
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.30, wz),
+      color: 0xcfd6dd,
     });
   }
-  // Casco integral
-  det.push({
-    geo: new THREE.SphereGeometry(0.17, 10, 8),
-    matriz: new THREE.Matrix4().makeTranslation(0, 1.54, -0.02),
-    color: 0x1f242a,
-  });
-  // Faro delantero y stop trasero
-  det.push({
-    geo: new THREE.BoxGeometry(0.16, 0.14, 0.10),
-    matriz: new THREE.Matrix4().makeTranslation(0, 0.92, -0.58),
-    color: 0xfafcff,
-  });
-  det.push({
-    geo: new THREE.BoxGeometry(0.14, 0.10, 0.08),
-    matriz: new THREE.Matrix4().makeTranslation(0, 0.82, 0.72),
-    color: 0xe22828,
-  });
-
+  det.push(
+    {
+      geo: new THREE.BoxGeometry(0.28, 0.24, 0.96),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.62, 0.14),
+      color: 0x242a30,
+    },
+    // Parrilla metálica + banda reflectiva blanca en la maleta térmica
+    {
+      geo: new THREE.BoxGeometry(0.58, 0.07, 0.56),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.90, 0.66),
+      color: 0x343b42,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.58, 0.08, 0.56),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.18, 0.66),
+      color: 0xf4f6f8,
+    },
+    // Manubrio y espejo
+    {
+      geo: new THREE.BoxGeometry(0.72, 0.06, 0.08),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.04, -0.48),
+      color: 0x363d45,
+    },
+    // Casco integral moderno con visera oscura
+    {
+      geo: new THREE.SphereGeometry(0.175, 12, 10),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.56, -0.05),
+      color: 0x1d2229,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.24, 0.10, 0.12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.55, -0.18),
+      color: 0x0d1720,
+    }
+  );
+  for (const sx of [-0.18, 0.18]) {
+    det.push({
+      geo: new THREE.CapsuleGeometry(0.072, 0.36, 5, 8),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.72, 0.04),
+      color: 0x24364a,
+    });
+  }
   const detalle = fusionarPartes(det, true);
-  return { carroceria, detalle };
+
+  const luz = [
+    {
+      geo: new THREE.BoxGeometry(0.18, 0.14, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.94, -0.60),
+      color: 0xfff8e2,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.22, 0.09, 0.08),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.80, 0.84),
+      color: 0xff2824,
+    },
+  ];
+  const luces = fusionarPartes(luz, true);
+
+  return { carroceria, detalle, luces };
+}
+
+/**
+ * Modelo 4: Furgón / Buseta urbana moderna de reparto y transporte local.
+ */
+function crearGeometriaFurgon() {
+  const s = new THREE.Shape();
+  s.moveTo(-2.62, 0.30);
+  s.lineTo(2.58, 0.32);
+  s.lineTo(2.64, 2.24);
+  s.quadraticCurveTo(2.56, 2.38, 2.34, 2.38);
+  s.lineTo(-1.58, 2.38);
+  s.quadraticCurveTo(-2.08, 2.32, -2.38, 1.52);
+  s.quadraticCurveTo(-2.68, 1.18, -2.66, 0.56);
+  s.closePath();
+
+  const carroceria = fusionarPartes([{ geo: extruirPerfilAuto(s, 1.96, 0.09) }], false);
+
+  const det = [
+    // Parabrisas panorámico oscuro adelantado sobre el frente inclinado
+    {
+      geo: new THREE.BoxGeometry(1.92, 0.78, 0.24),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 1.78, -2.30)
+        .multiply(new THREE.Matrix4().makeRotationX(0.36)),
+      color: 0x152534,
+    },
+    // Ventanas laterales panorámicas (sobresalen del ancho biselado 2.14 m)
+    {
+      geo: new THREE.BoxGeometry(2.19, 0.64, 3.68),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.76, -0.02),
+      color: 0x182a3b,
+    },
+    // Ventana trasera oscura
+    {
+      geo: new THREE.BoxGeometry(1.64, 0.64, 0.12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.76, 2.65),
+      color: 0x152534,
+    },
+    // Moldura protectora lateral oscura y parales de ventana
+    {
+      geo: new THREE.BoxGeometry(2.19, 0.14, 4.42),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.78, 0.04),
+      color: 0x262c34,
+    },
+    // Unidad de aire acondicionado sobre el techo
+    {
+      geo: new THREE.BoxGeometry(1.18, 0.22, 1.54),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.48, 0.35),
+      color: 0xdce2e6,
+    },
+    // Parrilla delantera y defensa
+    {
+      geo: new THREE.BoxGeometry(1.80, 0.44, 0.14),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.72, -2.66),
+      color: 0x1f242a,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.40, 0.16, 0.06),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.44, -2.72),
+      color: 0xf2be28,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.40, 0.16, 0.06),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.56, 2.68),
+      color: 0xf2be28,
+    },
+  ];
+  // Espejos retrovisores laterales altos de buseta/furgón
+  for (const sx of [-1.15, 1.15]) {
+    det.push({
+      geo: new THREE.BoxGeometry(0.14, 0.28, 0.12),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 1.54, -2.14),
+      color: 0x1e2329,
+    });
+  }
+  agregarRuedasHD(det, 1.02, -1.66, 1.58, 0.39, 0.26, false);
+  const detalle = fusionarPartes(det, true);
+
+  const luz = [];
+  for (const sx of [-0.74, 0.74]) {
+    luz.push({
+      geo: new THREE.BoxGeometry(0.34, 0.18, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.84, -2.65),
+      color: 0xfff8e2,
+    });
+    luz.push({
+      geo: new THREE.BoxGeometry(0.24, 0.44, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(sx * 1.12, 0.96, 2.64),
+      color: 0xff2824,
+    });
+  }
+  const luces = fusionarPartes(luz, true);
+
+  return { carroceria, detalle, luces };
 }
 
 function interpolarAngulo(a, b, t) {
@@ -353,42 +655,51 @@ export class SistemaTrafico {
 
     this.matPintura = new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      roughness: 0.28,
-      metalness: 0.22,
+      roughness: 0.22,
+      metalness: 0.26,
       envMap,
-      envMapIntensity: 1.05,
+      envMapIntensity: 1.25,
     });
     this.matDetalle = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
-      roughness: 0.45,
-      metalness: 0.15,
+      roughness: 0.38,
+      metalness: 0.2,
       envMap,
-      envMapIntensity: 0.65,
+      envMapIntensity: 0.85,
+    });
+    this.matLuces = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      vertexColors: true,
     });
 
-    const gAuto = crearGeometriaAuto();
-    const gCam = crearGeometriaCamioneta();
-    const gMoto = crearGeometriaMoto();
-    this.modelos = [gAuto, gCam, gMoto];
+    this.modelos = [
+      crearGeometriaSedan(),
+      crearGeometriaCamioneta(),
+      crearGeometriaDeportivo(),
+      crearGeometriaMotoDelivery(),
+      crearGeometriaFurgon(),
+    ];
 
     this.mallas = this.modelos.map((m) => {
       const iPint = new THREE.InstancedMesh(m.carroceria, this.matPintura, this.capacidadMax);
       const iDet = new THREE.InstancedMesh(m.detalle, this.matDetalle, this.capacidadMax);
+      const iLuz = new THREE.InstancedMesh(m.luces, this.matLuces, this.capacidadMax);
       iPint.frustumCulled = false;
       iDet.frustumCulled = false;
+      iLuz.frustumCulled = false;
       iPint.castShadow = Boolean(calidad.sombras);
       iPint.receiveShadow = Boolean(calidad.sombras);
       iPint.count = 0;
       iDet.count = 0;
-      // Inicializar buffer instanceColor
+      iLuz.count = 0;
       _cTmp.setHex(0xffffff);
       for (let k = 0; k < this.capacidadMax; k++) {
         iPint.setColorAt(k, _cTmp);
       }
       if (iPint.instanceColor) iPint.instanceColor.needsUpdate = true;
-      this.grupo.add(iPint, iDet);
-      return { iPint, iDet, colores: new Uint32Array(this.capacidadMax) };
+      this.grupo.add(iPint, iDet, iLuz);
+      return { iPint, iDet, iLuz, colores: new Uint32Array(this.capacidadMax) };
     });
 
     this.carriles = [];
@@ -413,6 +724,12 @@ export class SistemaTrafico {
     this.matDetalle.needsUpdate = true;
   }
 
+  establecerLuces(nivelNoche) {
+    // Luces siempre nítidas de día y brillantes de noche
+    const brillo = 0.92 + Math.min(1, nivelNoche || 0) * 0.45;
+    this.matLuces.color.setRGB(brillo, brillo, brillo);
+  }
+
   cambiarCalidad(nuevaCalidad) {
     this.calidad = nuevaCalidad;
     this.objetivoActivos = nuevaCalidad.maxVehiculos ?? 36;
@@ -435,6 +752,7 @@ export class SistemaTrafico {
     for (const m of this.mallas) {
       m.iPint.count = 0;
       m.iDet.count = 0;
+      m.iLuz.count = 0;
     }
   }
 
@@ -477,7 +795,6 @@ export class SistemaTrafico {
 
             const ux = (bx - ax) / largo;
             const uz = (bz - az) / largo;
-            // Derecha en Colombia al avanzar en (ux, uz): (-uz, ux)
             const rx = -uz * off;
             const rz = ux * off;
 
@@ -530,7 +847,6 @@ export class SistemaTrafico {
     const sinRetorno = salidas.filter((c) => c.nodoFin !== actual.nodoIni);
     const pool = sinRetorno.length > 0 ? sinRetorno : salidas;
 
-    // Favorecer continuidad recta en avenidas (~65 %) permitiendo giros naturales (~35 %)
     let mejorRecto = null;
     let mejorDot = -2;
     for (let i = 0; i < pool.length; i++) {
@@ -548,7 +864,7 @@ export class SistemaTrafico {
 
   _crearVehiculoEnRed(focoX, focoZ, inicial = false) {
     if (this.carriles.length === 0) return null;
-    const minD2 = inicial ? 16 * 16 : 48 * 48;
+    const minD2 = inicial ? 14 * 14 : 44 * 44;
     const maxD2 = 260 * 260;
 
     for (let intento = 0; intento < 18; intento++) {
@@ -560,11 +876,10 @@ export class SistemaTrafico {
       const d2 = (x - focoX) ** 2 + (z - focoZ) ** 2;
       if (d2 < minD2 || d2 > maxD2) continue;
 
-      // No aparecer encima de otro vehículo ni dentro de edificio
       let ocupado = false;
       for (let j = 0; j < this.vehiculos.length; j++) {
         const o = this.vehiculos[j];
-        if ((o.x - x) ** 2 + (o.z - z) ** 2 < 8.5 * 8.5) {
+        if ((o.x - x) ** 2 + (o.z - z) ** 2 < 9.0 * 9.0) {
           ocupado = true;
           break;
         }
@@ -572,13 +887,27 @@ export class SistemaTrafico {
       if (ocupado) continue;
       if (this.mundo.puntoDentroDeEdificio(x, z, 0.9)) continue;
 
+      // Distribución realista GTA VI + Casanare: sedanes, 4×4, deportivos, motos delivery, furgones
       const rTipo = this._rand();
-      const tipo = rTipo < 0.52 ? 0 : rTipo < 0.80 ? 1 : 2;
-      const paleta =
-        tipo === 0 ? COLORES_AUTOS : tipo === 1 ? COLORES_CAMIONETAS : COLORES_MOTOS;
+      let tipo = 0;
+      let paleta = COLORES_SEDAN;
+      let radio = 1.6;
+      if (rTipo < 0.30) {
+        tipo = 0; paleta = COLORES_SEDAN; radio = 1.62;
+      } else if (rTipo < 0.54) {
+        tipo = 1; paleta = COLORES_CAMIONETA; radio = 1.92;
+      } else if (rTipo < 0.72) {
+        tipo = 2; paleta = COLORES_DEPORTIVO; radio = 1.72;
+      } else if (rTipo < 0.90) {
+        tipo = 3; paleta = COLORES_DELIVERY; radio = 0.92;
+      } else {
+        tipo = 4; paleta = COLORES_FURGON; radio = 2.05;
+      }
+
       const color = paleta[Math.floor(this._rand() * paleta.length)];
       const yaw = Math.atan2(-carril.ux, -carril.uz);
       const y = this.mundo.alturaTerreno(x, z);
+      const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo === 4 ? 0.86 : 1.0;
 
       return {
         tipo,
@@ -590,17 +919,14 @@ export class SistemaTrafico {
         z,
         yaw,
         pitch: 0,
-        vel: carril.velMax * (0.75 + this._rand() * 0.25),
-        factorVel: 0.86 + this._rand() * 0.26,
-        radio: tipo === 1 ? 1.85 : tipo === 0 ? 1.55 : 0.85,
+        vel: carril.velMax * boostTipo * (0.76 + this._rand() * 0.22),
+        factorVel: boostTipo * (0.86 + this._rand() * 0.24),
+        radio,
       };
     }
     return null;
   }
 
-  /**
-   * Evita que el jugador atraviese los vehículos del tráfico en modo a pie, bici o auto.
-   */
   resolverColisionJugador(x, z, radioJugador = 0.85) {
     let rx = x;
     let rz = z;
@@ -641,14 +967,14 @@ export class SistemaTrafico {
       for (const m of this.mallas) {
         m.iPint.count = 0;
         m.iDet.count = 0;
+        m.iLuz.count = 0;
       }
       return;
     }
 
-    // Poblar vehículos faltantes de forma gradual (hasta 4 por fotograma)
     let creados = 0;
-    const inicial = this.vehiculos.length < Math.min(8, this.objetivoActivos);
-    while (this.vehiculos.length < this.objetivoActivos && creados < (inicial ? 12 : 3)) {
+    const inicial = this.vehiculos.length < Math.min(10, this.objetivoActivos);
+    while (this.vehiculos.length < this.objetivoActivos && creados < (inicial ? 14 : 3)) {
       const nv = this._crearVehiculoEnRed(focoX, focoZ, inicial);
       if (!nv) break;
       this.vehiculos.push(nv);
@@ -669,33 +995,30 @@ export class SistemaTrafico {
       const fz = -Math.cos(v.yaw);
       let velDeseada = v.carril.velMax * v.factorVel;
 
-      // Reducir velocidad suavemente al aproximarse a una intersección
       const restante = v.carril.largo - v.s;
       if (restante < 6.5) {
         velDeseada *= 0.68 + (restante / 6.5) * 0.32;
       }
 
-      // Respetar distancia de seguimiento con vehículos adelante
       for (let j = 0; j < this.vehiculos.length; j++) {
         if (i === j) continue;
         const o = this.vehiculos[j];
         const dx = o.x - v.x;
         const dz = o.z - v.z;
         const d2 = dx * dx + dz * dz;
-        if (d2 > 13 * 13) continue;
+        if (d2 > 14 * 14) continue;
         const avance = dx * fx + dz * fz;
         if (avance <= 0.5) continue;
         const lat = Math.abs(-dx * fz + dz * fx);
-        if (lat < 1.95) {
-          if (avance < 5.6) {
+        if (lat < 2.05) {
+          if (avance < 6.0) {
             velDeseada = 0;
             break;
           }
-          velDeseada = Math.min(velDeseada, o.vel * ((avance - 5.2) / 7.5));
+          velDeseada = Math.min(velDeseada, o.vel * ((avance - 5.5) / 8.0));
         }
       }
 
-      // Frenar cortésmente ante el jugador si está en la vía
       if (jugador && velDeseada > 0) {
         const dxJ = jugador.x - v.x;
         const dzJ = jugador.z - v.z;
@@ -704,8 +1027,8 @@ export class SistemaTrafico {
           const avJ = dxJ * fx + dzJ * fz;
           const latJ = Math.abs(-dxJ * fz + dzJ * fx);
           if (avJ > 0.4 && latJ < 2.85) {
-            if (avJ < 6.2) velDeseada = 0;
-            else velDeseada = Math.min(velDeseada, velDeseada * ((avJ - 5.8) / 8.5));
+            if (avJ < 6.4) velDeseada = 0;
+            else velDeseada = Math.min(velDeseada, velDeseada * ((avJ - 6.0) / 8.5));
           }
         }
       }
@@ -746,8 +1069,8 @@ export class SistemaTrafico {
       v.pitch = THREE.MathUtils.lerp(v.pitch, pitchObj, Math.min(1, dt * 8));
     }
 
-    // Actualizar matrices e instanceColor por tipo de vehículo
-    const conteos = [0, 0, 0];
+    const nModelos = this.mallas.length;
+    const conteos = new Int32Array(nModelos);
     _esc.set(1, 1, 1);
 
     for (let i = 0; i < this.vehiculos.length; i++) {
@@ -765,6 +1088,7 @@ export class SistemaTrafico {
       const batch = this.mallas[idxM];
       batch.iPint.setMatrixAt(slot, _mat4);
       batch.iDet.setMatrixAt(slot, _mat4);
+      batch.iLuz.setMatrixAt(slot, _mat4);
       if (batch.colores[slot] !== v.color) {
         batch.colores[slot] = v.color;
         _cTmp.setHex(v.color);
@@ -773,13 +1097,16 @@ export class SistemaTrafico {
       }
     }
 
-    for (let m = 0; m < 3; m++) {
+    for (let m = 0; m < nModelos; m++) {
       const batch = this.mallas[m];
-      batch.iPint.count = conteos[m];
-      batch.iDet.count = conteos[m];
-      if (conteos[m] > 0) {
+      const c = conteos[m];
+      batch.iPint.count = c;
+      batch.iDet.count = c;
+      batch.iLuz.count = c;
+      if (c > 0) {
         batch.iPint.instanceMatrix.needsUpdate = true;
         batch.iDet.instanceMatrix.needsUpdate = true;
+        batch.iLuz.instanceMatrix.needsUpdate = true;
       }
     }
   }
@@ -789,9 +1116,11 @@ export class SistemaTrafico {
     for (const mod of this.modelos) {
       mod.carroceria.dispose();
       mod.detalle.dispose();
+      mod.luces.dispose();
     }
     this.matPintura.dispose();
     this.matDetalle.dispose();
+    this.matLuces.dispose();
     this.escena.remove(this.grupo);
   }
 }

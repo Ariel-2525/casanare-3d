@@ -62,53 +62,82 @@ export const AMBIENTES = {
   dia: {
     id: 'dia',
     nombre: 'Día claro',
-    cenit: 0x3278b8,
-    horizonte: 0xddebe6,
-    sueloCielo: 0x8ba17b,
-    colorSol: 0xfff3dc,
-    intensidadSol: 2.35,
+    cenit: 0x2674c0,
+    horizonte: 0xd9ecea,
+    sueloCielo: 0x89a07b,
+    colorSol: 0xfff4de,
+    intensidadSol: 2.4,
     dirSol: [0.56, 0.76, 0.33],
-    hemisferioCielo: 0xcfe7ff,
+    hemisferioCielo: 0xcbe8ff,
     hemisferioSuelo: 0x627351,
-    intensidadHemi: 0.92,
-    nieblaSuelo: 0xdceae3,
-    nieblaAerea: 0xd0e2e6,
-    exposicion: 1.05,
+    intensidadHemi: 0.94,
+    nieblaSuelo: 0xdbeae5,
+    nieblaAerea: 0xcde2e8,
+    exposicion: 1.06,
     luzFarola: 0.08,
+    luzNeon: 0.32,
+    luzVentana: 0.0,
+    esNoche: 0.0,
   },
   manana: {
     id: 'manana',
     nombre: 'Mañana',
-    cenit: 0x4586bf,
-    horizonte: 0xf3e4c9,
+    cenit: 0x3b84c4,
+    horizonte: 0xf6e3c6,
     sueloCielo: 0x9aa47b,
-    colorSol: 0xffe4b5,
-    intensidadSol: 2.25,
+    colorSol: 0xffe2b0,
+    intensidadSol: 2.3,
     dirSol: [0.78, 0.46, -0.42],
-    hemisferioCielo: 0xffe9cc,
+    hemisferioCielo: 0xffe8cb,
     hemisferioSuelo: 0x5d6e50,
-    intensidadHemi: 0.85,
-    nieblaSuelo: 0xeee1c9,
-    nieblaAerea: 0xdce2da,
-    exposicion: 1.04,
-    luzFarola: 0.25,
+    intensidadHemi: 0.88,
+    nieblaSuelo: 0xf0dfc6,
+    nieblaAerea: 0xdee3da,
+    exposicion: 1.05,
+    luzFarola: 0.28,
+    luzNeon: 0.45,
+    luzVentana: 0.05,
+    esNoche: 0.0,
   },
   atardecer: {
     id: 'atardecer',
     nombre: 'Atardecer',
-    cenit: 0x2d4a7a,
-    horizonte: 0xf1a86d,
-    sueloCielo: 0x6a5b4d,
-    colorSol: 0xffb36c,
-    intensidadSol: 2.4,
-    dirSol: [-0.82, 0.28, 0.50],
-    hemisferioCielo: 0xffc694,
-    hemisferioSuelo: 0x49443e,
-    intensidadHemi: 0.78,
-    nieblaSuelo: 0xe9b98c,
-    nieblaAerea: 0xd6b497,
-    exposicion: 1.02,
-    luzFarola: 2.2,
+    cenit: 0x2e235c,
+    horizonte: 0xff8d6a,
+    sueloCielo: 0x56394c,
+    colorSol: 0xffa058,
+    intensidadSol: 2.55,
+    dirSol: [-0.84, 0.22, 0.48],
+    hemisferioCielo: 0xff9ec2,
+    hemisferioSuelo: 0x3d3145,
+    intensidadHemi: 0.86,
+    nieblaSuelo: 0xe99888,
+    nieblaAerea: 0xc88aa0,
+    exposicion: 1.08,
+    luzFarola: 2.35,
+    luzNeon: 1.9,
+    luzVentana: 0.22,
+    esNoche: 0.18,
+  },
+  noche: {
+    id: 'noche',
+    nombre: 'Noche',
+    cenit: 0x070d20,
+    horizonte: 0x1b2444,
+    sueloCielo: 0x0b101e,
+    colorSol: 0x9cbcff,
+    intensidadSol: 0.68,
+    dirSol: [-0.45, 0.72, -0.52],
+    hemisferioCielo: 0x36508a,
+    hemisferioSuelo: 0x221b2b,
+    intensidadHemi: 0.72,
+    nieblaSuelo: 0x161f3a,
+    nieblaAerea: 0x131c36,
+    exposicion: 1.12,
+    luzFarola: 3.6,
+    luzNeon: 3.1,
+    luzVentana: 0.48,
+    esNoche: 1.0,
   },
 };
 
@@ -155,6 +184,7 @@ export function crearCieloLlanero() {
     uSuelo: { value: new THREE.Color(AMBIENTES.dia.sueloCielo) },
     uSolDir: { value: new THREE.Vector3(...AMBIENTES.dia.dirSol).normalize() },
     uSolColor: { value: new THREE.Color(AMBIENTES.dia.colorSol) },
+    uNoche: { value: 0.0 },
     uTiempo: { value: 0 },
   };
 
@@ -176,6 +206,7 @@ export function crearCieloLlanero() {
       uniform vec3 uSuelo;
       uniform vec3 uSolDir;
       uniform vec3 uSolColor;
+      uniform float uNoche;
       uniform float uTiempo;
       varying vec3 vDir;
 
@@ -183,28 +214,38 @@ export function crearCieloLlanero() {
         vec3 d = normalize(vDir);
         float h = d.y;
 
-        float tCielo = pow(clamp(h, 0.0, 1.0), 0.56);
+        float tCielo = pow(clamp(h, 0.0, 1.0), 0.54);
         vec3 col = mix(uHorizonte, uCenit, tCielo);
 
         if (h < 0.0) {
           col = mix(uHorizonte, uSuelo, clamp(-h * 3.5, 0.0, 1.0));
         }
 
+        // Resplandor solar / lunar y banda cálida tropical en horizonte
         float dotSol = max(dot(d, normalize(uSolDir)), 0.0);
-        float halo = pow(dotSol, 7.0) * 0.34;
-        float corona = pow(dotSol, 64.0) * 0.62;
-        float disco = smoothstep(0.9985, 0.9994, dotSol);
-        col += uSolColor * (halo + corona + disco * 1.35);
+        float halo = pow(dotSol, 6.0) * mix(0.38, 0.14, uNoche);
+        float corona = pow(dotSol, 58.0) * mix(0.68, 0.25, uNoche);
+        float disco = smoothstep(0.9984, 0.9993, dotSol);
+        col += uSolColor * (halo + corona + disco * mix(1.45, 0.95, uNoche));
 
-        // Nubes cúmulo ligeras y suaves sin bucles pesados por píxel
-        if (h > 0.05) {
-          vec2 p = d.xz / (h + 0.22) * 1.4 + vec2(uTiempo * 0.004, uTiempo * 0.0015);
+        // Estrellas sutiles en modo Noche Neón (sin bucles costosos)
+        if (uNoche > 0.25 && h > 0.08) {
+          vec2 sg = floor(d.xz / (h + 0.35) * 95.0);
+          float sr = fract(sin(dot(sg, vec2(127.1, 311.7))) * 43758.5453);
+          float estrella = step(0.992, sr) * smoothstep(0.08, 0.32, h) * uNoche;
+          col += vec3(0.85, 0.92, 1.0) * estrella * 0.72;
+        }
+
+        // Nubes cúmulo tropicales iluminadas por el atardecer o la luna
+        if (h > 0.04) {
+          vec2 p = d.xz / (h + 0.22) * 1.45 + vec2(uTiempo * 0.004, uTiempo * 0.0015);
           float w1 = sin(p.x * 1.7 + sin(p.y * 1.3)) * cos(p.y * 1.5 - cos(p.x * 1.1));
           float w2 = sin(p.x * 3.1 - p.y * 2.4) * 0.45;
           float n = (w1 + w2) * 0.5 + 0.5;
-          float nube = smoothstep(0.56, 0.88, n) * smoothstep(0.05, 0.24, h) * (1.0 - smoothstep(0.68, 0.96, h) * 0.45);
-          vec3 colNube = mix(vec3(0.98, 0.97, 0.95), uSolColor, 0.26 + halo * 0.45);
-          col = mix(col, colNube, nube * 0.46);
+          float nube = smoothstep(0.55, 0.87, n) * smoothstep(0.04, 0.22, h) * (1.0 - smoothstep(0.68, 0.96, h) * 0.45);
+          vec3 baseNube = mix(vec3(0.98, 0.96, 0.95), vec3(0.16, 0.21, 0.34), uNoche);
+          vec3 colNube = mix(baseNube, uSolColor, 0.28 + halo * 0.52);
+          col = mix(col, colNube, nube * mix(0.48, 0.28, uNoche));
         }
 
         gl_FragColor = vec4(col, 1.0);
@@ -230,6 +271,7 @@ export function generarEntornoPMREM(renderizador, ambiente) {
   cielo.uniforms.uSuelo.value.setHex(ambiente.sueloCielo);
   cielo.uniforms.uSolDir.value.set(...ambiente.dirSol).normalize();
   cielo.uniforms.uSolColor.value.setHex(ambiente.colorSol);
+  cielo.uniforms.uNoche.value = ambiente.esNoche ?? 0.0;
   escenaEnv.add(cielo.mesh);
 
   const rt = pmrem.fromScene(escenaEnv, 0.035);

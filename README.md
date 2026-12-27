@@ -12,14 +12,17 @@ El proyecto es completamente independiente y estático: no utiliza Google Maps, 
   - **Andenes continuos con losetas de concreto y sardinel elevado**, acoplados al borde exacto de la calzada y a manzanas pavimentadas sin brechas.
   - **Depuración vial automática**: las fachadas se ajustan al paramento para evitar edificaciones atravesadas sobre las calles.
   - **Fachadas arquitectónicas HD** (atlas 1024 px con 4 variantes residenciales y 4 comerciales), orientación hacia la vía, muros medianeros limpios, marquesinas 3D, reflejos en vidrios y cubiertas variadas (teja de barro con cumbrera, zinc acanalado y losa moderna con parapeto y equipos de azotea).
-  - **Iluminación dinámica del Llano**: domo de cielo atmosférico con nubes y selector de ambiente en escritorio (`Día`, `Mañana`, `Atardecer`), con encendido progresivo de farolas urbanas.
-- **Ciudad viva (tráfico y peatones instanciados)**:
-  - **Tráfico vehicular autónomo** sobre carriles reales por la derecha (sedanes, taxis amarillos, camionetas 4×4 llaneras y motocicletas) con distancia de seguimiento y frenado ante el jugador.
-  - **Peatones animados** caminando por andenes y senderos de parques con vestimenta variada y sombreros llaneros.
+  - **Iluminación y atmósfera tropical estilo GTA VI**: domo de cielo atmosférico con nubes y estrellas nocturnas, más selector de ambiente en escritorio (`Día`, `Mañana`, `Atardecer` carmesí/dorado y `Noche` neón) con encendido de farolas, ventanas luminosas, tótems neón y faros volumétricos.
+- **Escenas urbanas y zonas de repartidores a domicilio**:
+  - **Estaciones de repartidores (`DOMICILIOS · ZONA REPARTIDORES · EXPRESS 24H`)** en andenes urbanos con marquesina iluminada, casilleros inteligentes de entrega, motos térmicas estacionadas y domiciliario.
+  - **Mobiliario urbano vivo**: semáforos modernos en intersecciones con pasos cebra, paraderos de bus acristalados, terrazas con sombrillas tropicales en plazas y parques, tótems luminosos neón e hidrantes en esquinas.
+- **Ciudad viva (tráfico y peatones instanciados de alta definición)**:
+  - **Flota vehicular de 5 arquetipos esculpidos** con pintura `clearcoat`, vidrios reflectantes, placas y luces LED circulando por carriles reales: sedanes fastback (incluidos taxis amarillos), camionetas 4×4 doble cabina, deportivos coupé con alerón GT, **motos de repartidores a domicilio** con maleta térmica y casco, y furgones/busetas urbanas modernas.
+  - **Peatones y repartidores a pie** con anatomía estilizada, cinco tonos naturales de piel, peinados variados, gafas de sol, sombreros llaneros, mochilas y domiciliarios con maleta térmica de reparto.
 - **Modo Explorador** en tercera persona sobre calles reales, con cuatro formas de desplazamiento procedurales y tres vistas de cámara (`Seguimiento`, `Cercana`, `Panorámica`, tecla `C`):
-  - **A pie**: llanero con sombrero, liquiliqui y pañuelo (`7,2 m/s`, `Mayús` para correr).
+  - **A pie**: llanero contemporáneo esculpido con sombrero, gafas aviador, liquiliqui con bolsillos, pañuelo, reloj y botas (`7,2 m/s`, `Mayús` para correr).
   - **Bicicleta**: llanero pedaleando (`12,5 m/s`).
-  - **Spark GT blanco**: carrocería esculpida, cabina acristalada, dirección suave, faros LED y ruedas giratorias (`20 m/s`).
+  - **Spark GT blanco**: carrocería esculpida con cabina polarizada semitransparente que deja ver tablero, pantalla central, volante, asientos y conductor, barras de techo, doble escape cromado, luces LED y conos luminosos nocturnos (`20 m/s`).
   - **Avioneta**: vuelo entre `16` y `220 m` sobre el terreno (`36 m/s`), con hélice giratoria e inclinación al virar.
 - **Visor aéreo** con `OrbitControls`, arrastre natural del mapa, órbita, zoom, recentrado al norte geográfico (`-Z`), inspección de edificios y descenso suave a la calle con doble clic o doble toque.
 - **Inspección de edificios** con resaltado sobre el techo y ficha con nombre (si OpenStreetMap lo trae), uso, altura (indicando si es estimada), pisos estimados, área aproximada en m², municipio, coordenadas, fuente y botón **Explorar aquí**.

@@ -1073,6 +1073,122 @@ function texturaFachadaIndustrial(anisotropia) {
   return { mapa, rugosidad: null, relieve: null };
 }
 
+function texturaLetreroDomicilios(anisotropia) {
+  return crearCanvasTex(
+    512,
+    128,
+    (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, '#131b26');
+      g.addColorStop(1, '#1d2736');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // Marco luminoso naranja neón
+      ctx.strokeStyle = '#ff6a1f';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+
+      // Pastilla izquierda con ícono de caja de domicilios
+      ctx.fillStyle = '#ff621f';
+      ctx.fillRect(24, 24, 84, 80);
+      ctx.fillStyle = '#fff5ea';
+      ctx.fillRect(42, 42, 48, 44);
+      ctx.fillStyle = '#ff621f';
+      ctx.fillRect(58, 42, 16, 16);
+
+      // Tipografía moderna estilo GTA VI / punto express
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 44px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('DOMICILIOS', 128, 54);
+
+      ctx.fillStyle = '#38e8df';
+      ctx.font = '700 18px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.fillText('ZONA REPARTIDORES · EXPRESS 24H', 130, 94);
+    },
+    {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      anisotropia,
+    }
+  );
+}
+
+function texturaTotemNeon(anisotropia) {
+  return crearCanvasTex(
+    256,
+    512,
+    (ctx, w, h) => {
+      // Degradado atardecer tropical estilo Vice / Llano
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#1d1442');
+      g.addColorStop(0.45, '#7e2468');
+      g.addColorStop(0.78, '#ff6e54');
+      g.addColorStop(1, '#181e2c');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // Sol tropical en rayas retro-modernas
+      ctx.fillStyle = '#ffd15c';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, 210, 68, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#b43a68';
+      for (let y = 215; y < 275; y += 14) {
+        ctx.fillRect(40, y, w - 80, 5);
+      }
+
+      // Silueta estilizada de palmas llaneras
+      ctx.fillStyle = '#120e24';
+      ctx.fillRect(0, 295, w, h - 295);
+      ctx.strokeStyle = '#120e24';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(64, 300);
+      ctx.quadraticCurveTo(78, 220, 92, 165);
+      ctx.stroke();
+      for (let a = -2.2; a <= 1.2; a += 0.65) {
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(92, 165);
+        ctx.quadraticCurveTo(92 + Math.cos(a) * 35, 152 + Math.sin(a) * 20, 92 + Math.cos(a) * 58, 178 + Math.sin(a) * 32);
+        ctx.stroke();
+      }
+
+      // Franjas de neón cian y magenta
+      ctx.strokeStyle = '#33f0e8';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(10, 10, w - 20, h - 20);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 30px system-ui, sans-serif';
+      ctx.fillText('CASANARE', w * 0.5, 68);
+      ctx.fillStyle = '#33f0e8';
+      ctx.font = '800 18px system-ui, sans-serif';
+      ctx.fillText('VIVE EL LLANO', w * 0.5, 106);
+
+      ctx.fillStyle = '#ff92c2';
+      ctx.font = '800 22px system-ui, sans-serif';
+      ctx.fillText('CAFÉ · CULTURA', w * 0.5, 355);
+      ctx.fillStyle = '#ffd666';
+      ctx.font = '700 17px system-ui, sans-serif';
+      ctx.fillText('DOMICILIOS 24H', w * 0.5, 400);
+
+      ctx.fillStyle = '#33f0e8';
+      ctx.fillRect(42, 442, w - 84, 5);
+    },
+    {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      anisotropia,
+    }
+  );
+}
+
 function texturaSombraContacto() {
   return crearCanvasTex(
     128,
@@ -1133,6 +1249,8 @@ export function crearBancoTexturas(anisotropia = 8) {
     fachadaEquipamientoRug: fe.rugosidad,
     fachadaEquipamientoRel: fe.relieve,
     fachadaIndustrial: fi.mapa,
+    letreroDomicilios: texturaLetreroDomicilios(anisotropia),
+    totemNeon: texturaTotemNeon(anisotropia),
     sombraContacto: texturaSombraContacto(),
   };
 }

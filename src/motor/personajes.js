@@ -55,31 +55,39 @@ function crearLlanero(texSombra, opciones = {}) {
   const { enBicicleta = false } = opciones;
   const grupo = new THREE.Group();
 
-  const mPiel = matPbr(0xd69b72, { roughness: 0.62 });
-  const mCabello = matPbr(0x231b16, { roughness: 0.78 });
-  const mLiqui = matPbr(0xf6f1e4, { roughness: 0.56 });
-  const mPantalon = matPbr(0x22362d, { roughness: 0.76 });
-  const mCinturon = matPbr(0x3a2416, { roughness: 0.45 });
-  const mBota = matPbr(0x472a18, { roughness: 0.38, metalness: 0.08 });
-  const mPanuelo = matPbr(0xc9352b, { roughness: 0.58 });
-  const mSombrero = matPbr(0xecd9ac, { roughness: 0.74 });
-  const mCinta = matPbr(0x1f1916, { roughness: 0.52 });
-  const mOro = matPbr(0xe8b948, { roughness: 0.24, metalness: 0.82 });
-  const mOjo = matPbr(0x1b1614, { roughness: 0.2, metalness: 0.1 });
+  const mPiel = matPbr(0xd69b72, { roughness: 0.56 });
+  const mCabello = matPbr(0x1f1712, { roughness: 0.72 });
+  const mLiqui = matPbr(0xf7f2e6, { roughness: 0.52 });
+  const mLiquiDetalle = matPbr(0xe8dfc8, { roughness: 0.58 });
+  const mPantalon = matPbr(0x1f352e, { roughness: 0.74 });
+  const mCinturon = matPbr(0x3a2315, { roughness: 0.42 });
+  const mBota = matPbr(0x472816, { roughness: 0.34, metalness: 0.1 });
+  const mSuela = matPbr(0x181514, { roughness: 0.85 });
+  const mPanuelo = matPbr(0xd4352c, { roughness: 0.54 });
+  const mSombrero = matPbr(0xeee0ba, { roughness: 0.7 });
+  const mCinta = matPbr(0x1c1714, { roughness: 0.48 });
+  const mOro = matPbr(0xedc04d, { roughness: 0.2, metalness: 0.88 });
+  const mLente = new THREE.MeshPhysicalMaterial({
+    color: 0x101822,
+    metalness: 0.35,
+    roughness: 0.06,
+    clearcoat: 1.0,
+    envMapIntensity: 1.85,
+  });
 
   if (!enBicicleta) {
-    grupo.add(crearSombraPiso(texSombra, 0.56, 0.56));
+    grupo.add(crearSombraPiso(texSombra, 0.58, 0.58));
   }
 
   const cuerpo = new THREE.Group();
   grupo.add(cuerpo);
 
-  // Piernas articuladas (muslo + rodilla + pantorrilla + bota estilizada)
+  // Piernas articuladas con suela y tacón de bota
   const crearPierna = (xOff) => {
     const cadera = new THREE.Group();
     cadera.position.set(xOff, 0.94, 0);
 
-    const muslo = new THREE.Mesh(new THREE.CapsuleGeometry(0.092, 0.31, 6, 12), mPantalon);
+    const muslo = new THREE.Mesh(new THREE.CapsuleGeometry(0.094, 0.31, 6, 12), mPantalon);
     muslo.position.y = -0.22;
     cadera.add(muslo);
 
@@ -87,14 +95,16 @@ function crearLlanero(texSombra, opciones = {}) {
     rodilla.position.set(0, -0.44, 0);
     cadera.add(rodilla);
 
-    const pantorrilla = new THREE.Mesh(new THREE.CapsuleGeometry(0.076, 0.24, 6, 12), mPantalon);
+    const pantorrilla = new THREE.Mesh(new THREE.CapsuleGeometry(0.077, 0.24, 6, 12), mPantalon);
     pantorrilla.position.y = -0.17;
-    const canaBota = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.074, 0.22, 10), mBota);
+    const canaBota = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.075, 0.22, 10), mBota);
     canaBota.position.y = -0.34;
-    const pie = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.14, 5, 10), mBota);
+    const pie = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.15, 5, 10), mBota);
     pie.rotation.x = Math.PI / 2;
     pie.position.set(0, -0.45, -0.055);
-    rodilla.add(pantorrilla, canaBota, pie);
+    const suela = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.032, 0.26), mSuela);
+    suela.position.set(0, -0.495, -0.052);
+    rodilla.add(pantorrilla, canaBota, pie, suela);
 
     return { cadera, rodilla };
   };
@@ -103,44 +113,56 @@ function crearLlanero(texSombra, opciones = {}) {
   const piernaDer = crearPierna(0.13);
   cuerpo.add(piernaIzq.cadera, piernaDer.cadera);
 
-  // Pelvis y torso estilizado (liquiliqui entallado)
-  const caderaBase = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), mPantalon);
-  caderaBase.scale.set(1.16, 0.65, 0.78);
-  caderaBase.position.y = 0.95;
+  // Pelvis y torso estilizado (liquiliqui entallado con bolsillos y puños)
+  const caderaBase = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), mPantalon);
+  caderaBase.scale.set(1.02, 0.56, 0.62);
+  caderaBase.position.y = 0.91;
   cuerpo.add(caderaBase);
 
   const torsoGrupo = new THREE.Group();
   torsoGrupo.position.y = 1.0;
   cuerpo.add(torsoGrupo);
 
-  const chaqueta = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.175, 0.56, 14), mLiqui);
-  chaqueta.scale.set(1.18, 1, 0.68);
+  const chaqueta = new THREE.Mesh(new THREE.CylinderGeometry(0.218, 0.176, 0.56, 16), mLiqui);
+  chaqueta.scale.set(1.18, 1, 0.69);
   chaqueta.position.y = 0.30;
   torsoGrupo.add(chaqueta);
 
-  const faldon = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.205, 0.16, 14), mLiqui);
-  faldon.scale.set(1.18, 1, 0.70);
-  faldon.position.y = -0.02;
+  const faldon = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.212, 0.19, 16), mLiqui);
+  faldon.scale.set(1.18, 1, 0.72);
+  faldon.position.y = -0.035;
   torsoGrupo.add(faldon);
 
-  // Cinturón con hebilla dorada y botones del liquiliqui
-  const cinturon = new THREE.Mesh(new THREE.CylinderGeometry(0.184, 0.184, 0.055, 14), mCinturon);
+  // Bolsillos de pecho y solapa central
+  for (const s of [-0.11, 0.11]) {
+    const bolsillo = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.105, 0.022), mLiquiDetalle);
+    bolsillo.position.set(s, 0.42, -0.142);
+    bolsillo.rotation.y = -s * 1.4;
+    const tapaBols = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.026, 0.028), mLiqui);
+    tapaBols.position.set(s, 0.465, -0.146);
+    tapaBols.rotation.y = -s * 1.4;
+    torsoGrupo.add(bolsillo, tapaBols);
+  }
+
+  // Cinturón con hebilla dorada esculpida y botones
+  const cinturon = new THREE.Mesh(new THREE.CylinderGeometry(0.186, 0.186, 0.058, 16), mCinturon);
   cinturon.scale.set(1.18, 1, 0.72);
   cinturon.position.y = 0.04;
-  const hebilla = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.06, 0.03), mOro);
-  hebilla.position.set(0, 0.04, -0.135);
+  const hebilla = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.064, 0.032), mOro);
+  hebilla.position.set(0, 0.04, -0.136);
   torsoGrupo.add(cinturon, hebilla);
 
   for (let i = 0; i < 4; i++) {
     const boton = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 8), mOro);
-    boton.position.set(0, 0.49 - i * 0.11, -0.145);
+    boton.position.set(0, 0.49 - i * 0.11, -0.148);
     torsoGrupo.add(boton);
   }
 
-  // Hombros redondeados y cuello Mao
+  // Hombros redondeados integrados al torso y cuello Mao
   for (const s of [-1, 1]) {
-    const hombro = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), mLiqui);
-    hombro.position.set(s * 0.24, 0.54, 0);
+    const hombro = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 10), mLiqui);
+    hombro.scale.set(1.0, 0.96, 0.92);
+    hombro.position.set(s * 0.205, 0.54, 0);
     torsoGrupo.add(hombro);
   }
 
@@ -150,18 +172,18 @@ function crearLlanero(texSombra, opciones = {}) {
   cuelloPiel.position.y = 0.67;
   torsoGrupo.add(cuelloChaq, cuelloPiel);
 
-  // Pañuelo llanero con lazo y caída suave
+  // Pañuelo llanero con caída elegante
   const aroPanuelo = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.026, 8, 16), mPanuelo);
   aroPanuelo.rotation.x = Math.PI / 2;
   aroPanuelo.position.set(0, 0.61, 0);
-  const puntaPanuelo = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.21, 6), mPanuelo);
+  const puntaPanuelo = new THREE.Mesh(new THREE.ConeGeometry(0.112, 0.22, 7), mPanuelo);
   puntaPanuelo.rotation.x = Math.PI - 0.18;
   puntaPanuelo.scale.set(1.15, 1, 0.42);
-  puntaPanuelo.position.set(0, 0.50, -0.135);
+  puntaPanuelo.position.set(0, 0.50, -0.136);
   torsoGrupo.add(aroPanuelo, puntaPanuelo);
 
-  // Brazos articulados
-  const crearBrazo = (xOff) => {
+  // Brazos articulados con reloj metálico en muñeca izquierda
+  const crearBrazo = (xOff, conReloj = false) => {
     const hombro = new THREE.Group();
     hombro.position.set(xOff, 0.54, 0);
     const sup = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.22, 6, 10), mLiqui);
@@ -172,40 +194,77 @@ function crearLlanero(texSombra, opciones = {}) {
     codo.position.set(0, -0.29, 0);
     hombro.add(codo);
 
-    const ante = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.20, 6, 10), mLiqui);
-    ante.position.y = -0.13;
-    const mano = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 10), mPiel);
-    mano.scale.set(0.85, 1.1, 0.85);
-    mano.position.y = -0.27;
+    const ante = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.19, 6, 10), mLiqui);
+    ante.position.y = -0.125;
+    const mano = new THREE.Mesh(new THREE.SphereGeometry(0.054, 10, 10), mPiel);
+    mano.scale.set(0.84, 1.12, 0.82);
+    mano.position.y = -0.268;
     codo.add(ante, mano);
+
+    if (conReloj) {
+      const correa = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.028, 10), mOro);
+      correa.position.y = -0.215;
+      codo.add(correa);
+    }
 
     return { hombro, codo };
   };
-  const brazoIzq = crearBrazo(-0.275);
-  const brazoDer = crearBrazo(0.275);
+  const brazoIzq = crearBrazo(-0.255, true);
+  const brazoDer = crearBrazo(0.255, false);
   torsoGrupo.add(brazoIzq.hombro, brazoDer.hombro);
 
-  // Cabeza esculpida y sombrero llanero con ala curva (LatheGeometry)
+  // Cabeza esculpida estilo GTA VI (orejas, nariz, barba discreta, gafas aviador y sombrero llanero)
   const cabezaGrupo = new THREE.Group();
   cabezaGrupo.position.y = 0.82;
   torsoGrupo.add(cabezaGrupo);
 
-  const craneo = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 14), mPiel);
-  craneo.scale.set(0.94, 1.08, 0.98);
+  const craneo = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 14), mPiel);
+  craneo.scale.set(0.94, 1.09, 0.98);
   cabezaGrupo.add(craneo);
 
-  const cabello = new THREE.Mesh(
-    new THREE.SphereGeometry(0.159, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58),
+  // Mandíbula / nariz / orejas
+  const nariz = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.048, 6), mPiel);
+  nariz.rotation.x = -Math.PI * 0.42;
+  nariz.position.set(0, -0.005, -0.155);
+  const barba = new THREE.Mesh(
+    new THREE.SphereGeometry(0.148, 14, 10, 0, Math.PI * 2, Math.PI * 0.58, Math.PI * 0.34),
     mCabello
   );
-  cabello.rotation.x = 0.25;
-  cabello.position.set(0, 0.02, 0.015);
+  barba.scale.set(0.92, 1.02, 0.96);
+  barba.position.set(0, -0.018, -0.012);
+  cabezaGrupo.add(nariz, barba);
+
+  for (const s of [-1, 1]) {
+    const oreja = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), mPiel);
+    oreja.scale.set(0.55, 1.15, 0.8);
+    oreja.position.set(s * 0.145, 0.005, 0.0);
+    cabezaGrupo.add(oreja);
+  }
+
+  const cabello = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    mCabello
+  );
+  cabello.rotation.x = 0.26;
+  cabello.position.set(0, 0.024, 0.015);
   cabezaGrupo.add(cabello);
 
-  for (const s of [-0.052, 0.052]) {
-    const ojo = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), mOjo);
-    ojo.position.set(s, 0.015, -0.142);
-    cabezaGrupo.add(ojo);
+  // Gafas aviador con marco dorado y lentes oscuros reflectantes (toque Vice/Llano)
+  const puenteGafas = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.012, 0.014), mOro);
+  puenteGafas.position.set(0, 0.028, -0.155);
+  cabezaGrupo.add(puenteGafas);
+  for (const s of [-1, 1]) {
+    const lente = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.014, 12), mLente);
+    lente.rotation.x = Math.PI / 2;
+    lente.scale.set(1.12, 1, 0.85);
+    lente.position.set(s * 0.056, 0.022, -0.152);
+    const aro = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.006, 6, 14), mOro);
+    aro.scale.set(1.12, 0.85, 1);
+    aro.position.set(s * 0.056, 0.022, -0.154);
+    const patilla = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.01, 0.14), mOro);
+    patilla.position.set(s * 0.108, 0.026, -0.085);
+    patilla.rotation.y = -s * 0.22;
+    cabezaGrupo.add(lente, aro, patilla);
   }
 
   // Sombrero pelo e' guama con perfil torneado y curvatura lateral elegante
@@ -219,7 +278,6 @@ function crearLlanero(texSombra, opciones = {}) {
     new THREE.Vector2(0.425, 0.052),
   ];
   const geoSombrero = new THREE.LatheGeometry(perfilSombrero, 24);
-  // Elevar suavemente los laterales del ala como un sombrero llanero real
   const posS = geoSombrero.attributes.position;
   for (let i = 0; i < posS.count; i++) {
     const x = posS.getX(i);
@@ -235,17 +293,19 @@ function crearLlanero(texSombra, opciones = {}) {
   geoSombrero.computeVertexNormals();
 
   const sombrero = new THREE.Group();
-  sombrero.position.set(0, 0.10, 0.005);
+  sombrero.position.set(0, 0.102, 0.005);
   sombrero.rotation.x = -0.07;
   const copaYAla = new THREE.Mesh(geoSombrero, mSombrero);
   copaYAla.material.side = THREE.DoubleSide;
-  const cinta = new THREE.Mesh(new THREE.CylinderGeometry(0.183, 0.191, 0.042, 20), mCinta);
+  const cinta = new THREE.Mesh(new THREE.CylinderGeometry(0.183, 0.191, 0.044, 20), mCinta);
   cinta.position.y = 0.036;
-  sombrero.add(copaYAla, cinta);
+  const brocheSomb = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.022, 0.012), mOro);
+  brocheSomb.position.set(-0.185, 0.038, -0.02);
+  sombrero.add(copaYAla, cinta, brocheSomb);
   cabezaGrupo.add(sombrero);
 
   grupo.traverse((o) => {
-    if (o.isMesh && o.material !== mOjo) {
+    if (o.isMesh && o.material !== mLente) {
       o.castShadow = true;
       o.receiveShadow = true;
     }
@@ -263,7 +323,7 @@ function crearLlanero(texSombra, opciones = {}) {
   return {
     grupo,
     animar(dt, velocidad, tiempo) {
-      const mov = Math.min(1.25, Math.abs(velocidad) / 7.0);
+      const mov = Math.min(1.5, Math.abs(velocidad) / 7.0);
       if (enBicicleta) {
         const fase = tiempo * (mov > 0.04 ? 8.5 : 1.8);
         const amp = mov > 0.04 ? 0.55 : 0.04;
@@ -274,24 +334,25 @@ function crearLlanero(texSombra, opciones = {}) {
         return;
       }
 
-      const fase = tiempo * (mov > 0.04 ? 8.8 + mov * 1.4 : 2.1);
-      const amp = Math.min(0.75, mov * 0.62);
+      const fase = tiempo * (mov > 0.04 ? 8.8 + mov * 1.8 : 2.0);
+      const amp = Math.min(0.82, mov * 0.62);
       const s = Math.sin(fase);
       const c = Math.cos(fase);
 
       piernaIzq.cadera.rotation.x = s * amp;
       piernaDer.cadera.rotation.x = -s * amp;
-      piernaIzq.rodilla.rotation.x = mov > 0.04 ? -Math.max(0, -c) * amp * 0.95 : 0;
-      piernaDer.rodilla.rotation.x = mov > 0.04 ? -Math.max(0, c) * amp * 0.95 : 0;
+      piernaIzq.rodilla.rotation.x = mov > 0.04 ? -Math.max(0, -c) * amp * 0.98 : 0;
+      piernaDer.rodilla.rotation.x = mov > 0.04 ? -Math.max(0, c) * amp * 0.98 : 0;
 
-      brazoIzq.hombro.rotation.x = -s * amp * 0.72;
-      brazoDer.hombro.rotation.x = s * amp * 0.72;
-      brazoIzq.codo.rotation.x = mov > 0.04 ? 0.22 + Math.max(0, -s) * 0.35 : 0.08;
-      brazoDer.codo.rotation.x = mov > 0.04 ? 0.22 + Math.max(0, s) * 0.35 : 0.08;
+      brazoIzq.hombro.rotation.x = -s * amp * 0.78;
+      brazoDer.hombro.rotation.x = s * amp * 0.78;
+      brazoIzq.codo.rotation.x = mov > 0.04 ? 0.24 + Math.max(0, -s) * 0.42 : 0.1;
+      brazoDer.codo.rotation.x = mov > 0.04 ? 0.24 + Math.max(0, s) * 0.42 : 0.1;
 
-      torsoGrupo.rotation.y = s * mov * 0.08;
-      torsoGrupo.rotation.x = -mov * 0.07;
-      cuerpo.position.y = mov > 0.04 ? Math.abs(s) * 0.065 : Math.sin(fase) * 0.012;
+      torsoGrupo.rotation.y = s * Math.min(1.1, mov) * 0.085;
+      torsoGrupo.rotation.x = -Math.min(1.3, mov) * 0.085;
+      cabezaGrupo.rotation.y = mov < 0.04 ? Math.sin(tiempo * 0.75) * 0.16 : -s * 0.04;
+      cuerpo.position.y = mov > 0.04 ? Math.abs(s) * 0.068 : Math.sin(fase) * 0.012;
     },
   };
 }
@@ -439,12 +500,21 @@ function crearSparkGT(texSombra) {
     envMapIntensity: 1.4,
   });
   const mVidrio = new THREE.MeshPhysicalMaterial({
-    color: 0x16242f,
-    metalness: 0.15,
+    color: 0x162634,
+    metalness: 0.14,
     roughness: 0.05,
     clearcoat: 1.0,
     clearcoatRoughness: 0.03,
-    envMapIntensity: 1.75,
+    envMapIntensity: 1.85,
+    transparent: true,
+    opacity: 0.72,
+  });
+  const mInterior = matPbr(0x1b1e23, { roughness: 0.85 });
+  const mPantalla = new THREE.MeshStandardMaterial({
+    color: 0x5be2ff,
+    emissive: 0x2ec8f0,
+    emissiveIntensity: 1.1,
+    roughness: 0.2,
   });
   const mNegroBrillo = new THREE.MeshPhysicalMaterial({
     color: 0x1b2025,
@@ -454,34 +524,76 @@ function crearSparkGT(texSombra) {
   });
   const mCromo = matPbr(0xe4e9ed, { roughness: 0.14, metalness: 0.94 });
   const mCaucho = matPbr(0x1c2024, { roughness: 0.88, metalness: 0.02 });
-  const mCaliper = matPbr(0xc92a24, { roughness: 0.3, metalness: 0.4 });
+  const mCaliper = matPbr(0xd42b24, { roughness: 0.3, metalness: 0.45 });
   const mFaro = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    emissive: 0xfff4cc,
-    emissiveIntensity: 1.8,
+    emissive: 0xfff5d4,
+    emissiveIntensity: 1.9,
     roughness: 0.1,
   });
   const mDrl = new THREE.MeshStandardMaterial({
     color: 0xeef8ff,
     emissive: 0xdaf2ff,
-    emissiveIntensity: 2.2,
+    emissiveIntensity: 2.3,
     roughness: 0.1,
   });
   const mStop = new THREE.MeshStandardMaterial({
-    color: 0xd9251e,
-    emissive: 0xc91b14,
-    emissiveIntensity: 1.15,
+    color: 0xe4251e,
+    emissive: 0xd91b14,
+    emissiveIntensity: 1.35,
     roughness: 0.14,
+  });
+
+  // Textura procedural de cono luminoso suave (sin bordes rectangulares en el asfalto)
+  const canvasHaz = document.createElement('canvas');
+  canvasHaz.width = 128;
+  canvasHaz.height = 256;
+  const ctxHaz = canvasHaz.getContext('2d');
+  ctxHaz.clearRect(0, 0, 128, 256);
+  const imgData = ctxHaz.createImageData(128, 256);
+  const data = imgData.data;
+  for (let py = 0; py < 256; py++) {
+    // v=0 cerca del faro (y=255), v=1 extremo lejano del haz (y=0)
+    const v = 1 - py / 255;
+    // Ancho del cono se abre progresivamente al alejarse del faro
+    const medioAncho = 0.10 + v * 0.38;
+    // Atenuación longitudinal suave con entrada suave en los primeros px junto al faro
+    const entrada = Math.min(1, v / 0.08);
+    const caida = Math.pow(1 - v, 1.55);
+    const longAlpha = entrada * caida;
+    for (let px = 0; px < 128; px++) {
+      const dx = Math.abs(px / 127 - 0.5) / medioAncho;
+      const lat = dx >= 1 ? 0 : Math.pow(1 - dx * dx, 2.2);
+      const a = Math.max(0, Math.min(1, lat * longAlpha));
+      const idx = (py * 128 + px) * 4;
+      data[idx] = 255;
+      data[idx + 1] = 242;
+      data[idx + 2] = 200;
+      data[idx + 3] = Math.round(a * 255);
+    }
+  }
+  ctxHaz.putImageData(imgData, 0, 0);
+  const texHaz = new THREE.CanvasTexture(canvasHaz);
+  texHaz.colorSpace = THREE.SRGBColorSpace;
+
+  const mHazLuz = new THREE.MeshBasicMaterial({
+    map: texHaz,
+    color: 0xfff3cc,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
   });
 
   // Carrocería baja aerodinámica (frente en -Z, trasera en +Z)
   const siluetaBaja = new THREE.Shape();
-  siluetaBaja.moveTo(-1.84, 0.28); // splitter delantero
-  siluetaBaja.quadraticCurveTo(-1.90, 0.56, -1.72, 0.74); // nariz compacta
-  siluetaBaja.quadraticCurveTo(-1.32, 0.90, -0.78, 0.95); // capó inclinado
-  siluetaBaja.lineTo(1.56, 0.97); // línea de cintura deportiva ascendente
-  siluetaBaja.quadraticCurveTo(1.76, 0.86, 1.78, 0.58); // compuerta trasera
-  siluetaBaja.quadraticCurveTo(1.80, 0.36, 1.68, 0.27); // defensa trasera
+  siluetaBaja.moveTo(-1.84, 0.28);
+  siluetaBaja.quadraticCurveTo(-1.90, 0.56, -1.72, 0.74);
+  siluetaBaja.quadraticCurveTo(-1.32, 0.90, -0.78, 0.95);
+  siluetaBaja.lineTo(1.56, 0.97);
+  siluetaBaja.quadraticCurveTo(1.76, 0.86, 1.78, 0.58);
+  siluetaBaja.quadraticCurveTo(1.80, 0.36, 1.68, 0.27);
   siluetaBaja.lineTo(-1.84, 0.28);
 
   const geoCarroceria = new THREE.ExtrudeGeometry(siluetaBaja, {
@@ -498,12 +610,37 @@ function crearSparkGT(texSombra) {
   const carroceria = new THREE.Mesh(geoCarroceria, mPintura);
   chasis.add(carroceria);
 
-  // Cabina acristalada panorámica (vidrios oscuros reflectantes visibles 360°)
+  // Interior detallado visible a través del polarizado (tablero, pantalla, asientos y conductor)
+  const tablero = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.22, 0.38), mInterior);
+  tablero.position.set(0, 0.98, -0.52);
+  const pantalla = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.03), mPantalla);
+  pantalla.position.set(0, 1.07, -0.44);
+  const volante = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 8, 16), mInterior);
+  volante.position.set(-0.34, 1.08, -0.35);
+  volante.rotation.x = 0.32;
+  chasis.add(tablero, pantalla, volante);
+
+  for (const sx of [-0.34, 0.34]) {
+    const asiento = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.16), mInterior);
+    asiento.position.set(sx, 1.08, 0.22);
+    asiento.rotation.x = -0.18;
+    const cabezal = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.10), mInterior);
+    cabezal.position.set(sx, 1.35, 0.27);
+    chasis.add(asiento, cabezal);
+  }
+  // Silueta del conductor al volante
+  const condTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.38, 10), matPbr(0xf0eadc));
+  condTorso.position.set(-0.34, 1.06, 0.04);
+  const condCabeza = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), matPbr(0xcf946c));
+  condCabeza.position.set(-0.34, 1.32, 0.02);
+  chasis.add(condTorso, condCabeza);
+
+  // Cabina acristalada panorámica
   const siluetaCabina = new THREE.Shape();
-  siluetaCabina.moveTo(-0.84, 0.94); // base del parabrisas
-  siluetaCabina.lineTo(-0.20, 1.44); // parabrisas inclinado
-  siluetaCabina.quadraticCurveTo(0.46, 1.49, 1.24, 1.42); // techo curvo
-  siluetaCabina.lineTo(1.58, 0.94); // luneta trasera inclinada
+  siluetaCabina.moveTo(-0.84, 0.94);
+  siluetaCabina.lineTo(-0.20, 1.44);
+  siluetaCabina.quadraticCurveTo(0.46, 1.49, 1.24, 1.42);
+  siluetaCabina.lineTo(1.58, 0.94);
   siluetaCabina.closePath();
 
   const geoCabina = new THREE.ExtrudeGeometry(siluetaCabina, {
@@ -516,7 +653,6 @@ function crearSparkGT(texSombra) {
   });
   geoCabina.translate(0, 0, -0.63);
   geoCabina.rotateY(-Math.PI / 2);
-  // Estrechar ligeramente la parte superior de la cabina para perfil real automotriz
   const posCab = geoCabina.attributes.position;
   for (let i = 0; i < posCab.count; i++) {
     const y = posCab.getY(i);
@@ -527,33 +663,46 @@ function crearSparkGT(texSombra) {
   const cabina = new THREE.Mesh(geoCabina, mVidrio);
   chasis.add(cabina);
 
-  // Techo blanco pintado con alerón deportivo trasero y pilares A/C esculpidos
+  // Techo blanco pintado con barras portaequipaje deportivas, alerón y pilares A/B/C
   const techo = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.07, 1.54), mPintura);
   techo.position.set(0, 1.47, 0.52);
-  const aleron = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.06, 0.28), mPintura);
-  aleron.position.set(0, 1.46, 1.34);
+  const aleron = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.06, 0.30), mPintura);
+  aleron.position.set(0, 1.46, 1.35);
   aleron.rotation.x = -0.14;
-  const terceraLuz = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, 0.04), mStop);
-  terceraLuz.position.set(0, 1.44, 1.47);
+  const terceraLuz = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.028, 0.04), mStop);
+  terceraLuz.position.set(0, 1.44, 1.48);
   const limpiaTras = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.03), mNegroBrillo);
   limpiaTras.position.set(0.08, 1.04, 1.59);
   limpiaTras.rotation.z = 0.18;
-  const antena = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.14, 6), mNegroBrillo);
+  const antena = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.15, 6), mNegroBrillo);
   antena.position.set(0, 1.54, 0.98);
-  antena.rotation.x = 0.45;
+  antena.rotation.x = 0.48;
   chasis.add(techo, aleron, terceraLuz, limpiaTras, antena);
 
   for (const s of [-1, 1]) {
-    // Pilar A y pilar C pintados en blanco perlado que enmarcan las ventanas
     const pilarA = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.64, 0.085), mPintura);
     pilarA.position.set(s * 0.67, 1.20, -0.50);
     pilarA.rotation.x = 0.88;
     pilarA.rotation.z = -s * 0.16;
+    const pilarB = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.48, 0.09), mNegroBrillo);
+    pilarB.position.set(s * 0.67, 1.20, 0.40);
+    pilarB.rotation.z = -s * 0.14;
     const pilarC = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.56, 0.16), mPintura);
     pilarC.position.set(s * 0.68, 1.20, 1.36);
     pilarC.rotation.x = -0.55;
     pilarC.rotation.z = -s * 0.14;
-    chasis.add(pilarA, pilarC);
+    // Barras de techo y manijas cromadas
+    const rielTecho = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 1.28), mNegroBrillo);
+    rielTecho.position.set(s * 0.56, 1.515, 0.54);
+    const manijaDel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.16), mCromo);
+    manijaDel.position.set(s * 0.87, 0.84, -0.05);
+    const manijaTras = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.15), mCromo);
+    manijaTras.position.set(s * 0.87, 0.86, 0.68);
+    // Doble salida de escape cromada deportiva
+    const escape = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.14, 12), mCromo);
+    escape.rotation.x = Math.PI / 2;
+    escape.position.set(s * 0.46, 0.30, 1.88);
+    chasis.add(pilarA, pilarB, pilarC, rielTecho, manijaDel, manijaTras, escape);
   }
 
   // Parrilla frontal deportiva doble con marco cromado y difusor trasero
@@ -581,7 +730,7 @@ function crearSparkGT(texSombra) {
   placaTras.position.set(0, 0.56, 1.88);
   chasis.add(placaDel, placaTras);
 
-  // Faros LED afilados + DRL + exploradoras + stops traseros envolventes + retrovisores
+  // Faros LED afilados + haces proyectados sobre el pavimento en atardecer/noche
   for (const s of [-1, 1]) {
     const faro = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.13, 0.22), mFaro);
     faro.position.set(s * 0.58, 0.72, -1.78);
@@ -596,18 +745,22 @@ function crearSparkGT(texSombra) {
     exploradora.rotation.x = Math.PI / 2;
     exploradora.position.set(s * 0.64, 0.42, -1.87);
 
-    const stop = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.16), mStop);
+    // Cono luminoso degradado sobre el asfalto (visible al atardecer y noche)
+    const haz = new THREE.Mesh(new THREE.PlaneGeometry(2.85, 9.6), mHazLuz);
+    haz.rotation.x = -Math.PI / 2;
+    haz.position.set(s * 0.56, 0.08, -6.55);
+    haz.renderOrder = 3;
+
+    const stop = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.16), mStop);
     stop.position.set(s * 0.62, 0.80, 1.77);
     stop.rotation.y = -s * 0.20;
 
-    // Espejo retrovisor aerodinámico en brazo
     const brazoEsp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.05), mNegroBrillo);
     brazoEsp.position.set(s * 0.84, 0.99, -0.58);
     const carcasaEsp = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.08, 5, 10), mPintura);
     carcasaEsp.rotation.z = Math.PI / 2;
     carcasaEsp.position.set(s * 0.93, 1.01, -0.56);
 
-    // Arco de guardabarros oscuro
     for (const zArco of [-1.14, 1.14]) {
       const arco = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.045, 8, 16, Math.PI), mNegroBrillo);
       arco.rotation.y = Math.PI / 2;
@@ -615,7 +768,7 @@ function crearSparkGT(texSombra) {
       chasis.add(arco);
     }
 
-    chasis.add(faro, drl, exploradora, stop, brazoEsp, carcasaEsp);
+    chasis.add(faro, drl, exploradora, haz, stop, brazoEsp, carcasaEsp);
   }
 
   // Ruedas modernas con rin de aleación de 5 radios y mordaza roja
@@ -668,6 +821,11 @@ function crearSparkGT(texSombra) {
   let velPrev = 0;
   return {
     grupo,
+    establecerLuces(nivelNoche) {
+      mFaro.emissiveIntensity = 1.8 + nivelNoche * 2.2;
+      mDrl.emissiveIntensity = 2.0 + nivelNoche * 1.8;
+      mHazLuz.opacity = nivelNoche > 0.1 ? Math.min(0.62, nivelNoche * 0.58) : 0.0;
+    },
     animar(dt, velocidad, _tiempo, giro) {
       rotRuedas -= velocidad * dt * 2.95;
       rDI.eje.rotation.x = rotRuedas;
@@ -679,7 +837,6 @@ function crearSparkGT(texSombra) {
       rDI.pivote.rotation.y = THREE.MathUtils.lerp(rDI.pivote.rotation.y, angDir, Math.min(1, dt * 11));
       rDD.pivote.rotation.y = THREE.MathUtils.lerp(rDD.pivote.rotation.y, angDir, Math.min(1, dt * 11));
 
-      // Balanceo y cabeceo dinámico de suspensión
       const acel = THREE.MathUtils.clamp((velocidad - velPrev) / Math.max(0.016, dt), -25, 25);
       velPrev = velocidad;
       chasis.rotation.z = THREE.MathUtils.lerp(
@@ -693,9 +850,8 @@ function crearSparkGT(texSombra) {
         Math.min(1, dt * 6)
       );
 
-      // Luces de freno más intensas al desacelerar o retroceder
       const frenando = velocidad < -0.2 || acel < -4.0;
-      mStop.emissiveIntensity = frenando ? 2.6 : 1.05;
+      mStop.emissiveIntensity = frenando ? 3.0 : 1.25;
     },
   };
 }
@@ -924,6 +1080,11 @@ export function crearGestorPersonajes(_gradiente, texturas) {
           o.material.needsUpdate = true;
         }
       });
+    },
+    establecerLuces(nivelNoche) {
+      if (modelos.auto && typeof modelos.auto.establecerLuces === 'function') {
+        modelos.auto.establecerLuces(nivelNoche);
+      }
     },
     actualizar(dt, velocidad, tiempo, giro = 0, ascenso = 0) {
       const m = modelos[actual];

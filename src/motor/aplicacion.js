@@ -339,6 +339,9 @@ export class AplicacionCasanare {
       this.cielo.uniforms.uSuelo.value.setHex(amb.sueloCielo);
       this.cielo.uniforms.uSolDir.value.set(...amb.dirSol).normalize();
       this.cielo.uniforms.uSolColor.value.setHex(amb.colorSol);
+      if (this.cielo.uniforms.uNoche) {
+        this.cielo.uniforms.uNoche.value = amb.esNoche ?? 0.0;
+      }
     }
 
     this.luzHemisferio.color.setHex(amb.hemisferioCielo);
@@ -358,7 +361,13 @@ export class AplicacionCasanare {
       this._regenerarEntorno();
     }
     if (this.mundo) {
-      this.mundo.establecerLuzFarolas(amb.luzFarola);
+      this.mundo.establecerAmbienteLuz(amb);
+    }
+    if (this.personajes) {
+      this.personajes.establecerLuces(amb.esNoche ?? 0.0);
+    }
+    if (this.trafico) {
+      this.trafico.establecerLuces(amb.esNoche ?? 0.0);
     }
     this._actualizarAtmosfera();
 
@@ -589,7 +598,7 @@ export class AplicacionCasanare {
       if (this.trafico) this.trafico.reiniciar();
       if (this.peatones) this.peatones.reiniciar();
       this.mundo.configurarMunicipio(manifest);
-      this.mundo.establecerLuzFarolas(this.ambiente.luzFarola);
+      this.mundo.establecerAmbienteLuz(this.ambiente);
       this.minimapa.cargarDatos(minimapa);
       this._poblarPuntosClave();
 

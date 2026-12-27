@@ -1,24 +1,57 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 
+// Vestuario urbano vibrante estilo GTA VI tropical / Casanare
 const COLORES_CAMISA = [
-  0xf6f3ea, // blanco algodón / liquiliqui claro
-  0x3b72a6, // azul camisa
-  0xd45b4b, // coral cálido
-  0x2d7a5e, // verde esmeralda
-  0xe4b248, // ocre dorado
-  0x8c3746, // vino suave
-  0x6ca69c, // turquesa pastel
-  0x2c3b4e, // azul marino
-  0xead6b8, // lino arena
+  0xf7f4ec, // lino blanco
+  0x2c82c9, // azul océano
+  0xff6b6b, // coral tropical
+  0x22a67c, // verde menta/esmeralda
+  0xf2be38, // amarillo sol
+  0x9a3d52, // vino
+  0x29c7c9, // turquesa Vice
+  0x2a3648, // azul marino
+  0xebd6b7, // arena cálida
+  0xeb5a28, // naranja energía
 ];
 
 const COLORES_PANTALON = [
-  0x283e58, // jean clásico
-  0x2a2e34, // pantalón oscuro
-  0x6c5c48, // caqui tierra
-  0x3a4d63, // índigo medio
-  0x8b7b65, // beige lino
+  0x263f5e, // denim índigo
+  0x24282e, // negro urbano
+  0x76644c, // caqui
+  0x3b526b, // jean claro
+  0x96856e, // lino beige
+  0x343c44, // gris carbón
+];
+
+const TONOS_PIEL = [
+  0xe4b48c,
+  0xd69d72,
+  0xc4875d,
+  0xab6f49,
+  0x8d5838,
+];
+
+const COLORES_CABELLO = [
+  0x1c1512,
+  0x2e2119,
+  0x4a3322,
+  0x221a16,
+  0x6b4c30,
+];
+
+const COLORES_MALETA_DELIVERY = [
+  0xff5e1a, // naranja domicilios
+  0x18b360, // verde express
+  0xe62929, // rojo pedidos
+  0xf2ba24, // amarillo rápido
+];
+
+const COLORES_MORRAL = [
+  0x2c333b,
+  0x324c68,
+  0x5c3e2e,
+  0x2c5c48,
 ];
 
 const _cTmp = new THREE.Color();
@@ -26,9 +59,8 @@ const _mat4 = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
 const _esc = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
-const _quatosc = new THREE.Quaternion();
+const _quatOsc = new THREE.Quaternion();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
-const _ejeX = new THREE.Vector3(1, 0, 0);
 const _ejeY = new THREE.Vector3(0, 1, 0);
 
 function fusionarGeos(partes, conColor = false) {
@@ -59,88 +91,167 @@ function fusionarGeos(partes, conColor = false) {
   return out;
 }
 
-function crearGeometriasPeaton() {
-  // Torso (origen en la planta de los pies y=0, torso entre 0.84 y 1.42)
+function crearGeometriasPeatonHD() {
+  // 1. Torso anatómico (pecho + cintura + hombros redondeados + cuello de camisa)
   const torso = fusionarGeos(
     [
       {
-        geo: new THREE.CylinderGeometry(0.18, 0.15, 0.56, 8),
+        geo: new THREE.CylinderGeometry(0.185, 0.148, 0.44, 10),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.13, 0)
-          .multiply(new THREE.Matrix4().makeScale(1.18, 1, 0.78)),
+          .makeTranslation(0, 1.19, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.16, 1, 0.74)),
+      },
+      {
+        geo: new THREE.CylinderGeometry(0.15, 0.168, 0.15, 10),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 0.91, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.14, 1, 0.76)),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.082, 8, 8),
+        matriz: new THREE.Matrix4().makeTranslation(-0.205, 1.37, 0),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.082, 8, 8),
+        matriz: new THREE.Matrix4().makeTranslation(0.205, 1.37, 0),
       },
     ],
     false
   );
 
-  // Cabeza + cuello + cabello con colores por vértice (frente hacia -Z)
-  const cabeza = fusionarGeos(
+  // 2. Cabeza + cuello + orejas + nariz (piel con instanceColor natural)
+  const piel = fusionarGeos(
     [
       {
-        geo: new THREE.CylinderGeometry(0.06, 0.07, 0.12, 7),
+        geo: new THREE.CylinderGeometry(0.058, 0.068, 0.12, 8),
         matriz: new THREE.Matrix4().makeTranslation(0, 1.44, 0),
-        color: 0xd49d74,
       },
       {
-        geo: new THREE.SphereGeometry(0.145, 10, 8),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.58, 0),
-        color: 0xd9a37a,
-      },
-      {
-        geo: new THREE.SphereGeometry(0.152, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58),
+        geo: new THREE.SphereGeometry(0.138, 12, 10),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.60, 0.02)
-          .multiply(new THREE.Matrix4().makeRotationX(0.22)),
-        color: 0x2c2018,
+          .makeTranslation(0, 1.59, 0)
+          .multiply(new THREE.Matrix4().makeScale(0.94, 1.08, 0.98)),
+      },
+      {
+        geo: new THREE.ConeGeometry(0.02, 0.044, 5),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 1.585, -0.14)
+          .multiply(new THREE.Matrix4().makeRotationX(-Math.PI * 0.42)),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.028, 6, 6),
+        matriz: new THREE.Matrix4().makeTranslation(-0.132, 1.59, 0),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.028, 6, 6),
+        matriz: new THREE.Matrix4().makeTranslation(0.132, 1.59, 0),
+      },
+    ],
+    false
+  );
+
+  // 3. Cabello moldeado
+  const cabello = fusionarGeos(
+    [
+      {
+        geo: new THREE.SphereGeometry(0.146, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.58),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 1.61, 0.015)
+          .multiply(new THREE.Matrix4().makeRotationX(0.26)),
+      },
+      {
+        geo: new THREE.BoxGeometry(0.22, 0.12, 0.08),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.53, 0.105),
+      },
+    ],
+    false
+  );
+
+  // 4. Sombrero llanero estilizado
+  const ptsSomb = [
+    new THREE.Vector2(0.0, 0.14),
+    new THREE.Vector2(0.12, 0.13),
+    new THREE.Vector2(0.145, 0.02),
+    new THREE.Vector2(0.30, 0.0),
+    new THREE.Vector2(0.32, 0.025),
+    new THREE.Vector2(0.15, 0.04),
+  ];
+  const lathe = new THREE.LatheGeometry(ptsSomb, 14);
+  lathe.translate(0, 1.68, 0);
+  const sombrero = fusionarGeos(
+    [
+      { geo: lathe, color: 0xdec89c },
+      {
+        geo: new THREE.CylinderGeometry(0.148, 0.152, 0.032, 12),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.70, 0),
+        color: 0x221b17,
       },
     ],
     true
   );
 
-  // Sombrero llanero estilizado para parte de los transeúntes
-  const ptsSomb = [
-    new THREE.Vector2(0.0, 0.14),
-    new THREE.Vector2(0.12, 0.13),
-    new THREE.Vector2(0.14, 0.02),
-    new THREE.Vector2(0.29, 0.0),
-    new THREE.Vector2(0.30, 0.02),
-    new THREE.Vector2(0.15, 0.04),
-  ];
-  const lathe = new THREE.LatheGeometry(ptsSomb, 12);
-  lathe.translate(0, 1.68, 0);
-  const sombrero = fusionarGeos([{ geo: lathe, color: 0xc8aa78 }], true);
+  // 5. Gafas de sol oscuras urbanas (toque GTA VI)
+  const gafas = fusionarGeos(
+    [
+      {
+        geo: new THREE.BoxGeometry(0.21, 0.052, 0.045),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.605, -0.132),
+        color: 0x10161e,
+      },
+    ],
+    true
+  );
 
-  // Pierna articulada con pivote en cadera (0, 0, 0) extendiéndose hacia abajo (-Y: -0.84)
+  // 6. Maleta térmica de repartidor a domicilio / morral (en espalda +Z)
+  const maleta = fusionarGeos(
+    [
+      {
+        geo: new THREE.BoxGeometry(0.38, 0.44, 0.32),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.24, 0.28),
+      },
+    ],
+    false
+  );
+
+  // 7. Pierna anatómica con cápsula + tenis moderno con suela
   const pierna = fusionarGeos(
     [
       {
-        geo: new THREE.CylinderGeometry(0.075, 0.062, 0.76, 7),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.38, 0),
+        geo: new THREE.CapsuleGeometry(0.072, 0.28, 5, 8),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.20, 0),
       },
       {
-        geo: new THREE.BoxGeometry(0.11, 0.09, 0.21),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.80, -0.03),
+        geo: new THREE.CapsuleGeometry(0.060, 0.27, 5, 8),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.56, 0.01),
+      },
+      {
+        geo: new THREE.CapsuleGeometry(0.056, 0.12, 4, 8),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, -0.80, -0.04)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
       },
     ],
     false
   );
 
-  // Brazo articulado con pivote en hombro (0, 0, 0) extendiéndose hacia abajo (-Y: -0.56)
+  // 8. Brazo anatómico con cápsula superior + antebrazo
   const brazo = fusionarGeos(
     [
       {
-        geo: new THREE.CylinderGeometry(0.056, 0.048, 0.26, 7),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.13, 0),
+        geo: new THREE.CapsuleGeometry(0.052, 0.20, 4, 8),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.14, 0),
       },
       {
-        geo: new THREE.CylinderGeometry(0.046, 0.040, 0.26, 7),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.38, -0.02),
+        geo: new THREE.CapsuleGeometry(0.044, 0.21, 4, 8),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, -0.39, -0.025)
+          .multiply(new THREE.Matrix4().makeRotationX(0.12)),
       },
     ],
     false
   );
 
-  return { torso, cabeza, sombrero, pierna, brazo };
+  return { torso, piel, cabello, sombrero, gafas, maleta, pierna, brazo };
 }
 
 function interpolarAngulo(a, b, t) {
@@ -159,26 +270,34 @@ export class SistemaPeatones {
     this.grupo.name = 'peatones_urbanos';
     this.escena.add(this.grupo);
 
-    this.capacidadMax = 60;
-    this.objetivoActivos = calidad.maxPeatones ?? 34;
+    this.capacidadMax = 64;
+    this.objetivoActivos = calidad.maxPeatones ?? 36;
 
-    this.geos = crearGeometriasPeaton();
+    this.geos = crearGeometriasPeatonHD();
     this.matRopa = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    this.matCabeza = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+    this.matDetalle = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
 
     this.instTorso = new THREE.InstancedMesh(this.geos.torso, this.matRopa, this.capacidadMax);
-    this.instCabeza = new THREE.InstancedMesh(this.geos.cabeza, this.matCabeza, this.capacidadMax);
-    this.instSombrero = new THREE.InstancedMesh(this.geos.sombrero, this.matCabeza, this.capacidadMax);
+    this.instPiel = new THREE.InstancedMesh(this.geos.piel, this.matRopa, this.capacidadMax);
+    this.instCabello = new THREE.InstancedMesh(this.geos.cabello, this.matRopa, this.capacidadMax);
+    this.instSombrero = new THREE.InstancedMesh(this.geos.sombrero, this.matDetalle, this.capacidadMax);
+    this.instGafas = new THREE.InstancedMesh(this.geos.gafas, this.matDetalle, this.capacidadMax);
+    this.instMaleta = new THREE.InstancedMesh(this.geos.maleta, this.matRopa, this.capacidadMax);
     this.instPierna = new THREE.InstancedMesh(this.geos.pierna, this.matRopa, this.capacidadMax * 2);
     this.instBrazo = new THREE.InstancedMesh(this.geos.brazo, this.matRopa, this.capacidadMax * 2);
 
-    for (const im of [
+    this.todasInst = [
       this.instTorso,
-      this.instCabeza,
+      this.instPiel,
+      this.instCabello,
       this.instSombrero,
+      this.instGafas,
+      this.instMaleta,
       this.instPierna,
       this.instBrazo,
-    ]) {
+    ];
+
+    for (const im of this.todasInst) {
       im.frustumCulled = false;
       im.castShadow = Boolean(calidad.sombras);
       im.count = 0;
@@ -188,6 +307,9 @@ export class SistemaPeatones {
     _cTmp.setHex(0xffffff);
     for (let i = 0; i < this.capacidadMax; i++) {
       this.instTorso.setColorAt(i, _cTmp);
+      this.instPiel.setColorAt(i, _cTmp);
+      this.instCabello.setColorAt(i, _cTmp);
+      this.instMaleta.setColorAt(i, _cTmp);
     }
     for (let i = 0; i < this.capacidadMax * 2; i++) {
       this.instPierna.setColorAt(i, _cTmp);
@@ -211,14 +333,8 @@ export class SistemaPeatones {
 
   cambiarCalidad(nuevaCalidad) {
     this.calidad = nuevaCalidad;
-    this.objetivoActivos = nuevaCalidad.maxPeatones ?? 34;
-    for (const im of [
-      this.instTorso,
-      this.instCabeza,
-      this.instSombrero,
-      this.instPierna,
-      this.instBrazo,
-    ]) {
+    this.objetivoActivos = nuevaCalidad.maxPeatones ?? 36;
+    for (const im of this.todasInst) {
       im.castShadow = Boolean(nuevaCalidad.sombras);
     }
     if (this.peatones.length > this.objetivoActivos) {
@@ -237,11 +353,7 @@ export class SistemaPeatones {
   }
 
   _ocultarInstancias() {
-    this.instTorso.count = 0;
-    this.instCabeza.count = 0;
-    this.instSombrero.count = 0;
-    this.instPierna.count = 0;
-    this.instBrazo.count = 0;
+    for (const im of this.todasInst) im.count = 0;
   }
 
   _reconstruirRutas(focoX, focoZ) {
@@ -335,7 +447,7 @@ export class SistemaPeatones {
 
   _crearPeaton(focoX, focoZ, inicial = false) {
     if (this.tramos.length === 0) return null;
-    const minD2 = inicial ? 8 * 8 : 26 * 26;
+    const minD2 = inicial ? 7 * 7 : 24 * 24;
     const maxD2 = 165 * 165;
 
     for (let intento = 0; intento < 16; intento++) {
@@ -347,8 +459,19 @@ export class SistemaPeatones {
       if (d2 < minD2 || d2 > maxD2) continue;
       if (this.mundo.puntoDentroDeEdificio(x, z, 0.42)) continue;
 
-      const camisa = COLORES_CAMISA[Math.floor(this._rand() * COLORES_CAMISA.length)];
+      const esDomiciliario = this._rand() < 0.24;
+      const colorDelivery =
+        COLORES_MALETA_DELIVERY[Math.floor(this._rand() * COLORES_MALETA_DELIVERY.length)];
+      const camisa = esDomiciliario
+        ? colorDelivery
+        : COLORES_CAMISA[Math.floor(this._rand() * COLORES_CAMISA.length)];
       const pantalon = COLORES_PANTALON[Math.floor(this._rand() * COLORES_PANTALON.length)];
+      const piel = TONOS_PIEL[Math.floor(this._rand() * TONOS_PIEL.length)];
+      const cabello = COLORES_CABELLO[Math.floor(this._rand() * COLORES_CABELLO.length)];
+      const tieneMorral = !esDomiciliario && this._rand() < 0.24;
+      const colorMaleta = esDomiciliario
+        ? colorDelivery
+        : COLORES_MORRAL[Math.floor(this._rand() * COLORES_MORRAL.length)];
 
       return {
         tramo,
@@ -357,12 +480,18 @@ export class SistemaPeatones {
         y: this.mundo.alturaTerreno(x, z) + tramo.yOff,
         z,
         yaw: Math.atan2(-tramo.ux, -tramo.uz),
-        velBase: 1.18 + this._rand() * 0.52,
+        velBase: (esDomiciliario ? 1.55 : 1.15) + this._rand() * 0.52,
         fase: this._rand() * Math.PI * 2,
-        escala: 0.92 + this._rand() * 0.15,
-        conSombrero: this._rand() < 0.36,
+        escala: 0.92 + this._rand() * 0.14,
+        conSombrero: !esDomiciliario && this._rand() < 0.28,
+        conGafas: this._rand() < 0.48,
+        esDomiciliario,
+        tieneMorral,
+        colorMaleta,
         camisa,
         pantalon,
+        piel,
+        cabello,
         pausa: 0,
       };
     }
@@ -372,7 +501,6 @@ export class SistemaPeatones {
   actualizar(dt, focoX, focoZ, jugador = null, camaraY = 10) {
     if (!this.mundo.manifest || this.mundo.celdas.size === 0) return;
 
-    // Si la cámara aérea está muy alta (> 520 m), los peatones son sub-píxel: ahorrar CPU/GPU
     if (camaraY > 520) {
       this._ocultarInstancias();
       return;
@@ -397,9 +525,9 @@ export class SistemaPeatones {
       return;
     }
 
-    const inicial = this.peatones.length < Math.min(10, this.objetivoActivos);
+    const inicial = this.peatones.length < Math.min(12, this.objetivoActivos);
     let creados = 0;
-    while (this.peatones.length < this.objetivoActivos && creados < (inicial ? 14 : 3)) {
+    while (this.peatones.length < this.objetivoActivos && creados < (inicial ? 16 : 3)) {
       const p = this._crearPeaton(focoX, focoZ, inicial);
       if (!p) break;
       this.peatones.push(p);
@@ -416,8 +544,8 @@ export class SistemaPeatones {
 
       if (p.pausa > 0) {
         p.pausa -= dt;
-      } else if (this._rand() < dt * 0.035) {
-        p.pausa = 1.2 + this._rand() * 2.4;
+      } else if (this._rand() < dt * 0.03) {
+        p.pausa = 1.1 + this._rand() * 2.2;
       }
 
       let vel = p.pausa > 0 ? 0 : p.velBase;
@@ -454,7 +582,7 @@ export class SistemaPeatones {
       if (vel > 0.05) {
         const yawObj = Math.atan2(-p.tramo.ux, -p.tramo.uz);
         p.yaw = interpolarAngulo(p.yaw, yawObj, Math.min(1, dt * 8));
-        p.fase += vel * dt * 4.2;
+        p.fase += vel * dt * 4.3;
       }
     }
 
@@ -462,8 +590,8 @@ export class SistemaPeatones {
     for (let i = 0; i < n; i++) {
       const p = this.peatones[i];
       const enMov = p.pausa <= 0 ? 1 : 0;
-      const osc = Math.sin(p.fase) * 0.50 * enMov;
-      const rebote = Math.abs(Math.sin(p.fase)) * 0.032 * enMov;
+      const osc = Math.sin(p.fase) * 0.52 * enMov;
+      const rebote = Math.abs(Math.sin(p.fase)) * 0.034 * enMov;
       const e = p.escala;
 
       _quat.setFromAxisAngle(_ejeY, p.yaw);
@@ -472,7 +600,8 @@ export class SistemaPeatones {
       _mat4.compose(_pos, _quat, _esc);
 
       this.instTorso.setMatrixAt(i, _mat4);
-      this.instCabeza.setMatrixAt(i, _mat4);
+      this.instPiel.setMatrixAt(i, _mat4);
+      this.instCabello.setMatrixAt(i, _mat4);
 
       if (p.conSombrero) {
         this.instSombrero.setMatrixAt(i, _mat4);
@@ -483,35 +612,62 @@ export class SistemaPeatones {
         _esc.set(e, e, e);
       }
 
+      if (p.conGafas) {
+        _mat4.compose(_pos, _quat, _esc);
+        this.instGafas.setMatrixAt(i, _mat4);
+      } else {
+        _esc.set(0, 0, 0);
+        _mat4.compose(_pos, _quat, _esc);
+        this.instGafas.setMatrixAt(i, _mat4);
+        _esc.set(e, e, e);
+      }
+
+      if (p.esDomiciliario || p.tieneMorral) {
+        const em = p.esDomiciliario ? e * 1.05 : e * 0.68;
+        _esc.set(em, em, em);
+        _mat4.compose(_pos, _quat, _esc);
+        this.instMaleta.setMatrixAt(i, _mat4);
+        _cTmp.setHex(p.colorMaleta);
+        this.instMaleta.setColorAt(i, _cTmp);
+        _esc.set(e, e, e);
+      } else {
+        _esc.set(0, 0, 0);
+        _mat4.compose(_pos, _quat, _esc);
+        this.instMaleta.setMatrixAt(i, _mat4);
+        _esc.set(e, e, e);
+      }
+
       _cTmp.setHex(p.camisa);
       this.instTorso.setColorAt(i, _cTmp);
+      _cTmp.setHex(p.piel);
+      this.instPiel.setColorAt(i, _cTmp);
+      _cTmp.setHex(p.cabello);
+      this.instCabello.setColorAt(i, _cTmp);
 
       const cy = Math.cos(p.yaw);
       const sy = Math.sin(p.yaw);
 
-      // Piernas izquierda (-0.095) y derecha (+0.095) en cadera (y = 0.84 * e)
       _cTmp.setHex(p.pantalon);
       for (let lado = 0; lado < 2; lado++) {
         const signo = lado === 0 ? -1 : 1;
-        const offX = 0.095 * signo * e;
+        const offX = 0.098 * signo * e;
         _pos.set(p.x + cy * offX, p.y + rebote + 0.84 * e, p.z - sy * offX);
         _euler.set(osc * signo, p.yaw, 0);
-        _quatosc.setFromEuler(_euler);
-        _mat4.compose(_pos, _quatosc, _esc);
+        _quatOsc.setFromEuler(_euler);
+        _mat4.compose(_pos, _quatOsc, _esc);
         const idxP = i * 2 + lado;
         this.instPierna.setMatrixAt(idxP, _mat4);
         this.instPierna.setColorAt(idxP, _cTmp);
       }
 
-      // Brazos izquierdo (-0.23) y derecho (+0.23) en hombro (y = 1.37 * e), oscilación opuesta
       _cTmp.setHex(p.camisa);
       for (let lado = 0; lado < 2; lado++) {
         const signo = lado === 0 ? -1 : 1;
-        const offX = 0.23 * signo * e;
+        const offX = 0.228 * signo * e;
         _pos.set(p.x + cy * offX, p.y + rebote + 1.37 * e, p.z - sy * offX);
-        _euler.set(-osc * 0.82 * signo, p.yaw, 0);
-        _quatosc.setFromEuler(_euler);
-        _mat4.compose(_pos, _quatosc, _esc);
+        _euler.set(-osc * 0.85 * signo, p.yaw, 0);
+        _quatOsc.setFromEuler(_euler);
+        _mat4.compose(_pos, _quatOsc, _esc);
         const idxB = i * 2 + lado;
         this.instBrazo.setMatrixAt(idxB, _mat4);
         this.instBrazo.setColorAt(idxB, _cTmp);
@@ -519,20 +675,26 @@ export class SistemaPeatones {
     }
 
     this.instTorso.count = n;
-    this.instCabeza.count = n;
+    this.instPiel.count = n;
+    this.instCabello.count = n;
     this.instSombrero.count = n;
+    this.instGafas.count = n;
+    this.instMaleta.count = n;
     this.instPierna.count = n * 2;
     this.instBrazo.count = n * 2;
 
     if (n > 0) {
-      this.instTorso.instanceMatrix.needsUpdate = true;
-      this.instCabeza.instanceMatrix.needsUpdate = true;
-      this.instSombrero.instanceMatrix.needsUpdate = true;
-      this.instPierna.instanceMatrix.needsUpdate = true;
-      this.instBrazo.instanceMatrix.needsUpdate = true;
-      if (this.instTorso.instanceColor) this.instTorso.instanceColor.needsUpdate = true;
-      if (this.instPierna.instanceColor) this.instPierna.instanceColor.needsUpdate = true;
-      if (this.instBrazo.instanceColor) this.instBrazo.instanceColor.needsUpdate = true;
+      for (const im of this.todasInst) im.instanceMatrix.needsUpdate = true;
+      for (const im of [
+        this.instTorso,
+        this.instPiel,
+        this.instCabello,
+        this.instMaleta,
+        this.instPierna,
+        this.instBrazo,
+      ]) {
+        if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      }
     }
   }
 
@@ -540,7 +702,7 @@ export class SistemaPeatones {
     this.reiniciar();
     for (const g of Object.values(this.geos)) g.dispose();
     this.matRopa.dispose();
-    this.matCabeza.dispose();
+    this.matDetalle.dispose();
     this.escena.remove(this.grupo);
   }
 }

@@ -82,6 +82,31 @@ export class Mundo3D {
     }
   }
 
+  establecerAmbienteLuz(amb) {
+    this._ultimoAmbiente = amb;
+    if (!this.materiales || !amb) return;
+    if (this.materiales.luminaria) {
+      this.materiales.luminaria.emissiveIntensity = amb.luzFarola ?? 0.08;
+    }
+    const neon = amb.luzNeon ?? 0.35;
+    if (this.materiales.letreroDomicilios) {
+      this.materiales.letreroDomicilios.emissiveIntensity = neon;
+    }
+    if (this.materiales.totemNeon) {
+      this.materiales.totemNeon.emissiveIntensity = neon * 1.05;
+    }
+    const vent = amb.luzVentana ?? 0.0;
+    if (this.materiales.fachadaComercio) {
+      this.materiales.fachadaComercio.emissiveIntensity = vent * 1.15;
+    }
+    if (this.materiales.fachadaVivienda) {
+      this.materiales.fachadaVivienda.emissiveIntensity = vent * 0.65;
+    }
+    if (this.materiales.fachadaEquipamiento) {
+      this.materiales.fachadaEquipamiento.emissiveIntensity = vent * 0.85;
+    }
+  }
+
   configurarMunicipio(manifest) {
     this.limpiar();
     this.manifest = manifest;
@@ -112,7 +137,11 @@ export class Mundo3D {
         this.calidad,
         this.envMap
       );
-      this.establecerLuzFarolas(luzActual);
+      if (this._ultimoAmbiente) {
+        this.establecerAmbienteLuz(this._ultimoAmbiente);
+      } else {
+        this.establecerLuzFarolas(luzActual);
+      }
 
       // Reconstruir mallas de las celdas ya cargadas en memoria
       const actuales = Array.from(this.celdas.entries());

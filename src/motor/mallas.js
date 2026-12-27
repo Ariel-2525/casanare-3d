@@ -133,6 +133,9 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       metalness: conRelieve ? 0.08 : 0.02,
       envMap: conRelieve ? envMap : null,
       envMapIntensity: conRelieve ? 1.05 : 0.0,
+      emissive: new THREE.Color(0xffd9a0),
+      emissiveMap: texturas.fachadaVivienda,
+      emissiveIntensity: 0.0,
     }),
     fachadaComercio: mkStd({
       color: 0xffffff,
@@ -143,6 +146,9 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       metalness: conRelieve ? 0.12 : 0.04,
       envMap: conRelieve ? envMap : null,
       envMapIntensity: conRelieve ? 1.2 : 0.0,
+      emissive: new THREE.Color(0xffe0aa),
+      emissiveMap: texturas.fachadaComercio,
+      emissiveIntensity: 0.0,
     }),
     fachadaEquipamiento: mkStd({
       color: 0xffffff,
@@ -153,6 +159,9 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       metalness: conRelieve ? 0.1 : 0.03,
       envMap: conRelieve ? envMap : null,
       envMapIntensity: conRelieve ? 1.15 : 0.0,
+      emissive: new THREE.Color(0xffe6bd),
+      emissiveMap: texturas.fachadaEquipamiento,
+      emissiveIntensity: 0.0,
     }),
     fachadaIndustrial: mkStd({
       color: 0xffffff,
@@ -203,6 +212,33 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
     }),
     bancaMadera: new THREE.MeshLambertMaterial({ color: PALETA.bancaMadera }),
     equipoTecho: new THREE.MeshLambertMaterial({ color: PALETA.equipoTecho }),
+    // Mobiliario urbano temático GTA VI (estaciones de domicilios, semáforos, paraderos, terrazas, hidrantes)
+    mobiliarioColor: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+    }),
+    semaforoLuces: new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+    }),
+    letreroDomicilios: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: texturas.letreroDomicilios,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: texturas.letreroDomicilios,
+      emissiveIntensity: 0.35,
+      roughness: 0.3,
+      metalness: 0.1,
+    }),
+    totemNeon: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: texturas.totemNeon,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: texturas.totemNeon,
+      emissiveIntensity: 0.35,
+      roughness: 0.25,
+      metalness: 0.12,
+    }),
   };
 }
 
@@ -415,6 +451,293 @@ export function crearGeometriasFloraYMobiliario() {
   const equipoTecho = combinarGeometriasSimples(azoteaPartes, false);
   azoteaPartes.forEach((p) => p.geo.dispose());
 
+  // 6. Estación / Sitio de Repartidores a Domicilio (pérgola moderna + casilleros + 2 motos de reparto + repartidor)
+  const domPartes = [
+    // Base demarcada de bahía de domicilios (borde naranja/gris)
+    {
+      geo: new THREE.BoxGeometry(4.2, 0.06, 2.2),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.03, 0),
+      color: 0x2c343e,
+    },
+    {
+      geo: new THREE.BoxGeometry(4.0, 0.07, 0.14),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.04, 1.02),
+      color: 0xff6a1f,
+    },
+    // Pilares metálicos traseros y cubierta inclinada moderna
+    {
+      geo: new THREE.BoxGeometry(0.14, 2.65, 0.14),
+      matriz: new THREE.Matrix4().makeTranslation(-1.85, 1.35, -0.82),
+      color: 0x262d36,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.14, 2.65, 0.14),
+      matriz: new THREE.Matrix4().makeTranslation(1.85, 1.35, -0.82),
+      color: 0x262d36,
+    },
+    {
+      geo: new THREE.BoxGeometry(4.3, 0.14, 2.15),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 2.74, 0.04)
+        .multiply(new THREE.Matrix4().makeRotationX(0.08)),
+      color: 0x252c35,
+    },
+    {
+      geo: new THREE.BoxGeometry(4.34, 0.07, 0.16),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.66, 1.08),
+      color: 0xff621f,
+    },
+    // Casillero inteligente / mostrador de recogida de pedidos
+    {
+      geo: new THREE.BoxGeometry(1.15, 1.85, 0.56),
+      matriz: new THREE.Matrix4().makeTranslation(-1.22, 0.96, -0.45),
+      color: 0xff6622,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.95, 0.42, 0.58),
+      matriz: new THREE.Matrix4().makeTranslation(-1.22, 1.32, -0.44),
+      color: 0x162534,
+    },
+  ];
+  // 2 motos de domicilios estacionadas listas en la bahía (naranja y verde)
+  for (const [mx, colCaja] of [[0.18, 0xff5e1a], [1.26, 0x18b360]]) {
+    for (const wz of [-0.52, 0.48]) {
+      const gr = new THREE.CylinderGeometry(0.24, 0.24, 0.12, 10);
+      gr.rotateZ(Math.PI * 0.5);
+      domPartes.push({
+        geo: gr,
+        matriz: new THREE.Matrix4().makeTranslation(mx, 0.26, wz),
+        color: 0x181c20,
+      });
+    }
+    domPartes.push(
+      {
+        geo: new THREE.BoxGeometry(0.32, 0.36, 0.96),
+        matriz: new THREE.Matrix4().makeTranslation(mx, 0.60, 0.02),
+        color: 0x2a313a,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.50, 0.46, 0.48),
+        matriz: new THREE.Matrix4().makeTranslation(mx, 0.98, 0.44),
+        color: colCaja,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.52, 0.07, 0.50),
+        matriz: new THREE.Matrix4().makeTranslation(mx, 0.98, 0.44),
+        color: 0xf4f6f8,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.56, 0.06, 0.08),
+        matriz: new THREE.Matrix4().makeTranslation(mx, 0.92, -0.40),
+        color: 0x3b424c,
+      }
+    );
+  }
+  // Repartidor esperando pedido junto al casillero (con maleta térmica en la espalda)
+  domPartes.push(
+    {
+      geo: new THREE.CylinderGeometry(0.16, 0.14, 0.52, 8),
+      matriz: new THREE.Matrix4().makeTranslation(-0.48, 1.15, -0.20),
+      color: 0xff621f,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.14, 0.12, 0.80, 8),
+      matriz: new THREE.Matrix4().makeTranslation(-0.48, 0.45, -0.20),
+      color: 0x22364a,
+    },
+    {
+      geo: new THREE.SphereGeometry(0.145, 10, 8),
+      matriz: new THREE.Matrix4().makeTranslation(-0.48, 1.56, -0.20),
+      color: 0x1e242c,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.38, 0.42, 0.30),
+      matriz: new THREE.Matrix4().makeTranslation(-0.48, 1.22, -0.44),
+      color: 0xff5e1a,
+    }
+  );
+  const estacionDomicilios = combinarGeometriasSimples(domPartes, true);
+  domPartes.forEach((p) => p.geo.dispose());
+
+  // Letrero luminoso frontal "DOMICILIOS" sobre la cubierta
+  const letreroDomicilios = new THREE.BoxGeometry(3.4, 0.78, 0.16);
+  letreroDomicilios.translate(0, 3.16, 0.96);
+
+  // 7. Semáforo moderno de brazo en voladizo (mástil + cabezal + 3 luces LED)
+  const semPostePartes = [
+    {
+      geo: new THREE.CylinderGeometry(0.14, 0.18, 0.48, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.24, 0),
+      color: 0x2a3138,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.09, 0.13, 5.4, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.9, 0),
+      color: 0x262c33,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.065, 0.085, 3.6, 8),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(1.75, 5.48, 0)
+        .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
+      color: 0x262c33,
+    },
+    // Cajas de cabezales (superior en brazo + auxiliar en poste)
+    {
+      geo: new THREE.BoxGeometry(0.36, 1.02, 0.34),
+      matriz: new THREE.Matrix4().makeTranslation(2.95, 5.20, 0),
+      color: 0x181c22,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.30, 0.86, 0.28),
+      matriz: new THREE.Matrix4().makeTranslation(0.24, 3.45, 0),
+      color: 0x181c22,
+    },
+  ];
+  const semaforoPoste = combinarGeometriasSimples(semPostePartes, true);
+  semPostePartes.forEach((p) => p.geo.dispose());
+
+  const semLuzPartes = [];
+  for (const [yOff, col] of [[0.30, 0xff2b2b], [0.0, 0xffbe24], [-0.30, 0x24e672]]) {
+    for (const sz of [-0.18, 0.18]) {
+      semLuzPartes.push({
+        geo: new THREE.SphereGeometry(0.095, 8, 6),
+        matriz: new THREE.Matrix4().makeTranslation(2.95, 5.20 + yOff, sz),
+        color: col,
+      });
+    }
+    semLuzPartes.push({
+      geo: new THREE.SphereGeometry(0.075, 8, 6),
+      matriz: new THREE.Matrix4().makeTranslation(0.24, 3.45 + yOff * 0.85, 0.15),
+      color: col,
+    });
+  }
+  const semaforoLuces = combinarGeometriasSimples(semLuzPartes, true);
+  semLuzPartes.forEach((p) => p.geo.dispose());
+
+  // 8. Paradero de transporte urbano moderno (cubierta + panel trasero + banca)
+  const parPartes = [
+    {
+      geo: new THREE.BoxGeometry(3.8, 0.10, 1.75),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.58, 0.08),
+      color: 0x232b34,
+    },
+    {
+      geo: new THREE.BoxGeometry(3.82, 0.06, 0.12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.52, 0.92),
+      color: 0x2ad4c8,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.11, 2.55, 0.11),
+      matriz: new THREE.Matrix4().makeTranslation(-1.72, 1.28, -0.64),
+      color: 0x2b333d,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.11, 2.55, 0.11),
+      matriz: new THREE.Matrix4().makeTranslation(1.72, 1.28, -0.64),
+      color: 0x2b333d,
+    },
+    {
+      geo: new THREE.BoxGeometry(3.32, 1.78, 0.06),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.32, -0.64),
+      color: 0x3b6075,
+    },
+    {
+      geo: new THREE.BoxGeometry(2.35, 0.09, 0.44),
+      matriz: new THREE.Matrix4().makeTranslation(-0.22, 0.48, -0.34),
+      color: 0x9b683e,
+    },
+  ];
+  const paraderoBus = combinarGeometriasSimples(parPartes, true);
+  parPartes.forEach((p) => p.geo.dispose());
+
+  // 9. Terraza callejera / sombrilla tropical con mesa y sillas (escenas de plaza estilo GTA VI)
+  const terPartes = [
+    {
+      geo: new THREE.CylinderGeometry(0.045, 0.055, 2.45, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.22, 0),
+      color: 0xd8dce0,
+    },
+    {
+      geo: new THREE.ConeGeometry(1.52, 0.52, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.42, 0),
+      color: 0xf46052,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.56, 0.56, 0.07, 12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.78, 0),
+      color: 0xf2ebe0,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.28, 0.34, 0.08, 10),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.04, 0),
+      color: 0x2a3038,
+    },
+  ];
+  for (const sx of [-0.74, 0.74]) {
+    terPartes.push(
+      {
+        geo: new THREE.BoxGeometry(0.42, 0.06, 0.42),
+        matriz: new THREE.Matrix4().makeTranslation(sx, 0.46, 0),
+        color: 0x26a89c,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.07, 0.46, 0.40),
+        matriz: new THREE.Matrix4().makeTranslation(sx * 1.24, 0.68, 0),
+        color: 0x26a89c,
+      },
+      {
+        geo: new THREE.CylinderGeometry(0.04, 0.04, 0.46, 6),
+        matriz: new THREE.Matrix4().makeTranslation(sx, 0.23, 0),
+        color: 0x2a3038,
+      }
+    );
+  }
+  const terrazaSombrilla = combinarGeometriasSimples(terPartes, true);
+  terPartes.forEach((p) => p.geo.dispose());
+
+  // 10. Tótem luminoso tropical neón (estructura + pantalla vertical)
+  const totBasePartes = [
+    {
+      geo: new THREE.BoxGeometry(1.65, 0.46, 0.52),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.23, 0),
+      color: 0x1c222b,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.48, 3.35, 0.34),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.12, 0),
+      color: 0x242c37,
+    },
+  ];
+  const totemBase = combinarGeometriasSimples(totBasePartes, true);
+  totBasePartes.forEach((p) => p.geo.dispose());
+
+  const totemPanel = new THREE.BoxGeometry(1.34, 2.95, 0.38);
+  totemPanel.translate(0, 2.16, 0);
+
+  // 11. Hidrante rojo urbano y caneca moderna
+  const hidrPartes = [
+    {
+      geo: new THREE.CylinderGeometry(0.14, 0.17, 0.64, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.32, 0),
+      color: 0xd92824,
+    },
+    {
+      geo: new THREE.SphereGeometry(0.15, 8, 6),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.66, 0),
+      color: 0xd92824,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.06, 0.06, 0.38, 6),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 0.46, 0)
+        .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
+      color: 0xd8dfe6,
+    },
+  ];
+  const hidrante = combinarGeometriasSimples(hidrPartes, true);
+  hidrPartes.forEach((p) => p.geo.dispose());
+
   return {
     troncoArbol,
     copaArbol,
@@ -424,6 +747,15 @@ export function crearGeometriasFloraYMobiliario() {
     cabezaFarola,
     bancaParque,
     equipoTecho,
+    estacionDomicilios,
+    letreroDomicilios,
+    semaforoPoste,
+    semaforoLuces,
+    paraderoBus,
+    terrazaSombrilla,
+    totemBase,
+    totemPanel,
+    hidrante,
   };
 }
 
@@ -1580,19 +1912,66 @@ export function construirCelda3D(
     return false;
   };
 
-  // 4. Vegetación y mobiliario urbano (mobiliario fino en grupoDetalle con LOD por distancia)
+  // 4. Vegetación, sitios de repartidores a domicilio y mobiliario urbano GTA VI
   if (geoFlora) {
     const densUrb = calidad.densidadUrbana ?? 0.8;
     const posFarolas = [];
     const posBancas = [];
     const posArboles = [];
     const posPalmas = [];
+    const posDomicilios = [];
+    const posSemaforos = [];
+    const posParaderos = [];
+    const posTerrazas = [];
+    const posTotems = [];
+    const posHidrantes = [];
+
+    const estaLejosDeLista = (lista, x, z, minDist) => {
+      const m2 = minDist * minDist;
+      for (let k = 0; k < lista.length; k++) {
+        if ((lista[k].x - x) ** 2 + (lista[k].z - z) ** 2 < m2) return false;
+      }
+      return true;
+    };
+
+    // Semáforos modernos en intersecciones urbanas con pasos cebra sobre vías principales/secundarias/terciarias
+    for (const item of datos.x || []) {
+      if (posSemaforos.length >= (densUrb > 0.6 ? 12 : 6)) break;
+      const [px, pz, ang, anchoV] = item;
+      if (anchoV < 7.0) continue;
+      const tx = Math.cos(ang);
+      const tz = Math.sin(ang);
+      const nx = -tz;
+      const nz = tx;
+      const offLat = anchoV * 0.5 + 0.88;
+      const sx = px + nx * offLat - tx * 1.45;
+      const sz = pz + nz * offLat - tz * 1.45;
+      if (
+        !sobreEdificio(sx, sz, 0.9) &&
+        !muyCercaDeCalzada(sx, sz, 0.12) &&
+        estaLejosDeLista(posSemaforos, sx, sz, 22)
+      ) {
+        // El brazo del semáforo (+X local) apunta hacia el centro de la calzada (-nx, -nz)
+        const rotSem = Math.atan2(nz, -nx);
+        posSemaforos.push({
+          x: sx,
+          y: alturaFn(sx, sz) + 0.39,
+          z: sz,
+          rot: rotSem,
+          esc: 1,
+        });
+      }
+    }
 
     const pasoFarola = densUrb > 0.7 ? 38 : 56;
     for (const [tipo, , pts] of datos.v || []) {
-      if (tipo !== 'primaria' && tipo !== 'secundaria' && tipo !== 'terciaria') continue;
-      const hw = (ANCHO_VIA_3D[tipo] || 7.4) * 0.5 + 0.95;
+      if (tipo !== 'primaria' && tipo !== 'secundaria' && tipo !== 'terciaria' && tipo !== 'residencial') {
+        continue;
+      }
+      const esAvenida = tipo === 'primaria' || tipo === 'secundaria' || tipo === 'terciaria';
+      const hw = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 0.95;
       let acum = pasoFarola * 0.45;
+
       for (let i = 0; i < pts.length - 1; i++) {
         const [x0, z0] = pts[i];
         const [x1, z1] = pts[i + 1];
@@ -1605,6 +1984,77 @@ export function construirCelda3D(
         const nx = -uz;
         const nz = ux;
         const angBase = Math.atan2(-nz, nx);
+
+        // Sitios de repartidores a domicilio, paraderos y tótems neón en tramos urbanos
+        if (largo >= 14 && edificiosMeta.length >= 3) {
+          const midX = (x0 + x1) * 0.5;
+          const midZ = (z0 + z1) * 0.5;
+          const rTramo = hashCoordenada(midX, midZ);
+          const ladoInicial = rTramo > 0.5 ? 1 : -1;
+          const offHub = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 1.42;
+
+          let hx = 0;
+          let hz = 0;
+          let rotHaciaCalle = 0;
+          let libre = false;
+          for (const ladoSpot of [ladoInicial, -ladoInicial]) {
+            const cxSpot = midX + nx * offHub * ladoSpot;
+            const czSpot = midZ + nz * offHub * ladoSpot;
+            if (!sobreEdificio(cxSpot, czSpot, 1.4) && !muyCercaDeCalzada(cxSpot, czSpot, 0.3)) {
+              hx = cxSpot;
+              hz = czSpot;
+              rotHaciaCalle = Math.atan2(-nx * ladoSpot, -nz * ladoSpot);
+              libre = true;
+              break;
+            }
+          }
+
+          if (libre) {
+            if (
+              posDomicilios.length < (densUrb > 0.6 ? 7 : 4) &&
+              rTramo < (esAvenida ? 0.52 : 0.24) &&
+              estaLejosDeLista(posDomicilios, hx, hz, 42)
+            ) {
+              posDomicilios.push({
+                x: hx,
+                y: alturaFn(hx, hz) + 0.40,
+                z: hz,
+                rot: rotHaciaCalle,
+                esc: 0.94,
+              });
+            } else if (
+              esAvenida &&
+              posParaderos.length < (densUrb > 0.6 ? 5 : 3) &&
+              rTramo >= 0.52 &&
+              rTramo < 0.78 &&
+              estaLejosDeLista(posParaderos, hx, hz, 58) &&
+              estaLejosDeLista(posDomicilios, hx, hz, 16)
+            ) {
+              posParaderos.push({
+                x: hx,
+                y: alturaFn(hx, hz) + 0.40,
+                z: hz,
+                rot: rotHaciaCalle,
+                esc: 0.92,
+              });
+            } else if (
+              esAvenida &&
+              posTotems.length < (densUrb > 0.6 ? 6 : 3) &&
+              rTramo >= 0.78 &&
+              estaLejosDeLista(posTotems, hx, hz, 48)
+            ) {
+              posTotems.push({
+                x: hx,
+                y: alturaFn(hx, hz) + 0.40,
+                z: hz,
+                rot: rotHaciaCalle + Math.PI * 0.5,
+                esc: 0.92,
+              });
+            }
+          }
+        }
+
+        if (!esAvenida) continue;
 
         let d = acum;
         while (d < largo) {
@@ -1621,6 +2071,23 @@ export function construirCelda3D(
               rot: lado > 0 ? angBase + Math.PI : angBase,
               esc: 1,
             });
+          }
+          // Hidrantes urbanos discretos en esquinas de andén
+          if (
+            posHidrantes.length < 16 &&
+            hashCoordenada(fx + 5, fz - 9) < 0.32
+          ) {
+            const hix = bx - nx * (hw - 0.1) * lado;
+            const hiz = bz - nz * (hw - 0.1) * lado;
+            if (!sobreEdificio(hix, hiz, 0.7) && !muyCercaDeCalzada(hix, hiz, 0.12)) {
+              posHidrantes.push({
+                x: hix,
+                y: alturaFn(hix, hiz) + 0.41,
+                z: hiz,
+                rot: angBase,
+                esc: 1,
+              });
+            }
           }
           if (
             (tipo === 'primaria' || tipo === 'secundaria') &&
@@ -1652,28 +2119,53 @@ export function construirCelda3D(
       for (const [tipo, anillo] of datos.a || []) {
         if (tipo === 'cancha') continue;
         const b = limitesAnillo(anillo);
-        const pasoA = tipo === 'plaza' ? 20 : tipo === 'parque' ? 13 : 22;
+        const pasoA = tipo === 'plaza' ? 18 : tipo === 'parque' ? 13 : 22;
         for (let gx = Math.floor(b.minX / pasoA) * pasoA + 5; gx < b.maxX; gx += pasoA) {
           for (let gz = Math.floor(b.minZ / pasoA) * pasoA + 5; gz < b.maxZ; gz += pasoA) {
             const r = hashCoordenada(gx, gz);
-            if (r > densArb * (tipo === 'plaza' ? 0.55 : 0.8)) continue;
+            if (r > densArb * (tipo === 'plaza' ? 0.62 : 0.8)) continue;
             const jx = gx + (hashCoordenada(gx + 13, gz) - 0.5) * pasoA * 0.5;
             const jz = gz + (hashCoordenada(gx, gz + 29) - 0.5) * pasoA * 0.5;
             if (!puntoEnAnillo(jx, jz, anillo)) continue;
             if (sobreEdificio(jx, jz, 1.8) || muyCercaDeCalzada(jx, jz, 0.8)) continue;
             const y = alturaFn(jx, jz) + 0.2;
             const esc = 0.8 + hashCoordenada(jx, jz) * 0.46;
-            if (r < 0.36) {
+            if (r < 0.38) {
               posPalmas.push({ x: jx, y, z: jz, esc, rot: r * Math.PI * 2 });
             } else {
               posArboles.push({ x: jx, y, z: jz, esc, rot: r * Math.PI * 2 });
             }
 
+            // Terrazas con sombrillas tropicales y mesas en plazas y parques (ambiente GTA VI)
+            if (
+              (tipo === 'plaza' || tipo === 'parque') &&
+              posTerrazas.length < (densUrb > 0.6 ? 12 : 6) &&
+              r > 0.42 &&
+              r < 0.72
+            ) {
+              const tx = jx - 2.8;
+              const tz = jz + 2.2;
+              if (
+                puntoEnAnillo(tx, tz, anillo) &&
+                !sobreEdificio(tx, tz, 1.8) &&
+                !muyCercaDeCalzada(tx, tz, 1.0) &&
+                estaLejosDeLista(posTerrazas, tx, tz, 7.5)
+              ) {
+                posTerrazas.push({
+                  x: tx,
+                  y: alturaFn(tx, tz) + 0.22,
+                  z: tz,
+                  rot: r * Math.PI * 2,
+                  esc: 1,
+                });
+              }
+            }
+
             if (
               (tipo === 'parque' || tipo === 'plaza') &&
               posBancas.length < 18 &&
-              r > 0.25 &&
-              r < 0.55
+              r > 0.20 &&
+              r <= 0.48
             ) {
               const bx = jx + 2.6;
               const bz = jz + 1.8;
@@ -1720,11 +2212,21 @@ export function construirCelda3D(
     montarInstanciado(grupo, geoFlora.troncoPalma, materiales.troncoPalma, posPalmas, calidad.sombras, false);
     montarInstanciado(grupo, geoFlora.copaPalma, materiales.copaPalma, posPalmas, calidad.sombras, false);
 
-    // Mobiliario de calle y equipos de azotea en grupoDetalle (LOD automático a media distancia)
+    // Mobiliario urbano y escenas GTA VI en grupoDetalle (LOD automático a media distancia)
     montarInstanciado(grupoDetalle, geoFlora.posteFarola, materiales.posteMetal, posFarolas, calidad.sombras, false);
     montarInstanciado(grupoDetalle, geoFlora.cabezaFarola, materiales.luminaria, posFarolas, false, false);
     montarInstanciado(grupoDetalle, geoFlora.bancaParque, materiales.bancaMadera, posBancas, calidad.sombras, calidad.sombras);
     montarInstanciado(grupoDetalle, geoFlora.equipoTecho, materiales.equipoTecho, posEquiposTecho, false, true);
+
+    montarInstanciado(grupoDetalle, geoFlora.estacionDomicilios, materiales.mobiliarioColor, posDomicilios, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.letreroDomicilios, materiales.letreroDomicilios, posDomicilios, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.semaforoPoste, materiales.mobiliarioColor, posSemaforos, calidad.sombras, false);
+    montarInstanciado(grupoDetalle, geoFlora.semaforoLuces, materiales.semaforoLuces, posSemaforos, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.paraderoBus, materiales.mobiliarioColor, posParaderos, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.terrazaSombrilla, materiales.mobiliarioColor, posTerrazas, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.totemBase, materiales.mobiliarioColor, posTotems, calidad.sombras, false);
+    montarInstanciado(grupoDetalle, geoFlora.totemPanel, materiales.totemNeon, posTotems, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.hidrante, materiales.mobiliarioColor, posHidrantes, false, false);
   }
 
   // 5. Etiquetas de lugares y calles
