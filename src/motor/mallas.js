@@ -359,67 +359,157 @@ function combinarGeometriasSimples(lista, conColor = false) {
 }
 
 export function crearGeometriasFloraYMobiliario() {
+  // 1. Tronco esculpido con raíces abiertas y 4 ramas elegantes
   const trPartes = [
     {
-      geo: new THREE.CylinderGeometry(0.18, 0.34, 3.1, 6),
-      matriz: new THREE.Matrix4().makeTranslation(0, 1.55, 0),
+      geo: new THREE.CylinderGeometry(0.24, 0.42, 0.75, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.37, 0),
     },
     {
-      geo: new THREE.CylinderGeometry(0.09, 0.15, 1.5, 5),
-      matriz: new THREE.Matrix4()
-        .makeTranslation(0.42, 3.1, 0.22)
-        .multiply(new THREE.Matrix4().makeRotationZ(-0.55)),
+      geo: new THREE.CylinderGeometry(0.17, 0.28, 2.75, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.85, 0),
     },
     {
-      geo: new THREE.CylinderGeometry(0.09, 0.15, 1.4, 5),
+      geo: new THREE.CylinderGeometry(0.085, 0.145, 1.75, 6),
       matriz: new THREE.Matrix4()
-        .makeTranslation(-0.38, 3.05, -0.2)
-        .multiply(new THREE.Matrix4().makeRotationZ(0.52)),
+        .makeTranslation(0.48, 3.35, 0.24)
+        .multiply(new THREE.Matrix4().makeRotationZ(-0.56))
+        .multiply(new THREE.Matrix4().makeRotationX(0.22)),
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.085, 0.145, 1.65, 6),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-0.46, 3.28, -0.22)
+        .multiply(new THREE.Matrix4().makeRotationZ(0.54))
+        .multiply(new THREE.Matrix4().makeRotationX(-0.20)),
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.075, 0.125, 1.55, 6),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-0.18, 3.38, 0.44)
+        .multiply(new THREE.Matrix4().makeRotationX(0.52)),
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.075, 0.125, 1.48, 6),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0.22, 3.32, -0.42)
+        .multiply(new THREE.Matrix4().makeRotationX(-0.50)),
     },
   ];
   const troncoArbol = combinarGeometriasSimples(trPartes, false);
   trPartes.forEach((p) => p.geo.dispose());
 
-  const copaPartes = [
-    {
-      geo: new THREE.IcosahedronGeometry(1.95, 0),
-      matriz: new THREE.Matrix4()
-        .makeTranslation(0, 4.45, 0)
-        .multiply(new THREE.Matrix4().makeScale(1.22, 0.78, 1.18)),
-      color: 0x3b7a3f,
-    },
-    {
-      geo: new THREE.IcosahedronGeometry(1.42, 0),
-      matriz: new THREE.Matrix4()
-        .makeTranslation(1.25, 3.95, 0.55)
-        .multiply(new THREE.Matrix4().makeScale(1.08, 0.74, 1.05)),
-      color: 0x4f8e48,
-    },
-    {
-      geo: new THREE.IcosahedronGeometry(1.38, 0),
-      matriz: new THREE.Matrix4()
-        .makeTranslation(-1.18, 4.05, -0.48)
-        .multiply(new THREE.Matrix4().makeScale(1.12, 0.76, 1.04)),
-      color: 0x2f6835,
-    },
-    {
-      geo: new THREE.IcosahedronGeometry(1.22, 0),
-      matriz: new THREE.Matrix4()
-        .makeTranslation(-0.12, 5.25, 0.22)
-        .multiply(new THREE.Matrix4().makeScale(1.15, 0.72, 1.12)),
-      color: 0x5c9b4d,
-    },
-  ];
-  const copaArbol = combinarGeometriasSimples(copaPartes, true);
-  copaPartes.forEach((p) => p.geo.dispose());
+  // Helper para crear copas orgánicas multicapa (con opción de flores 3D llamativas)
+  const construirCopa = (tonosVerde, coloresFlor = null) => {
+    const partes = [
+      {
+        geo: new THREE.IcosahedronGeometry(1.92, 1),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 4.55, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.26, 0.72, 1.22)),
+        color: tonosVerde[0],
+      },
+      {
+        geo: new THREE.IcosahedronGeometry(1.42, 1),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(1.36, 4.05, 0.58)
+          .multiply(new THREE.Matrix4().makeScale(1.12, 0.68, 1.08)),
+        color: tonosVerde[1],
+      },
+      {
+        geo: new THREE.IcosahedronGeometry(1.38, 1),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(-1.32, 4.10, -0.52)
+          .multiply(new THREE.Matrix4().makeScale(1.14, 0.68, 1.06)),
+        color: tonosVerde[2],
+      },
+      {
+        geo: new THREE.IcosahedronGeometry(1.28, 1),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(-0.48, 4.18, 1.22)
+          .multiply(new THREE.Matrix4().makeScale(1.08, 0.66, 1.06)),
+        color: tonosVerde[1],
+      },
+      {
+        geo: new THREE.IcosahedronGeometry(1.24, 1),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0.55, 4.14, -1.16)
+          .multiply(new THREE.Matrix4().makeScale(1.06, 0.68, 1.08)),
+        color: tonosVerde[2],
+      },
+      {
+        geo: new THREE.IcosahedronGeometry(1.32, 1),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(-0.08, 5.42, 0.14)
+          .multiply(new THREE.Matrix4().makeScale(1.18, 0.66, 1.15)),
+        color: tonosVerde[3],
+      },
+    ];
 
-  const troncoPalma = new THREE.CylinderGeometry(0.13, 0.25, 6.8, 8, 8);
-  troncoPalma.translate(0, 3.4, 0);
+    if (coloresFlor && coloresFlor.length > 0) {
+      // Racimos exuberantes de flores 3D luminosas rodeando toda la copa (visibles desde la calle y el aire)
+      const puntosFlor = [
+        [0.0, 5.95, 0.12, 0.88],
+        [1.15, 5.30, 0.55, 0.78],
+        [-1.12, 5.25, -0.45, 0.78],
+        [0.45, 5.40, -1.05, 0.74],
+        [-0.52, 5.32, 1.08, 0.76],
+        [2.05, 4.35, 0.72, 0.74],
+        [-1.98, 4.42, -0.62, 0.74],
+        [0.85, 4.48, -1.85, 0.70],
+        [-0.95, 4.46, 1.82, 0.72],
+        [1.65, 4.65, -0.95, 0.70],
+        [-1.62, 4.60, 0.98, 0.72],
+        [0.12, 4.68, 2.02, 0.68],
+        [-0.15, 4.62, -2.02, 0.68],
+        [1.42, 3.55, 1.28, 0.62],
+        [-1.45, 3.58, -1.25, 0.62],
+        [0.95, 3.45, -1.35, 0.58],
+        [-0.92, 3.48, 1.38, 0.58],
+        [2.15, 3.62, -0.25, 0.58],
+        [-2.12, 3.60, 0.30, 0.58],
+      ];
+      for (let i = 0; i < puntosFlor.length; i++) {
+        const [fx, fy, fz, fr] = puntosFlor[i];
+        partes.push({
+          geo: new THREE.DodecahedronGeometry(fr, 0),
+          matriz: new THREE.Matrix4()
+            .makeTranslation(fx, fy, fz)
+            .multiply(new THREE.Matrix4().makeScale(1.26, 0.72, 1.22)),
+          color: coloresFlor[i % coloresFlor.length],
+        });
+      }
+    }
+
+    const res = combinarGeometriasSimples(partes, true);
+    partes.forEach((p) => p.geo.dispose());
+    return res;
+  };
+
+  // Árbol verde frondoso de samán / cañaguate
+  const copaArbol = construirCopa([0x36763b, 0x4b8f45, 0x2a6232, 0x62a64f], null);
+  // Árboles florecidos emblemáticos de Casanare (Araguaney dorado, Ocobo rosa/fucsia, Acacia coral)
+  const copaAraguaney = construirCopa(
+    [0x3c7d3c, 0x529245, 0x2f6834, 0x66a34b],
+    [0xffd22e, 0xffe45e, 0xf5b118]
+  );
+  const copaOcobo = construirCopa(
+    [0x35743c, 0x4a8a46, 0x2c6134, 0x5a994d],
+    [0xff62b6, 0xff92cf, 0xe03e9b]
+  );
+  const copaAcacia = construirCopa(
+    [0x39783a, 0x4e8e44, 0x2d6431, 0x5f9d4a],
+    [0xff5236, 0xff823e, 0xe63628]
+  );
+
+  // 2. Palma real / moriche elegante con 12 pencas arqueadas en dos pisos
+  const troncoPalma = new THREE.CylinderGeometry(0.13, 0.27, 7.0, 8, 8);
+  troncoPalma.translate(0, 3.5, 0);
   const posTr = troncoPalma.attributes.position;
   for (let i = 0; i < posTr.count; i++) {
     const y = posTr.getY(i);
-    const t = y / 6.8;
-    const xDesp = Math.sin(t * Math.PI * 0.65) * 0.48;
+    const t = y / 7.0;
+    const xDesp = Math.sin(t * Math.PI * 0.65) * 0.52;
     posTr.setX(i, posTr.getX(i) + xDesp);
   }
   troncoPalma.computeVertexNormals();
@@ -427,23 +517,25 @@ export function crearGeometriasFloraYMobiliario() {
 
   const posP = [];
   const normP = [];
-  const hojas = 8;
-  const cxTop = Math.sin(Math.PI * 0.65) * 0.48;
-  const cyTop = 6.72;
+  const hojas = 12;
+  const cxTop = Math.sin(Math.PI * 0.65) * 0.52;
+  const cyTop = 6.92;
   for (let i = 0; i < hojas; i++) {
-    const ang = (i / hojas) * Math.PI * 2 + (i % 2) * 0.12;
+    const piso = i % 2;
+    const ang = (i / hojas) * Math.PI * 2 + piso * 0.16;
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
     const lx = -sa;
     const lz = ca;
-    const altoExtra = (i % 2) * 0.38;
+    const altoExtra = piso === 0 ? 0.52 : 0.08;
+    const alcance = piso === 0 ? 3.15 : 3.65;
 
     const p0 = [cxTop, cyTop, 0];
-    const p1 = [cxTop + ca * 1.15 + lx * 0.34, cyTop + 0.78 + altoExtra, sa * 1.15 + lz * 0.34];
-    const p2 = [cxTop + ca * 1.15 - lx * 0.34, cyTop + 0.78 + altoExtra, sa * 1.15 - lz * 0.34];
-    const p3 = [cxTop + ca * 2.35 + lx * 0.24, cyTop + 0.32 + altoExtra * 0.5, sa * 2.35 + lz * 0.24];
-    const p4 = [cxTop + ca * 2.35 - lx * 0.24, cyTop + 0.32 + altoExtra * 0.5, sa * 2.35 - lz * 0.24];
-    const p5 = [cxTop + ca * 3.35, cyTop - 0.68 + altoExtra * 0.2, sa * 3.35];
+    const p1 = [cxTop + ca * 1.15 + lx * 0.36, cyTop + 0.82 + altoExtra, sa * 1.15 + lz * 0.36];
+    const p2 = [cxTop + ca * 1.15 - lx * 0.36, cyTop + 0.82 + altoExtra, sa * 1.15 - lz * 0.36];
+    const p3 = [cxTop + ca * (alcance * 0.72) + lx * 0.25, cyTop + 0.32 + altoExtra * 0.55, sa * (alcance * 0.72) + lz * 0.25];
+    const p4 = [cxTop + ca * (alcance * 0.72) - lx * 0.25, cyTop + 0.32 + altoExtra * 0.55, sa * (alcance * 0.72) - lz * 0.25];
+    const p5 = [cxTop + ca * alcance, cyTop - 0.78 + altoExtra * 0.2, sa * alcance];
 
     const addTri = (a, b, c) => {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
@@ -1093,7 +1185,7 @@ export function crearGeometriasFloraYMobiliario() {
   const dispensadorAgua = combinarGeometriasSimples(bebPartes, true);
   bebPartes.forEach((p) => p.geo.dispose());
 
-  // 16. Arbusto / matojo ornamental de parque (rompe la planicidad del pasto)
+  // 16. Arbusto floral ornamental de parque (follaje orgánico con brotes de flores tropicales)
   const arbPartes = [
     {
       geo: new THREE.IcosahedronGeometry(0.56, 1),
@@ -1117,6 +1209,19 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0x2f632e,
     },
   ];
+  for (const [fx, fy, fz, colF] of [
+    [0.14, 0.72, 0.18, 0xff5a9e],
+    [-0.22, 0.68, -0.10, 0xffcf38],
+    [0.48, 0.54, 0.26, 0xff6242],
+    [-0.44, 0.50, -0.28, 0xff82c8],
+    [0.05, 0.64, -0.34, 0xfef4d0],
+  ]) {
+    arbPartes.push({
+      geo: new THREE.DodecahedronGeometry(0.115, 0),
+      matriz: new THREE.Matrix4().makeTranslation(fx, fy, fz),
+      color: colF,
+    });
+  }
   const arbustoParque = combinarGeometriasSimples(arbPartes, true);
   arbPartes.forEach((p) => p.geo.dispose());
 
@@ -1368,9 +1473,180 @@ export function crearGeometriasFloraYMobiliario() {
   const vallaPanel = new THREE.BoxGeometry(8.26, 4.10, 0.38);
   vallaPanel.translate(0, 7.6, 0);
 
+  // 21. Jardinera floral elegante de parque/plaza (borde hexagonal de piedra + macizo de flores vivas)
+  const jarPartes = [
+    {
+      geo: new THREE.CylinderGeometry(1.18, 1.24, 0.38, 6),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.19, 0),
+      color: 0xdcd3c3,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.98, 0.98, 0.40, 6),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.21, 0),
+      color: 0x5c4330,
+    },
+    {
+      geo: new THREE.IcosahedronGeometry(0.68, 1),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 0.62, 0)
+        .multiply(new THREE.Matrix4().makeScale(1.22, 0.56, 1.22)),
+      color: 0x3b7d3e,
+    },
+  ];
+  const floresJar = [
+    [0, 1.02, 0, 0.20, 0xffd232],
+    [0.44, 0.88, 0.25, 0.17, 0xff5298],
+    [-0.44, 0.88, 0.25, 0.17, 0xff6238],
+    [0.0, 0.88, -0.50, 0.17, 0xff5298],
+    [0.44, 0.86, -0.25, 0.16, 0xffe45e],
+    [-0.44, 0.86, -0.25, 0.16, 0xfef6dc],
+    [0.0, 0.86, 0.50, 0.16, 0xff7a42],
+  ];
+  for (const [fx, fy, fz, fr, colF] of floresJar) {
+    jarPartes.push({
+      geo: new THREE.DodecahedronGeometry(fr, 0),
+      matriz: new THREE.Matrix4().makeTranslation(fx, fy, fz),
+      color: colF,
+    });
+  }
+  const jardinFloral = combinarGeometriasSimples(jarPartes, true);
+  jarPartes.forEach((p) => p.geo.dispose());
+
+  // 22. Carreta callejera de vendedor ambulante de frutas y productos típicos + vendedor con sombrero
+  const carPartes = [
+    // Plataforma y cajón de madera cálida de la carreta
+    {
+      geo: new THREE.BoxGeometry(1.75, 0.34, 1.04),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.72, 0),
+      color: 0xa66938,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.82, 0.08, 1.10),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.90, 0),
+      color: 0x7d4c26,
+    },
+    // Manijas metálicas de empuje en extremo -X y patas de apoyo en +X
+    {
+      geo: new THREE.CylinderGeometry(0.032, 0.032, 0.68, 6),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-1.12, 0.78, -0.36)
+        .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
+      color: 0x2d353e,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.032, 0.032, 0.68, 6),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-1.12, 0.78, 0.36)
+        .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
+      color: 0x2d353e,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.035, 0.035, 0.56, 6),
+      matriz: new THREE.Matrix4().makeTranslation(0.72, 0.28, -0.38),
+      color: 0x2d353e,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.035, 0.035, 0.56, 6),
+      matriz: new THREE.Matrix4().makeTranslation(0.72, 0.28, 0.38),
+      color: 0x2d353e,
+    },
+  ];
+  // 2 ruedas grandes de carreta con rin metálico
+  for (const sz of [-0.56, 0.56]) {
+    const gr = new THREE.CylinderGeometry(0.36, 0.36, 0.09, 14);
+    gr.rotateX(Math.PI * 0.5);
+    carPartes.push({
+      geo: gr,
+      matriz: new THREE.Matrix4().makeTranslation(-0.12, 0.36, sz),
+      color: 0x1d2126,
+    });
+    const grin = new THREE.CylinderGeometry(0.24, 0.24, 0.10, 10);
+    grin.rotateX(Math.PI * 0.5);
+    carPartes.push({
+      geo: grin,
+      matriz: new THREE.Matrix4().makeTranslation(-0.12, 0.36, sz),
+      color: 0xd4dbe2,
+    });
+  }
+  // 4 tubos y toldo rayado colorido (rojo/crema/amarillo tropical)
+  for (const [tx, tz] of [[-0.82, -0.46], [0.82, -0.46], [-0.82, 0.46], [0.82, 0.46]]) {
+    carPartes.push({
+      geo: new THREE.CylinderGeometry(0.028, 0.028, 1.48, 6),
+      matriz: new THREE.Matrix4().makeTranslation(tx, 1.62, tz),
+      color: 0xd0d6dc,
+    });
+  }
+  const coloresToldo = [0xe83b32, 0xfbf4e4, 0xf2b92e, 0xfbf4e4, 0xe83b32];
+  for (let ti = 0; ti < coloresToldo.length; ti++) {
+    carPartes.push({
+      geo: new THREE.BoxGeometry(0.39, 0.09, 1.38),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-0.78 + ti * 0.39, 2.38, 0)
+        .multiply(new THREE.Matrix4().makeRotationX(0.08)),
+      color: coloresToldo[ti],
+    });
+  }
+  // Montones coloridos de frutas tropicales y productos frescos (mangos, patillas, naranjas, limones, papayas)
+  const frutas = [
+    [-0.56, 1.05, -0.22, 0.16, 0xffb824], // mangos
+    [-0.36, 1.07, 0.18, 0.17, 0xff921c],  // naranjas
+    [-0.52, 1.06, 0.22, 0.14, 0xf5d428],  // bananos
+    [0.02, 1.08, -0.18, 0.20, 0x2c8c44],  // patillas
+    [0.08, 1.06, 0.20, 0.16, 0xe63b2e],   // tomates / manzanas
+    [0.44, 1.08, -0.16, 0.17, 0xffd02e],  // piñas / mazorcas
+    [0.54, 1.06, 0.20, 0.16, 0x70ba38],   // limones / aguacates
+    [-0.14, 1.14, 0.0, 0.15, 0xff7028],   // papayas
+    [0.28, 1.12, 0.02, 0.15, 0xffc630],   // maracuyá
+  ];
+  for (const [fx, fy, fz, fr, colF] of frutas) {
+    carPartes.push({
+      geo: new THREE.DodecahedronGeometry(fr, 0),
+      matriz: new THREE.Matrix4().makeTranslation(fx, fy, fz),
+      color: colF,
+    });
+  }
+  // Vendedor ambulante con delantal verde/blanco y sombrero llanero atendiendo detrás de la carreta
+  carPartes.push(
+    {
+      geo: new THREE.CylinderGeometry(0.14, 0.12, 0.80, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0.05, 0.44, -0.84),
+      color: 0x263c54,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.18, 0.15, 0.56, 10),
+      matriz: new THREE.Matrix4().makeTranslation(0.05, 1.12, -0.84),
+      color: 0xf7f2e6,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.28, 0.52, 0.08),
+      matriz: new THREE.Matrix4().makeTranslation(0.05, 0.96, -0.68),
+      color: 0x228b5a,
+    },
+    {
+      geo: new THREE.SphereGeometry(0.135, 10, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0.05, 1.54, -0.84),
+      color: 0xcf9468,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.28, 0.30, 0.05, 12),
+      matriz: new THREE.Matrix4().makeTranslation(0.05, 1.66, -0.84),
+      color: 0xe6d4aa,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.13, 0.15, 0.12, 10),
+      matriz: new THREE.Matrix4().makeTranslation(0.05, 1.72, -0.84),
+      color: 0xe6d4aa,
+    }
+  );
+  const carretaAmbulante = combinarGeometriasSimples(carPartes, true);
+  carPartes.forEach((p) => p.geo.dispose());
+
   return {
     troncoArbol,
     copaArbol,
+    copaAraguaney,
+    copaOcobo,
+    copaAcacia,
     troncoPalma,
     copaPalma,
     posteFarola,
@@ -1381,6 +1657,8 @@ export function crearGeometriasFloraYMobiliario() {
     canecaBasura,
     dispensadorAgua,
     arbustoParque,
+    jardinFloral,
+    carretaAmbulante,
     arcoMicrofutbol,
     aroBaloncesto,
     escenarioConcha,
@@ -2824,6 +3102,8 @@ export function construirCelda3D(
     const posCanecas = [...posMobiliarioDeporte.canecas];
     const posBebederos = [...posMobiliarioDeporte.bebederos];
     const posArbustos = [];
+    const posJardineras = [];
+    const posCarretas = [];
     const posArboles = [];
     const posPalmas = [];
     const posDomicilios = [];
@@ -2894,7 +3174,7 @@ export function construirCelda3D(
         const nz = ux;
         const angBase = Math.atan2(-nz, nx);
 
-        // Sitios de repartidores a domicilio, paraderos, tótems neón y vallas publicitarias en calles
+        // Sitios de repartidores a domicilio, paraderos, tótems neón, carretas ambulantes y vallas en calles
         if (largo >= 14 && edificiosMeta.length >= 3) {
           const midX = (x0 + x1) * 0.5;
           const midZ = (z0 + z1) * 0.5;
@@ -2921,8 +3201,8 @@ export function construirCelda3D(
           if (libre) {
             if (
               posDomicilios.length < (densUrb > 0.6 ? 7 : 4) &&
-              rTramo < (esAvenida ? 0.50 : 0.24) &&
-              estaLejosDeLista(posDomicilios, hx, hz, 42)
+              rTramo < (esAvenida ? 0.38 : 0.18) &&
+              estaLejosDeLista(posDomicilios, hx, hz, 44)
             ) {
               posDomicilios.push({
                 x: hx,
@@ -2932,10 +3212,24 @@ export function construirCelda3D(
                 esc: 0.94,
               });
             } else if (
+              posCarretas.length < (densUrb > 0.6 ? 8 : 5) &&
+              rTramo >= (esAvenida ? 0.38 : 0.18) &&
+              rTramo < (esAvenida ? 0.58 : 0.34) &&
+              estaLejosDeLista(posCarretas, hx, hz, 36) &&
+              estaLejosDeLista(posDomicilios, hx, hz, 14)
+            ) {
+              posCarretas.push({
+                x: hx,
+                y: alturaFn(hx, hz) + 0.40,
+                z: hz,
+                rot: rotHaciaCalle,
+                esc: 1.0,
+              });
+            } else if (
               esAvenida &&
               posParaderos.length < (densUrb > 0.6 ? 5 : 3) &&
-              rTramo >= 0.50 &&
-              rTramo < 0.72 &&
+              rTramo >= 0.58 &&
+              rTramo < 0.76 &&
               estaLejosDeLista(posParaderos, hx, hz, 58) &&
               estaLejosDeLista(posDomicilios, hx, hz, 16)
             ) {
@@ -2949,8 +3243,8 @@ export function construirCelda3D(
             } else if (
               esAvenida &&
               posTotems.length < (densUrb > 0.6 ? 5 : 3) &&
-              rTramo >= 0.72 &&
-              rTramo < 0.86 &&
+              rTramo >= 0.76 &&
+              rTramo < 0.88 &&
               estaLejosDeLista(posTotems, hx, hz, 48)
             ) {
               posTotems.push({
@@ -3357,6 +3651,50 @@ export function construirCelda3D(
                   });
                 }
               }
+
+              // Jardineras florales elegantes en parques y plazas
+              if (posJardineras.length < (densUrb > 0.6 ? 16 : 9) && rMob > 0.25 && rMob < 0.56) {
+                const jfx = jx + 3.1;
+                const jfz = jz - 2.7;
+                if (
+                  puntoEnAnillo(jfx, jfz, anillo) &&
+                  !sobreEdificio(jfx, jfz, 1.5) &&
+                  !muyCercaDeCalzada(jfx, jfz, 0.9) &&
+                  estaLejosDeLista(posInfantiles, jfx, jfz, 5.2) &&
+                  estaLejosDeLista(posJardineras, jfx, jfz, 10.5)
+                ) {
+                  posJardineras.push({
+                    x: jfx,
+                    y: alturaFn(jfx, jfz) + 0.21,
+                    z: jfz,
+                    rot: rMob * Math.PI * 2,
+                    esc: 1,
+                  });
+                }
+              }
+
+              // Carreta ambulante de frutas y productos típicos en bordes de parques y plazas
+              if (posCarretas.length < (densUrb > 0.6 ? 10 : 6) && rMob >= 0.56 && rMob < 0.68) {
+                const cvx = jx - 3.2;
+                const cvz = jz - 1.8;
+                if (
+                  puntoEnAnillo(cvx, cvz, anillo) &&
+                  !sobreEdificio(cvx, cvz, 1.6) &&
+                  !muyCercaDeCalzada(cvx, cvz, 1.2) &&
+                  estaLejosDeLista(posInfantiles, cvx, cvz, 5.8) &&
+                  estaLejosDeLista(posSillas, cvx, cvz, 4.8) &&
+                  estaLejosDeLista(posTerrazas, cvx, cvz, 4.8) &&
+                  estaLejosDeLista(posCarretas, cvx, cvz, 24)
+                ) {
+                  posCarretas.push({
+                    x: cvx,
+                    y: alturaFn(cvx, cvz) + 0.21,
+                    z: cvz,
+                    rot: r * Math.PI * 2,
+                    esc: 1,
+                  });
+                }
+              }
             }
             if (posArboles.length + posPalmas.length > 96) break;
           }
@@ -3382,8 +3720,30 @@ export function construirCelda3D(
       }
     }
 
+    // Repartir copas de árboles entre samanes verdes y especies florecidas emblemáticas del Llano (72 % florecidos)
+    const posCopaVerde = [];
+    const posCopaAraguaney = [];
+    const posCopaOcobo = [];
+    const posCopaAcacia = [];
+    for (let i = 0; i < posArboles.length; i++) {
+      const a = posArboles[i];
+      const rf = hashCoordenada(a.x * 1.37 + 11.3, a.z * 1.19 - 7.1);
+      if (rf < 0.28) {
+        posCopaVerde.push(a);
+      } else if (rf < 0.56) {
+        posCopaAraguaney.push(a);
+      } else if (rf < 0.80) {
+        posCopaOcobo.push(a);
+      } else {
+        posCopaAcacia.push(a);
+      }
+    }
+
     montarInstanciado(grupo, geoFlora.troncoArbol, materiales.tronco, posArboles, calidad.sombras, calidad.sombras);
-    montarInstanciado(grupo, geoFlora.copaArbol, materiales.copaArbol, posArboles, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupo, geoFlora.copaArbol, materiales.copaArbol, posCopaVerde, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupo, geoFlora.copaAraguaney, materiales.copaArbol, posCopaAraguaney, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupo, geoFlora.copaOcobo, materiales.copaArbol, posCopaOcobo, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupo, geoFlora.copaAcacia, materiales.copaArbol, posCopaAcacia, calidad.sombras, calidad.sombras);
     montarInstanciado(grupo, geoFlora.troncoPalma, materiales.troncoPalma, posPalmas, calidad.sombras, false);
     montarInstanciado(grupo, geoFlora.copaPalma, materiales.copaPalma, posPalmas, calidad.sombras, false);
 
@@ -3397,7 +3757,7 @@ export function construirCelda3D(
     montarInstanciado(grupo, geoFlora.vallaPanel, materiales.valla2, posVallas[2], false, false);
     montarInstanciado(grupo, geoFlora.vallaPanel, materiales.valla3, posVallas[3], false, false);
 
-    // Mobiliario urbano, parques infantiles y escenas GTA VI en grupoDetalle (LOD automático a media distancia)
+    // Mobiliario urbano, parques infantiles, jardineras florales y carretas ambulantes en grupoDetalle
     montarInstanciado(grupoDetalle, geoFlora.posteFarola, materiales.posteMetal, posFarolas, calidad.sombras, false);
     montarInstanciado(grupoDetalle, geoFlora.cabezaFarola, materiales.luminaria, posFarolas, false, false);
     montarInstanciado(grupoDetalle, geoFlora.bancaParque, materiales.mobiliarioColor, posBancas, calidad.sombras, calidad.sombras);
@@ -3406,6 +3766,8 @@ export function construirCelda3D(
     montarInstanciado(grupoDetalle, geoFlora.canecaBasura, materiales.mobiliarioColor, posCanecas, calidad.sombras, false);
     montarInstanciado(grupoDetalle, geoFlora.dispensadorAgua, materiales.mobiliarioColor, posBebederos, calidad.sombras, false);
     montarInstanciado(grupoDetalle, geoFlora.arbustoParque, materiales.mobiliarioColor, posArbustos, false, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.jardinFloral, materiales.mobiliarioColor, posJardineras, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.carretaAmbulante, materiales.mobiliarioColor, posCarretas, calidad.sombras, calidad.sombras);
     montarInstanciado(grupoDetalle, geoFlora.equipoTecho, materiales.equipoTecho, posEquiposTecho, false, true);
 
     montarInstanciado(grupoDetalle, geoFlora.estacionDomicilios, materiales.mobiliarioColor, posDomicilios, calidad.sombras, calidad.sombras);

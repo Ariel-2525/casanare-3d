@@ -16,6 +16,7 @@ import {
   generarEntornoPMREM,
   nombreFuenteLegible,
 } from './estilo.js';
+import { SistemaFauna } from './fauna.js';
 import { Minimapa2D } from './minimapa.js';
 import { Mundo3D } from './mundo.js';
 import { SistemaPeatones } from './peatones.js';
@@ -234,6 +235,7 @@ export class AplicacionCasanare {
       this.entornoRT?.texture || null
     );
     this.peatones = new SistemaPeatones(this.escena, this.mundo, this.calidad);
+    this.fauna = new SistemaFauna(this.escena, this.mundo, this.calidad);
 
     this.personajes = crearGestorPersonajes(this.gradienteToon, this.texturas);
     this.personajes.raiz.visible = false;
@@ -418,6 +420,7 @@ export class AplicacionCasanare {
     this._aplicarCalidadAlRender();
     if (this.trafico) this.trafico.cambiarCalidad(this.calidad);
     if (this.peatones) this.peatones.cambiarCalidad(this.calidad);
+    if (this.fauna) this.fauna.cambiarCalidad(this.calidad);
     if (this.manifest) {
       this.mundo.cambiarCalidad(this.calidad);
       const foco = this._obtenerFoco();
@@ -597,6 +600,7 @@ export class AplicacionCasanare {
       this.ciudadActual = ciudadId;
       if (this.trafico) this.trafico.reiniciar();
       if (this.peatones) this.peatones.reiniciar();
+      if (this.fauna) this.fauna.reiniciar();
       this.mundo.configurarMunicipio(manifest);
       this.mundo.establecerAmbienteLuz(this.ambiente);
       this.minimapa.cargarDatos(minimapa);
@@ -1409,6 +1413,9 @@ export class AplicacionCasanare {
       if (this.peatones) {
         this.peatones.actualizar(dt, foco.x, foco.z, jugadorSuelo, altCam);
       }
+      if (this.fauna) {
+        this.fauna.actualizar(dt, foco.x, foco.z, jugadorSuelo, altCam);
+      }
 
       this._actualizarLuzYSombras();
       this.mundo.actualizarEtiquetas(
@@ -1426,6 +1433,7 @@ export class AplicacionCasanare {
     if (this.entrada) this.entrada.disponer();
     if (this.trafico) this.trafico.disponer();
     if (this.peatones) this.peatones.disponer();
+    if (this.fauna) this.fauna.disponer();
     if (this.mundo) this.mundo.disponer();
     if (this.personajes) this.personajes.disponer();
     if (this.controls) this.controls.dispose();
