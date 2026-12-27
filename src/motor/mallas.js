@@ -40,11 +40,21 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
     });
 
   return {
-    terreno: new THREE.MeshLambertMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      map: texturas.terreno,
-    }),
+    terreno: conRelieve
+      ? mkStd({
+          color: 0xffffff,
+          vertexColors: true,
+          map: texturas.terreno,
+          bumpMap: texturas.terrenoRelieve,
+          bumpScale: 0.08,
+          roughness: 0.94,
+          metalness: 0.0,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          map: texturas.terreno,
+        }),
     agua: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: texturas.agua,
@@ -61,10 +71,19 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       color: PALETA.manzana,
       map: texturas.loteUrbano,
     }),
-    parque: new THREE.MeshLambertMaterial({
-      color: PALETA.parque,
-      map: texturas.pastoParque,
-    }),
+    parque: conRelieve
+      ? mkStd({
+          color: PALETA.parque,
+          map: texturas.pastoParque,
+          bumpMap: texturas.pastoRelieve,
+          bumpScale: 0.09,
+          roughness: 0.95,
+          metalness: 0.0,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: PALETA.parque,
+          map: texturas.pastoParque,
+        }),
     plaza: new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: texturas.peatonal,
@@ -72,10 +91,33 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
     cancha: new THREE.MeshLambertMaterial({
       color: PALETA.cancha,
     }),
-    verde: new THREE.MeshLambertMaterial({
-      color: PALETA.verdeNatural,
-      map: texturas.pastoParque,
+    canchaMicrofutbol: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      map: texturas.canchaMicrofutbol,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     }),
+    canchaBaloncesto: new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      map: texturas.canchaBaloncesto,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+    verde: conRelieve
+      ? mkStd({
+          color: PALETA.verdeNatural,
+          map: texturas.pastoParque,
+          bumpMap: texturas.pastoRelieve,
+          bumpScale: 0.08,
+          roughness: 0.95,
+          metalness: 0.0,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: PALETA.verdeNatural,
+          map: texturas.pastoParque,
+        }),
     viaPrincipal: alto
       ? mkStd({
           color: 0xffffff,
@@ -238,6 +280,42 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       emissiveIntensity: 0.35,
       roughness: 0.25,
       metalness: 0.12,
+    }),
+    valla0: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: texturas.valla0,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: texturas.valla0,
+      emissiveIntensity: 0.28,
+      roughness: 0.35,
+      metalness: 0.08,
+    }),
+    valla1: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: texturas.valla1,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: texturas.valla1,
+      emissiveIntensity: 0.28,
+      roughness: 0.35,
+      metalness: 0.08,
+    }),
+    valla2: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: texturas.valla2,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: texturas.valla2,
+      emissiveIntensity: 0.28,
+      roughness: 0.35,
+      metalness: 0.08,
+    }),
+    valla3: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: texturas.valla3,
+      emissive: new THREE.Color(0xffffff),
+      emissiveMap: texturas.valla3,
+      emissiveIntensity: 0.28,
+      roughness: 0.35,
+      metalness: 0.08,
     }),
   };
 }
@@ -415,27 +493,55 @@ export function crearGeometriasFloraYMobiliario() {
   const cabezaFarola = new THREE.BoxGeometry(0.56, 0.11, 0.24);
   cabezaFarola.translate(1.42, 7.06, 0);
 
+  // Banca clásica de parque con listones de madera cálida y estructura en hierro forjado oscuro
   const bancaPartes = [
     {
-      geo: new THREE.BoxGeometry(1.75, 0.08, 0.48),
-      matriz: new THREE.Matrix4().makeTranslation(0, 0.46, 0),
+      geo: new THREE.BoxGeometry(1.88, 0.06, 0.20),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.46, 0.12),
+      color: 0x9c663b,
     },
     {
-      geo: new THREE.BoxGeometry(1.75, 0.34, 0.07),
+      geo: new THREE.BoxGeometry(1.88, 0.06, 0.20),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.46, -0.11),
+      color: 0x8a5730,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.88, 0.15, 0.055),
       matriz: new THREE.Matrix4()
-        .makeTranslation(0, 0.72, -0.22)
+        .makeTranslation(0, 0.72, -0.24)
         .multiply(new THREE.Matrix4().makeRotationX(-0.18)),
+      color: 0x9c663b,
     },
     {
-      geo: new THREE.BoxGeometry(0.1, 0.46, 0.46),
-      matriz: new THREE.Matrix4().makeTranslation(-0.72, 0.23, 0),
-    },
-    {
-      geo: new THREE.BoxGeometry(0.1, 0.46, 0.46),
-      matriz: new THREE.Matrix4().makeTranslation(0.72, 0.23, 0),
+      geo: new THREE.BoxGeometry(1.88, 0.14, 0.055),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 0.90, -0.27)
+        .multiply(new THREE.Matrix4().makeRotationX(-0.18)),
+      color: 0x8a5730,
     },
   ];
-  const bancaParque = combinarGeometriasSimples(bancaPartes, false);
+  for (const sx of [-0.78, 0.78]) {
+    bancaPartes.push(
+      {
+        geo: new THREE.BoxGeometry(0.08, 0.46, 0.48),
+        matriz: new THREE.Matrix4().makeTranslation(sx, 0.23, 0),
+        color: 0x222930,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.07, 0.54, 0.07),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(sx, 0.72, -0.24)
+          .multiply(new THREE.Matrix4().makeRotationX(-0.18)),
+        color: 0x222930,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.07, 0.06, 0.46),
+        matriz: new THREE.Matrix4().makeTranslation(sx, 0.65, -0.02),
+        color: 0x222930,
+      }
+    );
+  }
+  const bancaParque = combinarGeometriasSimples(bancaPartes, true);
   bancaPartes.forEach((p) => p.geo.dispose());
 
   const azoteaPartes = [
@@ -738,6 +844,530 @@ export function crearGeometriasFloraYMobiliario() {
   const hidrante = combinarGeometriasSimples(hidrPartes, true);
   hidrPartes.forEach((p) => p.geo.dispose());
 
+  // 12. Sillas de parque con mesa de encuentro / ajedrez en concreto y madera
+  const sillaPartes = [
+    // Mesa circular central de concreto pulido
+    {
+      geo: new THREE.CylinderGeometry(0.14, 0.18, 0.74, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.37, 0),
+      color: 0x3b434b,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.56, 0.56, 0.08, 12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.76, 0),
+      color: 0xe3dcd0,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.54, 0.02, 0.54),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.81, 0),
+      color: 0x26313a,
+    },
+  ];
+  for (const angS of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
+    const cx = Math.cos(angS) * 0.96;
+    const cz = Math.sin(angS) * 0.96;
+    const mBase = new THREE.Matrix4()
+      .makeTranslation(cx, 0, cz)
+      .multiply(new THREE.Matrix4().makeRotationY(-angS + Math.PI * 0.5));
+    sillaPartes.push(
+      {
+        geo: new THREE.BoxGeometry(0.52, 0.07, 0.44),
+        matriz: mBase.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.45, 0)),
+        color: 0xa66a3c,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.52, 0.34, 0.06),
+        matriz: mBase.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.66, -0.20)),
+        color: 0x945c32,
+      },
+      {
+        geo: new THREE.CylinderGeometry(0.055, 0.07, 0.44, 6),
+        matriz: mBase.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.22, 0)),
+        color: 0x232a32,
+      }
+    );
+  }
+  const sillaParque = combinarGeometriasSimples(sillaPartes, true);
+  sillaPartes.forEach((p) => p.geo.dispose());
+
+  // 13. Parque infantil completo (base caucho/arena, torre con rodadero/tobogán y columpio doble)
+  const infPartes = [
+    // Zona amortiguadora de arena/caucho seguro
+    {
+      geo: new THREE.BoxGeometry(6.6, 0.08, 4.6),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.04, 0),
+      color: 0xd9c296,
+    },
+    {
+      geo: new THREE.BoxGeometry(6.74, 0.14, 0.14),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.07, 2.3),
+      color: 0x3b8662,
+    },
+    {
+      geo: new THREE.BoxGeometry(6.74, 0.14, 0.14),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.07, -2.3),
+      color: 0x3b8662,
+    },
+    // Torre de juegos (-1.6, 0) con 4 postes, plataforma, barandas, escalera y techo a dos aguas
+    {
+      geo: new THREE.BoxGeometry(1.55, 0.12, 1.55),
+      matriz: new THREE.Matrix4().makeTranslation(-1.65, 1.48, 0),
+      color: 0xe6882e,
+    },
+    {
+      geo: new THREE.ConeGeometry(1.38, 0.96, 4),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-1.65, 3.35, 0)
+        .multiply(new THREE.Matrix4().makeRotationY(Math.PI * 0.25)),
+      color: 0xe43f3a,
+    },
+    // Rodadero / tobogán colorido saliendo hacia +Z
+    {
+      geo: new THREE.BoxGeometry(0.66, 0.08, 2.45),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-1.65, 0.80, 1.62)
+        .multiply(new THREE.Matrix4().makeRotationX(0.58)),
+      color: 0xf4c42e,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.07, 0.24, 2.45),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-1.98, 0.88, 1.62)
+        .multiply(new THREE.Matrix4().makeRotationX(0.58)),
+      color: 0x2682d9,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.07, 0.24, 2.45),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-1.32, 0.88, 1.62)
+        .multiply(new THREE.Matrix4().makeRotationX(0.58)),
+      color: 0x2682d9,
+    },
+    // Escalera trasera hacia la plataforma
+    {
+      geo: new THREE.BoxGeometry(0.62, 1.65, 0.08),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-1.65, 0.78, -1.08)
+        .multiply(new THREE.Matrix4().makeRotationX(-0.34)),
+      color: 0x2aa86b,
+    },
+  ];
+  for (const [px, pz] of [[-2.35, -0.70], [-0.95, -0.70], [-2.35, 0.70], [-0.95, 0.70]]) {
+    infPartes.push({
+      geo: new THREE.CylinderGeometry(0.065, 0.065, 2.95, 8),
+      matriz: new THREE.Matrix4().makeTranslation(px, 1.48, pz),
+      color: 0x1d6fc4,
+    });
+  }
+  // Pórtico de columpio doble (+1.35, 0)
+  infPartes.push({
+    geo: new THREE.CylinderGeometry(0.065, 0.065, 2.9, 8),
+    matriz: new THREE.Matrix4()
+      .makeTranslation(1.45, 2.55, 0)
+      .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
+    color: 0xe8483c,
+  });
+  for (const sx of [0.10, 2.80]) {
+    for (const [sz, rotX] of [[-0.65, 0.26], [0.65, -0.26]]) {
+      infPartes.push({
+        geo: new THREE.CylinderGeometry(0.055, 0.06, 2.7, 8),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(sx, 1.32, sz)
+          .multiply(new THREE.Matrix4().makeRotationX(rotX)),
+        color: 0x2079cc,
+      });
+    }
+  }
+  // 2 columpios con cadenas metálicas y asientos
+  for (const [cx, colAs] of [[0.92, 0xf5be2a], [1.98, 0x24b47e]]) {
+    for (const dx of [-0.22, 0.22]) {
+      infPartes.push({
+        geo: new THREE.CylinderGeometry(0.016, 0.016, 1.92, 5),
+        matriz: new THREE.Matrix4().makeTranslation(cx + dx, 1.56, 0),
+        color: 0xcfd6de,
+      });
+    }
+    infPartes.push({
+      geo: new THREE.BoxGeometry(0.52, 0.06, 0.24),
+      matriz: new THREE.Matrix4().makeTranslation(cx, 0.58, 0),
+      color: colAs,
+    });
+  }
+  const parqueInfantil = combinarGeometriasSimples(infPartes, true);
+  infPartes.forEach((p) => p.geo.dispose());
+
+  // 14. Canecas de basura / Punto ecológico urbano (verde, blanca y negra con techo)
+  const canPartes = [
+    {
+      geo: new THREE.BoxGeometry(1.48, 0.07, 0.56),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.035, 0),
+      color: 0x38414a,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.07, 1.48, 0.07),
+      matriz: new THREE.Matrix4().makeTranslation(-0.68, 0.74, -0.18),
+      color: 0x2b333c,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.07, 1.48, 0.07),
+      matriz: new THREE.Matrix4().makeTranslation(0.68, 0.74, -0.18),
+      color: 0x2b333c,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.56, 0.06, 0.68),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 1.50, 0.02)
+        .multiply(new THREE.Matrix4().makeRotationX(0.09)),
+      color: 0x232b34,
+    },
+  ];
+  for (const [cx, col] of [[-0.44, 0x239b56], [0, 0xeef2f5], [0.44, 0x242a30]]) {
+    canPartes.push(
+      {
+        geo: new THREE.CylinderGeometry(0.18, 0.15, 0.74, 10),
+        matriz: new THREE.Matrix4().makeTranslation(cx, 0.44, 0.04),
+        color: col,
+      },
+      {
+        geo: new THREE.CylinderGeometry(0.19, 0.19, 0.07, 10),
+        matriz: new THREE.Matrix4().makeTranslation(cx, 0.84, 0.04),
+        color: 0x1c2228,
+      }
+    );
+  }
+  const canecaBasura = combinarGeometriasSimples(canPartes, true);
+  canPartes.forEach((p) => p.geo.dispose());
+
+  // 15. Dispensador / bebedero público de agua (acero inoxidable con doble poceta)
+  const bebPartes = [
+    {
+      geo: new THREE.CylinderGeometry(0.32, 0.36, 0.08, 12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.04, 0),
+      color: 0x707880,
+    },
+    // Columna principal de acero inoxidable
+    {
+      geo: new THREE.CylinderGeometry(0.16, 0.18, 0.96, 12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.52, 0),
+      color: 0xcfd6dc,
+    },
+    // Poceta superior y espejo de agua azul
+    {
+      geo: new THREE.CylinderGeometry(0.28, 0.19, 0.14, 12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.02, 0),
+      color: 0xdce2e8,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.21, 0.21, 0.04, 12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.08, 0),
+      color: 0x3ec6e8,
+    },
+    // Grifo vertical y boquilla
+    {
+      geo: new THREE.CylinderGeometry(0.025, 0.03, 0.18, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.16, -0.14),
+      color: 0xe6ecf0,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.08, 0.05, 0.08),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.04, 0.24),
+      color: 0x1f87cc,
+    },
+    // Poceta lateral baja accesible (niños / mascotas)
+    {
+      geo: new THREE.CylinderGeometry(0.20, 0.15, 0.12, 10),
+      matriz: new THREE.Matrix4().makeTranslation(0.32, 0.56, 0),
+      color: 0xdce2e8,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.14, 0.14, 0.03, 10),
+      matriz: new THREE.Matrix4().makeTranslation(0.32, 0.62, 0),
+      color: 0x3ec6e8,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.22, 0.07, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(0.18, 0.54, 0),
+      color: 0xbac3cb,
+    },
+  ];
+  const dispensadorAgua = combinarGeometriasSimples(bebPartes, true);
+  bebPartes.forEach((p) => p.geo.dispose());
+
+  // 16. Arbusto / matojo ornamental de parque (rompe la planicidad del pasto)
+  const arbPartes = [
+    {
+      geo: new THREE.IcosahedronGeometry(0.56, 1),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 0.36, 0)
+        .multiply(new THREE.Matrix4().makeScale(1.25, 0.72, 1.15)),
+      color: 0x3b7638,
+    },
+    {
+      geo: new THREE.IcosahedronGeometry(0.42, 1),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0.42, 0.28, 0.18)
+        .multiply(new THREE.Matrix4().makeScale(1.1, 0.68, 1.0)),
+      color: 0x4f8e42,
+    },
+    {
+      geo: new THREE.IcosahedronGeometry(0.38, 1),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-0.36, 0.26, -0.22)
+        .multiply(new THREE.Matrix4().makeScale(1.05, 0.65, 1.1)),
+      color: 0x2f632e,
+    },
+  ];
+  const arbustoParque = combinarGeometriasSimples(arbPartes, true);
+  arbPartes.forEach((p) => p.geo.dispose());
+
+  // 17. Arco reglamentario de microfútbol (3.0 m ancho x 2.0 m alto x 1.0 m fondo)
+  // Frente abierto hacia +Z local, red hacia -Z
+  const arcoPartes = [
+    // Postes frontales y travesaño blancos
+    {
+      geo: new THREE.CylinderGeometry(0.055, 0.055, 2.05, 8),
+      matriz: new THREE.Matrix4().makeTranslation(-1.50, 1.02, 0),
+      color: 0xf4f6f8,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.055, 0.055, 2.05, 8),
+      matriz: new THREE.Matrix4().makeTranslation(1.50, 1.02, 0),
+      color: 0xf4f6f8,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.055, 0.055, 3.10, 8),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 2.02, 0)
+        .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
+      color: 0xf4f6f8,
+    },
+    // Base trasera y tirantes de la red
+    {
+      geo: new THREE.CylinderGeometry(0.04, 0.04, 3.05, 6),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 0.05, -0.95)
+        .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
+      color: 0xd8dfe6,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.038, 0.038, 3.05, 6),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 1.98, -0.65)
+        .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
+      color: 0xd8dfe6,
+    },
+  ];
+  for (const sx of [-1.50, 1.50]) {
+    arcoPartes.push(
+      {
+        geo: new THREE.CylinderGeometry(0.04, 0.04, 0.96, 6),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(sx, 0.05, -0.48)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+        color: 0xd8dfe6,
+      },
+      {
+        geo: new THREE.CylinderGeometry(0.038, 0.038, 2.04, 6),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(sx, 1.01, -0.80)
+          .multiply(new THREE.Matrix4().makeRotationX(-0.15)),
+        color: 0xd8dfe6,
+      },
+      {
+        geo: new THREE.CylinderGeometry(0.038, 0.038, 0.68, 6),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(sx, 2.00, -0.34)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+        color: 0xd8dfe6,
+      }
+    );
+  }
+  // Cuerdas estilizadas de la red trasera
+  for (let gx = -1.2; gx <= 1.21; gx += 0.48) {
+    arcoPartes.push({
+      geo: new THREE.BoxGeometry(0.025, 1.95, 0.025),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(gx, 1.00, -0.80)
+        .multiply(new THREE.Matrix4().makeRotationX(-0.15)),
+      color: 0xe6ecf2,
+    });
+  }
+  const arcoMicrofutbol = combinarGeometriasSimples(arcoPartes, true);
+  arcoPartes.forEach((p) => p.geo.dispose());
+
+  // 18. Tablero y aro de baloncesto en voladizo (mirando hacia +Z local)
+  const aroPartes = [
+    // Base y mástil de acero oscuro
+    {
+      geo: new THREE.BoxGeometry(0.46, 0.24, 0.46),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.12, -0.75),
+      color: 0x3b434b,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.095, 0.11, 3.65, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.90, -0.75),
+      color: 0x222830,
+    },
+    // Brazo en voladizo hacia la cancha (+Z)
+    {
+      geo: new THREE.BoxGeometry(0.14, 0.14, 1.08),
+      matriz: new THREE.Matrix4().makeTranslation(0, 3.45, -0.24),
+      color: 0x222830,
+    },
+    // Tablero acrílico blanco con recuadro rojo
+    {
+      geo: new THREE.BoxGeometry(1.82, 1.08, 0.08),
+      matriz: new THREE.Matrix4().makeTranslation(0, 3.48, 0.30),
+      color: 0xf4f6f9,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.62, 0.46, 0.09),
+      matriz: new THREE.Matrix4().makeTranslation(0, 3.30, 0.31),
+      color: 0xd62e26,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.46, 0.32, 0.10),
+      matriz: new THREE.Matrix4().makeTranslation(0, 3.30, 0.315),
+      color: 0xf4f6f9,
+    },
+    // Aro naranja y red blanca
+    {
+      geo: new THREE.TorusGeometry(0.24, 0.025, 6, 14),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 3.06, 0.62)
+        .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+      color: 0xf0561e,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.22, 0.13, 0.42, 10, 1, true),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.84, 0.62),
+      color: 0xf0f2f5,
+    },
+  ];
+  const aroBaloncesto = combinarGeometriasSimples(aroPartes, true);
+  aroPartes.forEach((p) => p.geo.dispose());
+
+  // 19. Escenario abierto de Concha Acústica (tarima semicircular + arco acústico blanco + graderías)
+  const conchaPartes = [
+    // Tarima elevada de concreto claro
+    {
+      geo: new THREE.CylinderGeometry(8.5, 9.2, 1.05, 14, 1, false, -Math.PI * 0.5, Math.PI),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.52, 0),
+      color: 0xdcd4c6,
+    },
+    {
+      geo: new THREE.BoxGeometry(17.2, 1.05, 4.4),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.52, 2.2),
+      color: 0xe6dfd2,
+    },
+    // Escaleras frontales de acceso a la tarima
+    {
+      geo: new THREE.BoxGeometry(6.0, 0.35, 1.4),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.175, 4.9),
+      color: 0xc9c0b0,
+    },
+    {
+      geo: new THREE.BoxGeometry(6.0, 0.70, 0.7),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.35, 4.55),
+      color: 0xd4ccbe,
+    },
+    // Bóveda acústica curva abierta (arcos blancos escalonados que miran hacia +Z)
+    {
+      geo: new THREE.TorusGeometry(8.2, 0.42, 8, 18, Math.PI),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.0, 3.2),
+      color: 0xf6f3eb,
+    },
+    {
+      geo: new THREE.TorusGeometry(7.0, 0.36, 8, 16, Math.PI),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.0, 0.8),
+      color: 0xede8dc,
+    },
+    {
+      geo: new THREE.TorusGeometry(5.6, 0.32, 8, 14, Math.PI),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.0, -1.6),
+      color: 0xe4ddd0,
+    },
+    // Cubierta acústica superior curvada conectando los arcos
+    {
+      geo: new THREE.CylinderGeometry(7.9, 6.1, 6.2, 14, 1, true, -Math.PI * 0.5, Math.PI),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 1.1, 0.7)
+        .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+      color: 0xf4efe4,
+    },
+    // Muro acústico de fondo bajo con franja dorada
+    {
+      geo: new THREE.BoxGeometry(11.4, 4.2, 0.45),
+      matriz: new THREE.Matrix4().makeTranslation(0, 3.1, -2.5),
+      color: 0x214c3b,
+    },
+    {
+      geo: new THREE.BoxGeometry(11.6, 0.32, 0.50),
+      matriz: new THREE.Matrix4().makeTranslation(0, 5.2, -2.5),
+      color: 0xe8b948,
+    },
+  ];
+  const escenarioConcha = combinarGeometriasSimples(conchaPartes, true);
+  conchaPartes.forEach((p) => p.geo.dispose());
+
+  // 20. Valla publicitaria urbana de gran formato (monoposte metálico + pasarela + reflectores LED)
+  const vallaEstPartes = [
+    // Pedestal y monoposte metálico
+    {
+      geo: new THREE.CylinderGeometry(0.46, 0.56, 0.55, 10),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.275, 0),
+      color: 0x525a62,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.28, 0.34, 6.2, 10),
+      matriz: new THREE.Matrix4().makeTranslation(0, 3.4, 0),
+      color: 0x262d36,
+    },
+    // Viga transversal superior y marco perimetral del tablero (8.4 x 4.2 m)
+    {
+      geo: new THREE.BoxGeometry(8.56, 4.38, 0.32),
+      matriz: new THREE.Matrix4().makeTranslation(0, 7.6, 0),
+      color: 0x1c222a,
+    },
+    // Pasarela inferior de mantenimiento
+    {
+      geo: new THREE.BoxGeometry(8.4, 0.08, 0.65),
+      matriz: new THREE.Matrix4().makeTranslation(0, 5.36, 0.48),
+      color: 0x3b444e,
+    },
+  ];
+  // 3 reflectores superiores con brazo y lámpara luminosa
+  for (const rx of [-2.8, 0, 2.8]) {
+    vallaEstPartes.push(
+      {
+        geo: new THREE.BoxGeometry(0.08, 0.08, 1.05),
+        matriz: new THREE.Matrix4().makeTranslation(rx, 9.82, 0.52),
+        color: 0x2a313a,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.36, 0.14, 0.22),
+        matriz: new THREE.Matrix4().makeTranslation(rx, 9.76, 1.02),
+        color: 0xfff5d4,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.08, 0.08, 1.05),
+        matriz: new THREE.Matrix4().makeTranslation(rx, 9.82, -0.52),
+        color: 0x2a313a,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.36, 0.14, 0.22),
+        matriz: new THREE.Matrix4().makeTranslation(rx, 9.76, -1.02),
+        color: 0xfff5d4,
+      }
+    );
+  }
+  const vallaEstructura = combinarGeometriasSimples(vallaEstPartes, true);
+  vallaEstPartes.forEach((p) => p.geo.dispose());
+
+  // Tablero de lona impresa doble cara (sobresale del marco en ±Z)
+  const vallaPanel = new THREE.BoxGeometry(8.26, 4.10, 0.38);
+  vallaPanel.translate(0, 7.6, 0);
+
   return {
     troncoArbol,
     copaArbol,
@@ -746,6 +1376,16 @@ export function crearGeometriasFloraYMobiliario() {
     posteFarola,
     cabezaFarola,
     bancaParque,
+    sillaParque,
+    parqueInfantil,
+    canecaBasura,
+    dispensadorAgua,
+    arbustoParque,
+    arcoMicrofutbol,
+    aroBaloncesto,
+    escenarioConcha,
+    vallaEstructura,
+    vallaPanel,
     equipoTecho,
     estacionDomicilios,
     letreroDomicilios,
@@ -1264,6 +1904,114 @@ function montarInstanciado(grupo, geo, mat, lista, sombras = false, recibe = fal
   grupo.add(inst);
 }
 
+function calcularEjePrincipalAnillo(anillo) {
+  let mejorLen2 = 0;
+  let ux = 1;
+  let uz = 0;
+  for (let i = 0; i < anillo.length; i++) {
+    const a = anillo[i];
+    const b = anillo[(i + 1) % anillo.length];
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const l2 = dx * dx + dz * dz;
+    if (l2 > mejorLen2) {
+      mejorLen2 = l2;
+      const l = Math.hypot(dx, dz) || 1;
+      ux = dx / l;
+      uz = dz / l;
+    }
+  }
+  return { ux, uz, ang: Math.atan2(uz, ux) };
+}
+
+/**
+ * Emite una pista deportiva rectangular orientada (microfútbol o baloncesto) con UVs [0..1]
+ * adaptada al relieve del terreno, más sus arcos de microfútbol o tableros con aro de baloncesto.
+ */
+function agregarPistaCancha(
+  acc,
+  cx,
+  cz,
+  largo,
+  ancho,
+  ang,
+  alturaFn,
+  offsetY,
+  tipoDeporte,
+  posArcos,
+  posAros
+) {
+  const tx = Math.cos(ang);
+  const tz = Math.sin(ang);
+  const nx = -tz;
+  const nz = tx;
+  const hl = largo * 0.5;
+  const hw = ancho * 0.5;
+
+  const pasosU = 4;
+  const pasosV = 2;
+  for (let iu = 0; iu < pasosU; iu++) {
+    const u0 = iu / pasosU;
+    const u1 = (iu + 1) / pasosU;
+    const lu0 = -hl + u0 * largo;
+    const lu1 = -hl + u1 * largo;
+    for (let iv = 0; iv < pasosV; iv++) {
+      const v0 = iv / pasosV;
+      const v1 = (iv + 1) / pasosV;
+      const lv0 = -hw + v0 * ancho;
+      const lv1 = -hw + v1 * ancho;
+
+      const ax = cx + tx * lu0 + nx * lv0;
+      const az = cz + tz * lu0 + nz * lv0;
+      const bx = cx + tx * lu1 + nx * lv0;
+      const bz = cz + tz * lu1 + nz * lv0;
+      const ex = cx + tx * lu1 + nx * lv1;
+      const ez = cz + tz * lu1 + nz * lv1;
+      const fx = cx + tx * lu0 + nx * lv1;
+      const fz = cz + tz * lu0 + nz * lv1;
+
+      const ya = alturaFn(ax, az) + offsetY;
+      const yb = alturaFn(bx, bz) + offsetY;
+      const ye = alturaFn(ex, ez) + offsetY;
+      const yf = alturaFn(fx, fz) + offsetY;
+
+      acc.trianguloArriba(ax, ya, az, bx, yb, bz, ex, ye, ez, u0, v0, u1, v0, u1, v1);
+      acc.trianguloArriba(ax, ya, az, ex, ye, ez, fx, yf, fz, u0, v0, u1, v1, u0, v1);
+    }
+  }
+
+  const distExtremo = largo * (tipoDeporte === 'microfutbol' ? 0.44 : 0.435);
+  const listaDest = tipoDeporte === 'microfutbol' ? posArcos : posAros;
+  const x0 = cx - tx * distExtremo;
+  const z0 = cz - tz * distExtremo;
+  const x1 = cx + tx * distExtremo;
+  const z1 = cz + tz * distExtremo;
+  listaDest.push(
+    { x: x0, y: alturaFn(x0, z0) + offsetY, z: z0, rot: Math.atan2(tx, tz), esc: 1 },
+    { x: x1, y: alturaFn(x1, z1) + offsetY, z: z1, rot: Math.atan2(-tx, -tz), esc: 1 }
+  );
+}
+
+function canchaCabeEnAnillo(cx, cz, largo, ancho, ang, anillo) {
+  const tx = Math.cos(ang);
+  const tz = Math.sin(ang);
+  const nx = -tz;
+  const nz = tx;
+  const hl = largo * 0.48;
+  const hw = ancho * 0.48;
+  const puntos = [
+    [cx, cz],
+    [cx - tx * hl - nx * hw, cz - tz * hl - nz * hw],
+    [cx + tx * hl - nx * hw, cz + tz * hl - nz * hw],
+    [cx + tx * hl + nx * hw, cz + tz * hl + nz * hw],
+    [cx - tx * hl + nx * hw, cz - tz * hl + nz * hw],
+  ];
+  for (let i = 0; i < puntos.length; i++) {
+    if (!puntoEnAnillo(puntos[i][0], puntos[i][1], anillo)) return false;
+  }
+  return true;
+}
+
 export function construirCelda3D(
   datos,
   manifest,
@@ -1299,6 +2047,8 @@ export function construirCelda3D(
   const accParque = new AcumuladorMalla(false, true);
   const accPlaza = new AcumuladorMalla(false, true);
   const accCancha = new AcumuladorMalla(false, false);
+  const accMicrofutbol = new AcumuladorMalla(false, true);
+  const accBaloncesto = new AcumuladorMalla(false, true);
   const accVerde = new AcumuladorMalla(false, true);
   const accViaPrincipal = new AcumuladorMalla(false, true);
   const accViaLocal = new AcumuladorMalla(false, true);
@@ -1307,6 +2057,11 @@ export function construirCelda3D(
   const accPasoCebra = new AcumuladorMalla(false, true);
   const accAcera = new AcumuladorMalla(false, true);
   const accSardinel = new AcumuladorMalla(false, false);
+
+  const posArcosMicro = [];
+  const posArosBalon = [];
+  const posConchas = [];
+  const posMobiliarioDeporte = { bancas: [], canecas: [], bebederos: [] };
 
   for (const anillo of datos.w || []) {
     agregarPoligonoPlano(accAgua, anillo, alturaFn, 0.08, 0.035, 16);
@@ -1317,12 +2072,157 @@ export function construirCelda3D(
   for (const [tipo, anillo] of datos.a || []) {
     if (tipo === 'plaza') {
       agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.23, 0.18, 13);
+    } else if (tipo === 'concha_canchas') {
+      // Complejo Concha Acústica: plazoleta pavimentada con canchas reales de microfútbol y baloncesto
+      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.22, 0.16, 13);
+      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.22, 0.06);
+
+      const centroC = centroideAnillo(anillo);
+      const { ux, uz, ang } = calcularEjePrincipalAnillo(anillo);
+      const nx = -uz;
+      const nz = ux;
+
+      // 4 pistas deportivas reglamentarias (2 de microfútbol + 2 de baloncesto) dentro del recinto real
+      const disenoCanchas = [
+        { du: -16.5, dv: -14.0, largo: 26.0, ancho: 15.0, dep: 'microfutbol' },
+        { du: 16.5, dv: -14.0, largo: 25.0, ancho: 14.5, dep: 'baloncesto' },
+        { du: -16.5, dv: 14.0, largo: 25.0, ancho: 14.5, dep: 'baloncesto' },
+        { du: 16.5, dv: 14.0, largo: 26.0, ancho: 15.0, dep: 'microfutbol' },
+      ];
+      let colocadas = 0;
+      for (const dc of disenoCanchas) {
+        const px = centroC.x + ux * dc.du + nx * dc.dv;
+        const pz = centroC.z + uz * dc.du + nz * dc.dv;
+        if (canchaCabeEnAnillo(px, pz, dc.largo, dc.ancho, ang, anillo)) {
+          agregarPistaCancha(
+            dc.dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
+            px,
+            pz,
+            dc.largo,
+            dc.ancho,
+            ang,
+            alturaFn,
+            0.30,
+            dc.dep,
+            posArcosMicro,
+            posArosBalon
+          );
+          colocadas++;
+        }
+      }
+      // Respaldo si el polígono fuera más angosto: 2 canchas centrales lado a lado
+      if (colocadas === 0) {
+        for (const [dv, dep] of [[-9.5, 'microfutbol'], [9.5, 'baloncesto']]) {
+          const px = centroC.x + nx * dv;
+          const pz = centroC.z + nz * dv;
+          if (canchaCabeEnAnillo(px, pz, 24, 13.5, ang, anillo)) {
+            agregarPistaCancha(
+              dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
+              px,
+              pz,
+              24,
+              13.5,
+              ang,
+              alturaFn,
+              0.30,
+              dep,
+              posArcosMicro,
+              posArosBalon
+            );
+          }
+        }
+      }
+
+      // Escenario abierto de la Concha Acústica en un extremo libre mirando hacia las canchas
+      for (const [duE, dvE, dirU, dirV] of [
+        [0, -34, 0, 1],
+        [0, 34, 0, -1],
+        [-36, 0, 1, 0],
+        [36, 0, -1, 0],
+      ]) {
+        const ex = centroC.x + ux * duE + nx * dvE;
+        const ez = centroC.z + uz * duE + nz * dvE;
+        if (puntoEnAnillo(ex, ez, anillo)) {
+          const fx = ux * dirU + nx * dirV;
+          const fz = uz * dirU + nz * dirV;
+          posConchas.push({
+            x: ex,
+            y: alturaFn(ex, ez) + 0.22,
+            z: ez,
+            rot: Math.atan2(fx, fz),
+            esc: 1,
+          });
+          break;
+        }
+      }
+
+      // Bancas, canecas y dispensadores de agua en el paseo central entre canchas
+      for (const duM of [-24, -8, 8, 24]) {
+        const mx = centroC.x + ux * duM;
+        const mz = centroC.z + uz * duM;
+        if (!puntoEnAnillo(mx, mz, anillo)) continue;
+        const yM = alturaFn(mx, mz) + 0.23;
+        posMobiliarioDeporte.bancas.push({ x: mx, y: yM, z: mz, rot: Math.atan2(nx, nz), esc: 1 });
+        if (Math.abs(duM) === 8) {
+          posMobiliarioDeporte.bebederos.push({
+            x: mx + ux * 3.0,
+            y: alturaFn(mx + ux * 3.0, mz + uz * 3.0) + 0.23,
+            z: mz + uz * 3.0,
+            rot: Math.atan2(nx, nz),
+            esc: 1,
+          });
+          posMobiliarioDeporte.canecas.push({
+            x: mx - ux * 3.0,
+            y: alturaFn(mx - ux * 3.0, mz - uz * 3.0) + 0.23,
+            z: mz - uz * 3.0,
+            rot: Math.atan2(nx, nz),
+            esc: 1,
+          });
+        }
+      }
     } else if (tipo === 'cancha') {
       agregarPoligonoPlano(accCancha, anillo, alturaFn, 0.22, 0.1, 14);
+      const areaC = areaAnillo(anillo);
+      if (areaC >= 220 && areaC <= 6500) {
+        const cC = centroideAnillo(anillo);
+        const { ux, uz, ang } = calcularEjePrincipalAnillo(anillo);
+        const nx = -uz;
+        const nz = ux;
+        let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+        for (let i = 0; i < anillo.length; i++) {
+          const dx = anillo[i][0] - cC.x;
+          const dz = anillo[i][1] - cC.z;
+          const pu = dx * ux + dz * uz;
+          const pv = dx * nx + dz * nz;
+          if (pu < minU) minU = pu;
+          if (pu > maxU) maxU = pu;
+          if (pv < minV) minV = pv;
+          if (pv > maxV) maxV = pv;
+        }
+        const largoC = Math.min(34, Math.max(18, (maxU - minU) * 0.84));
+        const anchoC = Math.min(20, Math.max(11, (maxV - minV) * 0.84));
+        if (canchaCabeEnAnillo(cC.x, cC.z, largoC, anchoC, ang, anillo)) {
+          const dep = hashCoordenada(cC.x, cC.z) < 0.52 ? 'microfutbol' : 'baloncesto';
+          agregarPistaCancha(
+            dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
+            cC.x,
+            cC.z,
+            largoC,
+            anchoC,
+            ang,
+            alturaFn,
+            0.255,
+            dep,
+            posArcosMicro,
+            posArosBalon
+          );
+        }
+      }
     } else if (tipo === 'parque') {
-      agregarPoligonoPlano(accParque, anillo, alturaFn, 0.20, 0.09, 13);
+      agregarPoligonoPlano(accParque, anillo, alturaFn, 0.20, 0.048, 13);
+      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.20, 0.04);
     } else {
-      agregarPoligonoPlano(accVerde, anillo, alturaFn, 0.18, 0.08, 15);
+      agregarPoligonoPlano(accVerde, anillo, alturaFn, 0.18, 0.042, 15);
     }
   }
 
@@ -1371,6 +2271,8 @@ export function construirCelda3D(
   montarCapa(accParque, materiales.parque, true);
   montarCapa(accCancha, materiales.cancha, true);
   montarCapa(accPlaza, materiales.plaza, true);
+  montarCapa(accMicrofutbol, materiales.canchaMicrofutbol, true);
+  montarCapa(accBaloncesto, materiales.canchaBaloncesto, true);
   montarCapa(accViaPeatonal, materiales.viaPeatonal, true);
   montarCapa(accViaJunta, materiales.viaJunta, true);
   montarCapa(accViaLocal, materiales.viaLocal, true);
@@ -1912,11 +2814,16 @@ export function construirCelda3D(
     return false;
   };
 
-  // 4. Vegetación, sitios de repartidores a domicilio y mobiliario urbano GTA VI
+  // 4. Vegetación, sitios de repartidores, mobiliario de parques, canchas y vallas publicitarias
   if (geoFlora) {
     const densUrb = calidad.densidadUrbana ?? 0.8;
     const posFarolas = [];
-    const posBancas = [];
+    const posBancas = [...posMobiliarioDeporte.bancas];
+    const posSillas = [];
+    const posInfantiles = [];
+    const posCanecas = [...posMobiliarioDeporte.canecas];
+    const posBebederos = [...posMobiliarioDeporte.bebederos];
+    const posArbustos = [];
     const posArboles = [];
     const posPalmas = [];
     const posDomicilios = [];
@@ -1925,6 +2832,8 @@ export function construirCelda3D(
     const posTerrazas = [];
     const posTotems = [];
     const posHidrantes = [];
+    const posVallas = [[], [], [], []];
+    const posVallasTodas = [];
 
     const estaLejosDeLista = (lista, x, z, minDist) => {
       const m2 = minDist * minDist;
@@ -1985,7 +2894,7 @@ export function construirCelda3D(
         const nz = ux;
         const angBase = Math.atan2(-nz, nx);
 
-        // Sitios de repartidores a domicilio, paraderos y tótems neón en tramos urbanos
+        // Sitios de repartidores a domicilio, paraderos, tótems neón y vallas publicitarias en calles
         if (largo >= 14 && edificiosMeta.length >= 3) {
           const midX = (x0 + x1) * 0.5;
           const midZ = (z0 + z1) * 0.5;
@@ -2012,7 +2921,7 @@ export function construirCelda3D(
           if (libre) {
             if (
               posDomicilios.length < (densUrb > 0.6 ? 7 : 4) &&
-              rTramo < (esAvenida ? 0.52 : 0.24) &&
+              rTramo < (esAvenida ? 0.50 : 0.24) &&
               estaLejosDeLista(posDomicilios, hx, hz, 42)
             ) {
               posDomicilios.push({
@@ -2025,8 +2934,8 @@ export function construirCelda3D(
             } else if (
               esAvenida &&
               posParaderos.length < (densUrb > 0.6 ? 5 : 3) &&
-              rTramo >= 0.52 &&
-              rTramo < 0.78 &&
+              rTramo >= 0.50 &&
+              rTramo < 0.72 &&
               estaLejosDeLista(posParaderos, hx, hz, 58) &&
               estaLejosDeLista(posDomicilios, hx, hz, 16)
             ) {
@@ -2039,8 +2948,9 @@ export function construirCelda3D(
               });
             } else if (
               esAvenida &&
-              posTotems.length < (densUrb > 0.6 ? 6 : 3) &&
-              rTramo >= 0.78 &&
+              posTotems.length < (densUrb > 0.6 ? 5 : 3) &&
+              rTramo >= 0.72 &&
+              rTramo < 0.86 &&
               estaLejosDeLista(posTotems, hx, hz, 48)
             ) {
               posTotems.push({
@@ -2050,6 +2960,39 @@ export function construirCelda3D(
                 rot: rotHaciaCalle + Math.PI * 0.5,
                 esc: 0.92,
               });
+            }
+          }
+
+          // Vallas publicitarias de gran formato en avenidas principales
+          if (
+            esAvenida &&
+            largo >= 22 &&
+            posVallasTodas.length < (densUrb > 0.6 ? 4 : 3)
+          ) {
+            const offValla = (ANCHO_VIA_3D[tipo] || 7.4) * 0.5 + 2.35;
+            for (const ladoV of [-ladoInicial, ladoInicial]) {
+              const vx = midX + nx * offValla * ladoV;
+              const vz = midZ + nz * offValla * ladoV;
+              if (
+                !sobreEdificio(vx, vz, 1.8) &&
+                !muyCercaDeCalzada(vx, vz, 0.85) &&
+                estaLejosDeLista(posVallasTodas, vx, vz, 85) &&
+                estaLejosDeLista(posDomicilios, vx, vz, 14)
+              ) {
+                const idxV = Math.floor(hashCoordenada(vx * 1.3, vz * 1.7) * 4) % 4;
+                // Orientar cara del tablero perpendicular al flujo vehicular (mirando al conductor)
+                const rotV = Math.atan2(ux, uz) + (ladoV > 0 ? 0.18 : -0.18);
+                const itemV = {
+                  x: vx,
+                  y: alturaFn(vx, vz) + 0.36,
+                  z: vz,
+                  rot: rotV,
+                  esc: 1,
+                };
+                posVallas[idxV].push(itemV);
+                posVallasTodas.push(itemV);
+                break;
+              }
             }
           }
         }
@@ -2071,6 +3014,27 @@ export function construirCelda3D(
               rot: lado > 0 ? angBase + Math.PI : angBase,
               esc: 1,
             });
+          }
+          // Canecas ecológicas en andenes de avenidas principales
+          if (
+            posCanecas.length < 24 &&
+            hashCoordenada(fx + 19, fz + 7) < 0.38
+          ) {
+            const cnx = bx + nx * (hw + 0.35) * lado;
+            const cnz = bz + nz * (hw + 0.35) * lado;
+            if (
+              !sobreEdificio(cnx, cnz, 1.0) &&
+              !muyCercaDeCalzada(cnx, cnz, 0.28) &&
+              estaLejosDeLista(posCanecas, cnx, cnz, 34)
+            ) {
+              posCanecas.push({
+                x: cnx,
+                y: alturaFn(cnx, cnz) + 0.40,
+                z: cnz,
+                rot: Math.atan2(-nx * lado, -nz * lado),
+                esc: 0.92,
+              });
+            }
           }
           // Hidrantes urbanos discretos en esquinas de andén
           if (
@@ -2114,73 +3078,284 @@ export function construirCelda3D(
       }
     }
 
+    const dentroDeAreaDeportiva = (x, z) => {
+      for (const [tipoA, anilloA] of datos.a || []) {
+        if ((tipoA === 'cancha' || tipoA === 'concha_canchas') && puntoEnAnillo(x, z, anilloA)) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    // Vallas publicitarias emblemáticas cerca de lugares memorables del municipio (manifest.puntos)
+    const minCeldaX = datos.cx * celdaM;
+    const minCeldaZ = datos.cz * celdaM;
+    for (let pi = 0; pi < (manifest.puntos || []).length; pi++) {
+      const pt = manifest.puntos[pi];
+      if (
+        pt.x < minCeldaX - 10 ||
+        pt.x > minCeldaX + celdaM + 10 ||
+        pt.z < minCeldaZ - 10 ||
+        pt.z > minCeldaZ + celdaM + 10
+      ) {
+        continue;
+      }
+      // Buscar punto despejado alrededor del hito memorable (fuera de edificios, vías y canchas)
+      let puesta = false;
+      for (const radioH of [18, 26, 36, 48, 60, 72]) {
+        for (let aIdx = 0; aIdx < 16; aIdx++) {
+          const angH = (aIdx / 16) * Math.PI * 2 + pi * 0.7;
+          const vx = pt.x + Math.cos(angH) * radioH;
+          const vz = pt.z + Math.sin(angH) * radioH;
+          if (
+            !sobreEdificio(vx, vz, 2.2) &&
+            !muyCercaDeCalzada(vx, vz, 1.0) &&
+            !dentroDeAreaDeportiva(vx, vz) &&
+            estaLejosDeLista(posVallasTodas, vx, vz, 42)
+          ) {
+            const idxV = pi % 4;
+            const itemV = {
+              x: vx,
+              y: alturaFn(vx, vz) + 0.28,
+              z: vz,
+              rot: Math.atan2(pt.x - vx, pt.z - vz),
+              esc: 1.05,
+            };
+            posVallas[idxV].push(itemV);
+            posVallasTodas.push(itemV);
+            puesta = true;
+            break;
+          }
+        }
+        if (puesta) break;
+      }
+    }
+
     if (calidad.arboles) {
       const densArb = calidad.densidadArboles ?? 0.85;
       for (const [tipo, anillo] of datos.a || []) {
-        if (tipo === 'cancha') continue;
+        if (tipo === 'cancha' || tipo === 'concha_canchas') continue;
         const b = limitesAnillo(anillo);
-        const pasoA = tipo === 'plaza' ? 18 : tipo === 'parque' ? 13 : 22;
+        const esParqueOPlaza = tipo === 'parque' || tipo === 'plaza';
+        const pasoA = tipo === 'plaza' ? 16 : tipo === 'parque' ? 12 : 22;
+
+        // 1. Parques infantiles en zonas despejadas dentro de parques urbanos
+        if (tipo === 'parque') {
+          const areaP = areaAnillo(anillo);
+          const metaInf = areaP > 4500 ? 2 : areaP > 550 ? 1 : 0;
+          let infEnParque = 0;
+          const cP = centroideAnillo(anillo);
+          const candidatosInf = [
+            [cP.x, cP.z],
+            [cP.x + 12, cP.z - 8],
+            [cP.x - 12, cP.z + 8],
+            [cP.x + 8, cP.z + 12],
+            [cP.x - 10, cP.z - 10],
+          ];
+          for (const [ix, iz] of candidatosInf) {
+            if (infEnParque >= metaInf || posInfantiles.length >= 6) break;
+            // Verificar que el área de 6.6 x 4.6 m quepa dentro del parque sin tocar calles ni edificios
+            const cabeInf =
+              puntoEnAnillo(ix, iz, anillo) &&
+              puntoEnAnillo(ix + 3.2, iz, anillo) &&
+              puntoEnAnillo(ix - 3.2, iz, anillo) &&
+              puntoEnAnillo(ix, iz + 2.4, anillo) &&
+              puntoEnAnillo(ix, iz - 2.4, anillo) &&
+              !sobreEdificio(ix, iz, 3.6) &&
+              !muyCercaDeCalzada(ix, iz, 2.2) &&
+              estaLejosDeLista(posInfantiles, ix, iz, 22);
+            if (cabeInf) {
+              const rInf = hashCoordenada(ix, iz);
+              posInfantiles.push({
+                x: ix,
+                y: alturaFn(ix, iz) + 0.21,
+                z: iz,
+                rot: rInf * Math.PI * 2,
+                esc: 1,
+              });
+              // Acompañar el parque infantil con banca, caneca y dispensador de agua cercanos
+              const bxI = ix + 4.8;
+              const bzI = iz + 2.2;
+              if (puntoEnAnillo(bxI, bzI, anillo) && !sobreEdificio(bxI, bzI, 1.4) && !muyCercaDeCalzada(bxI, bzI, 0.8)) {
+                posBancas.push({
+                  x: bxI,
+                  y: alturaFn(bxI, bzI) + 0.21,
+                  z: bzI,
+                  rot: Math.atan2(ix - bxI, iz - bzI),
+                  esc: 1,
+                });
+              }
+              const wxI = ix - 4.4;
+              const wzI = iz + 2.0;
+              if (
+                puntoEnAnillo(wxI, wzI, anillo) &&
+                !sobreEdificio(wxI, wzI, 1.2) &&
+                !muyCercaDeCalzada(wxI, wzI, 0.8) &&
+                estaLejosDeLista(posBebederos, wxI, wzI, 14)
+              ) {
+                posBebederos.push({
+                  x: wxI,
+                  y: alturaFn(wxI, wzI) + 0.21,
+                  z: wzI,
+                  rot: rInf * Math.PI,
+                  esc: 1,
+                });
+              }
+              infEnParque++;
+            }
+          }
+        }
+
         for (let gx = Math.floor(b.minX / pasoA) * pasoA + 5; gx < b.maxX; gx += pasoA) {
           for (let gz = Math.floor(b.minZ / pasoA) * pasoA + 5; gz < b.maxZ; gz += pasoA) {
             const r = hashCoordenada(gx, gz);
-            if (r > densArb * (tipo === 'plaza' ? 0.62 : 0.8)) continue;
-            const jx = gx + (hashCoordenada(gx + 13, gz) - 0.5) * pasoA * 0.5;
-            const jz = gz + (hashCoordenada(gx, gz + 29) - 0.5) * pasoA * 0.5;
+            const jx = gx + (hashCoordenada(gx + 13, gz) - 0.5) * pasoA * 0.48;
+            const jz = gz + (hashCoordenada(gx, gz + 29) - 0.5) * pasoA * 0.48;
             if (!puntoEnAnillo(jx, jz, anillo)) continue;
             if (sobreEdificio(jx, jz, 1.8) || muyCercaDeCalzada(jx, jz, 0.8)) continue;
+            if (!estaLejosDeLista(posInfantiles, jx, jz, 5.2)) continue;
+
             const y = alturaFn(jx, jz) + 0.2;
             const esc = 0.8 + hashCoordenada(jx, jz) * 0.46;
-            if (r < 0.38) {
-              posPalmas.push({ x: jx, y, z: jz, esc, rot: r * Math.PI * 2 });
-            } else {
-              posArboles.push({ x: jx, y, z: jz, esc, rot: r * Math.PI * 2 });
+
+            if (r <= densArb * (tipo === 'plaza' ? 0.58 : 0.78)) {
+              if (r < 0.38) {
+                posPalmas.push({ x: jx, y, z: jz, esc, rot: r * Math.PI * 2 });
+              } else {
+                posArboles.push({ x: jx, y, z: jz, esc, rot: r * Math.PI * 2 });
+              }
             }
 
-            // Terrazas con sombrillas tropicales y mesas en plazas y parques (ambiente GTA VI)
+            // Arbustos ornamentales para dar volumen y naturalidad al pasto de parques y zonas verdes
             if (
-              (tipo === 'plaza' || tipo === 'parque') &&
-              posTerrazas.length < (densUrb > 0.6 ? 12 : 6) &&
-              r > 0.42 &&
-              r < 0.72
+              (tipo === 'parque' || tipo === 'verde') &&
+              posArbustos.length < (densUrb > 0.6 ? 54 : 28) &&
+              r > 0.28
             ) {
-              const tx = jx - 2.8;
-              const tz = jz + 2.2;
+              const arx = jx + 2.4;
+              const arz = jz - 2.1;
               if (
-                puntoEnAnillo(tx, tz, anillo) &&
-                !sobreEdificio(tx, tz, 1.8) &&
-                !muyCercaDeCalzada(tx, tz, 1.0) &&
-                estaLejosDeLista(posTerrazas, tx, tz, 7.5)
+                puntoEnAnillo(arx, arz, anillo) &&
+                !sobreEdificio(arx, arz, 1.4) &&
+                !muyCercaDeCalzada(arx, arz, 0.9) &&
+                estaLejosDeLista(posInfantiles, arx, arz, 5.2)
               ) {
-                posTerrazas.push({
-                  x: tx,
-                  y: alturaFn(tx, tz) + 0.22,
-                  z: tz,
-                  rot: r * Math.PI * 2,
-                  esc: 1,
+                posArbustos.push({
+                  x: arx,
+                  y: alturaFn(arx, arz) + 0.19,
+                  z: arz,
+                  rot: r * Math.PI * 4,
+                  esc: 0.75 + hashCoordenada(arx, arz) * 0.55,
                 });
               }
             }
 
-            if (
-              (tipo === 'parque' || tipo === 'plaza') &&
-              posBancas.length < 18 &&
-              r > 0.20 &&
-              r <= 0.48
-            ) {
-              const bx = jx + 2.6;
-              const bz = jz + 1.8;
-              if (
-                puntoEnAnillo(bx, bz, anillo) &&
-                !sobreEdificio(bx, bz, 1.5) &&
-                !muyCercaDeCalzada(bx, bz, 0.6)
-              ) {
-                posBancas.push({
-                  x: bx,
-                  y: alturaFn(bx, bz) + 0.22,
-                  z: bz,
-                  rot: r * Math.PI * 2,
-                  esc: 1,
-                });
+            if (esParqueOPlaza) {
+              const rMob = hashCoordenada(gx + 71, gz - 43);
+
+              // Bancas de parque (más abundantes y bien espaciadas)
+              if (posBancas.length < 32 && rMob < 0.42) {
+                const bx = jx + 2.8;
+                const bz = jz + 1.9;
+                if (
+                  puntoEnAnillo(bx, bz, anillo) &&
+                  !sobreEdificio(bx, bz, 1.5) &&
+                  !muyCercaDeCalzada(bx, bz, 0.7) &&
+                  estaLejosDeLista(posInfantiles, bx, bz, 5.2) &&
+                  estaLejosDeLista(posBancas, bx, bz, 6.5)
+                ) {
+                  posBancas.push({
+                    x: bx,
+                    y: alturaFn(bx, bz) + 0.21,
+                    z: bz,
+                    rot: r * Math.PI * 2,
+                    esc: 1,
+                  });
+                }
+              }
+
+              // Sillas de parque con mesa de encuentro / ajedrez
+              if (posSillas.length < (densUrb > 0.6 ? 14 : 8) && rMob >= 0.42 && rMob < 0.62) {
+                const sx = jx - 2.6;
+                const sz = jz - 2.2;
+                if (
+                  puntoEnAnillo(sx, sz, anillo) &&
+                  !sobreEdificio(sx, sz, 1.8) &&
+                  !muyCercaDeCalzada(sx, sz, 1.0) &&
+                  estaLejosDeLista(posInfantiles, sx, sz, 5.6) &&
+                  estaLejosDeLista(posSillas, sx, sz, 9.5) &&
+                  estaLejosDeLista(posTerrazas, sx, sz, 6.0)
+                ) {
+                  posSillas.push({
+                    x: sx,
+                    y: alturaFn(sx, sz) + 0.21,
+                    z: sz,
+                    rot: rMob * Math.PI * 2,
+                    esc: 1,
+                  });
+                }
+              }
+
+              // Terrazas con sombrillas tropicales en plazas y parques
+              if (posTerrazas.length < (densUrb > 0.6 ? 12 : 6) && rMob >= 0.62 && rMob < 0.78) {
+                const tx = jx - 2.8;
+                const tz = jz + 2.2;
+                if (
+                  puntoEnAnillo(tx, tz, anillo) &&
+                  !sobreEdificio(tx, tz, 1.8) &&
+                  !muyCercaDeCalzada(tx, tz, 1.0) &&
+                  estaLejosDeLista(posInfantiles, tx, tz, 5.6) &&
+                  estaLejosDeLista(posTerrazas, tx, tz, 8.0)
+                ) {
+                  posTerrazas.push({
+                    x: tx,
+                    y: alturaFn(tx, tz) + 0.22,
+                    z: tz,
+                    rot: r * Math.PI * 2,
+                    esc: 1,
+                  });
+                }
+              }
+
+              // Canecas de basura ecológicas dentro de parques y plazas
+              if (posCanecas.length < 28 && rMob >= 0.78 && rMob < 0.90) {
+                const cxC = jx + 2.2;
+                const czC = jz - 2.4;
+                if (
+                  puntoEnAnillo(cxC, czC, anillo) &&
+                  !sobreEdificio(cxC, czC, 1.3) &&
+                  !muyCercaDeCalzada(cxC, czC, 0.7) &&
+                  estaLejosDeLista(posCanecas, cxC, czC, 14)
+                ) {
+                  posCanecas.push({
+                    x: cxC,
+                    y: alturaFn(cxC, czC) + 0.21,
+                    z: czC,
+                    rot: r * Math.PI * 2,
+                    esc: 1,
+                  });
+                }
+              }
+
+              // Dispensadores / bebederos de agua en parques y plazas
+              if (posBebederos.length < 14 && rMob >= 0.86) {
+                const bxA = jx - 2.2;
+                const bzA = jz + 2.6;
+                if (
+                  puntoEnAnillo(bxA, bzA, anillo) &&
+                  !sobreEdificio(bxA, bzA, 1.3) &&
+                  !muyCercaDeCalzada(bxA, bzA, 0.8) &&
+                  estaLejosDeLista(posInfantiles, bxA, bzA, 4.8) &&
+                  estaLejosDeLista(posBebederos, bxA, bzA, 18)
+                ) {
+                  posBebederos.push({
+                    x: bxA,
+                    y: alturaFn(bxA, bzA) + 0.21,
+                    z: bzA,
+                    rot: r * Math.PI * 2,
+                    esc: 1,
+                  });
+                }
               }
             }
             if (posArboles.length + posPalmas.length > 96) break;
@@ -2212,10 +3387,25 @@ export function construirCelda3D(
     montarInstanciado(grupo, geoFlora.troncoPalma, materiales.troncoPalma, posPalmas, calidad.sombras, false);
     montarInstanciado(grupo, geoFlora.copaPalma, materiales.copaPalma, posPalmas, calidad.sombras, false);
 
-    // Mobiliario urbano y escenas GTA VI en grupoDetalle (LOD automático a media distancia)
+    // Equipamiento deportivo (Concha Acústica, arcos de microfútbol y tableros de baloncesto) y vallas visibles a media/larga distancia
+    montarInstanciado(grupo, geoFlora.escenarioConcha, materiales.mobiliarioColor, posConchas, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupo, geoFlora.arcoMicrofutbol, materiales.mobiliarioColor, posArcosMicro, calidad.sombras, false);
+    montarInstanciado(grupo, geoFlora.aroBaloncesto, materiales.mobiliarioColor, posArosBalon, calidad.sombras, false);
+    montarInstanciado(grupo, geoFlora.vallaEstructura, materiales.mobiliarioColor, posVallasTodas, calidad.sombras, false);
+    montarInstanciado(grupo, geoFlora.vallaPanel, materiales.valla0, posVallas[0], false, false);
+    montarInstanciado(grupo, geoFlora.vallaPanel, materiales.valla1, posVallas[1], false, false);
+    montarInstanciado(grupo, geoFlora.vallaPanel, materiales.valla2, posVallas[2], false, false);
+    montarInstanciado(grupo, geoFlora.vallaPanel, materiales.valla3, posVallas[3], false, false);
+
+    // Mobiliario urbano, parques infantiles y escenas GTA VI en grupoDetalle (LOD automático a media distancia)
     montarInstanciado(grupoDetalle, geoFlora.posteFarola, materiales.posteMetal, posFarolas, calidad.sombras, false);
     montarInstanciado(grupoDetalle, geoFlora.cabezaFarola, materiales.luminaria, posFarolas, false, false);
-    montarInstanciado(grupoDetalle, geoFlora.bancaParque, materiales.bancaMadera, posBancas, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.bancaParque, materiales.mobiliarioColor, posBancas, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.sillaParque, materiales.mobiliarioColor, posSillas, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.parqueInfantil, materiales.mobiliarioColor, posInfantiles, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoDetalle, geoFlora.canecaBasura, materiales.mobiliarioColor, posCanecas, calidad.sombras, false);
+    montarInstanciado(grupoDetalle, geoFlora.dispensadorAgua, materiales.mobiliarioColor, posBebederos, calidad.sombras, false);
+    montarInstanciado(grupoDetalle, geoFlora.arbustoParque, materiales.mobiliarioColor, posArbustos, false, calidad.sombras);
     montarInstanciado(grupoDetalle, geoFlora.equipoTecho, materiales.equipoTecho, posEquiposTecho, false, true);
 
     montarInstanciado(grupoDetalle, geoFlora.estacionDomicilios, materiales.mobiliarioColor, posDomicilios, calidad.sombras, calidad.sombras);

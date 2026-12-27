@@ -1,6 +1,6 @@
 {
   "nombre": "Casanare 3D",
-  "generado": "2026-12-27T15:47:33.445072+00:00",
+  "generado": "2026-12-27T17:16:29.814916+00:00",
   "ciudades": [
     {
       "id": "tauramena",
@@ -30,7 +30,7 @@
         "alturaBase": 282.49
       },
       "celdas": 361,
-      "edificios": 10499,
+      "edificios": 10501,
       "manzanas": 624,
       "aceras": 4442
     },

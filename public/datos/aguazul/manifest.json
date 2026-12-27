@@ -46,20 +46,27 @@
       "lon": -72.550323,
       "x": 59.5,
       "z": -797.7
+    },
+    {
+      "nombre": "Concha Acústica",
+      "lat": 5.177468,
+      "lon": -72.544803,
+      "x": 671.5,
+      "z": -746.7
     }
   ],
   "estadisticas": {
     "celdas": 361,
-    "edificios": 10499,
+    "edificios": 10501,
     "manzanas": 624,
     "aceras": 4442,
     "vias": 660,
     "fuentes": {
-      "osm": 8469,
+      "osm": 8465,
       "microsoft": 411,
       "open-buildings": 741,
-      "relleno": 878
+      "relleno": 884
     }
   },
-  "generado": "2026-12-27T07:21:39.857920+00:00"
+  "generado": "2026-12-27T17:16:29.555867+00:00"
 }

@@ -1154,9 +1154,35 @@ def construir_municipio(
                 except Exception:
                     vias.append((tipo_via, nombre, linea))
 
-        # Edificios OSM
+        # Edificios OSM (reclasificando conchas acústicas / canchas deportivas abiertas a áreas deportivas)
         b_tag = str(props.get("building") or "").lower().strip()
         if b_tag and b_tag != "no":
+            nom_norm = normalizar_busqueda(nombre) if nombre else ""
+            leisure_b = str(props.get("leisure") or "").lower().strip()
+            es_concha = "concha" in nom_norm and ("acust" in nom_norm or "custic" in nom_norm)
+            es_cancha_abierta = (
+                leisure_b == "pitch"
+                or ("cancha" in nom_norm and "cubierta" not in nom_norm and "techo" not in nom_norm)
+            )
+            if es_concha or es_cancha_abierta:
+                tipo_dep = "concha_canchas" if es_concha else "cancha"
+                etiqueta_dep = "Concha Acústica" if es_concha else nombre
+                for poly in extraer_poligonos(g_loc, area_min=25.0):
+                    try:
+                        rec_p = poly.intersection(bbox_local.buffer(8.0))
+                        for sub in extraer_poligonos(rec_p, area_min=25.0):
+                            areas_verdes.append((tipo_dep, etiqueta_dep, sub))
+                    except Exception:
+                        areas_verdes.append((tipo_dep, etiqueta_dep, poly))
+                if etiqueta_dep:
+                    try:
+                        c = g_loc.centroid
+                        if bbox_local.contains(c):
+                            etiquetas_lugares.append((etiqueta_dep, float(c.x), float(c.y), 4 if es_concha else 3))
+                    except Exception:
+                        pass
+                continue
+
             uso = clasificar_uso_edificio(props)
             h_medida = parsear_altura_osm(props.get("height"))
             pisos = parsear_pisos_osm(props.get("building:levels"))
@@ -1322,7 +1348,7 @@ def construir_municipio(
                 areas_limpias.append((t_verde, nom_v, poly_v))
         areas_verdes = areas_limpias
 
-    parques_polys = [p for tv, _, p in areas_verdes if tv in ("parque", "plaza", "cancha")]
+    parques_polys = [p for tv, _, p in areas_verdes if tv in ("parque", "plaza", "cancha", "concha_canchas")]
     tree_parques = STRtree(parques_polys) if parques_polys else None
 
     # Depurar y recortar edificios OSM contra paramentos viales y cuerpos de agua (0 casas sobre calles)

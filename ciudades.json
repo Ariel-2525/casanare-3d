@@ -97,6 +97,14 @@
           "busquedaOsm": [
             "cristal"
           ]
+        },
+        {
+          "nombre": "Concha Acústica",
+          "busquedaOsm": [
+            "concha acustica",
+            "concha custica",
+            "concha"
+          ]
         }
       ]
     },

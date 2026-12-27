@@ -30,8 +30,26 @@ function prng(seed) {
 }
 
 /**
- * Terreno de sabana y piedemonte en alta definición (1024x1024, repeat 1x1, UV en metros).
- * Sin manchas grandes repetitivas para evitar aspecto pixelado o de cuadrícula.
+ * Dibuja un trazo o gradiente con envoltura toroidal en los 4 bordes para que la textura
+ * sea 100 % continua al repetirse (cero costuras, cero cuadrícula, cero lineado).
+ */
+function dibujarToroidal(w, h, x, y, margen, fn) {
+  const oxs = [0];
+  const oys = [0];
+  if (x - margen < 0) oxs.push(w);
+  if (x + margen > w) oxs.push(-w);
+  if (y - margen < 0) oys.push(h);
+  if (y + margen > h) oys.push(-h);
+  for (let i = 0; i < oxs.length; i++) {
+    for (let j = 0; j < oys.length; j++) {
+      fn(x + oxs[i], y + oys[j]);
+    }
+  }
+}
+
+/**
+ * Terreno de sabana y piedemonte en alta definición (1024x1024 sin costuras).
+ * Variación orgánica de pradera natural, briznas y humedad sin ningún patrón de líneas.
  */
 function texturaTerreno(anisotropia) {
   const mapa = crearCanvasTex(
@@ -39,46 +57,67 @@ function texturaTerreno(anisotropia) {
     1024,
     (ctx, w, h) => {
       const rand = prng(101);
-      ctx.fillStyle = '#dce2cb';
+      ctx.fillStyle = '#cfd9bc';
       ctx.fillRect(0, 0, w, h);
 
-      // Variación orgánica muy suave de humedad y pradera (sin bordes duros)
-      for (let i = 0; i < 180; i++) {
+      // Manchas amplias orgánicas de pradera y humedad con envoltura sin costuras
+      for (let i = 0; i < 160; i++) {
         const x = rand() * w;
         const y = rand() * h;
-        const r = 45 + rand() * 95;
-        const g = ctx.createRadialGradient(x, y, 4, x, y, r);
-        const calido = rand() > 0.52;
-        g.addColorStop(0, calido ? 'rgba(232, 224, 188, 0.10)' : 'rgba(116, 146, 86, 0.10)');
-        g.addColorStop(1, 'rgba(220, 226, 203, 0)');
-        ctx.fillStyle = g;
-        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+        const r = 42 + rand() * 96;
+        const tipo = rand();
+        const c0 =
+          tipo < 0.38
+            ? 'rgba(104, 140, 74, 0.14)'
+            : tipo < 0.72
+              ? 'rgba(218, 214, 174, 0.13)'
+              : 'rgba(132, 162, 92, 0.11)';
+        dibujarToroidal(w, h, x, y, r, (tx, ty) => {
+          const g = ctx.createRadialGradient(tx, ty, 3, tx, ty, r);
+          g.addColorStop(0, c0);
+          g.addColorStop(1, 'rgba(207, 217, 188, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(tx - r, ty - r, r * 2, r * 2);
+        });
       }
 
-      // Micro-grano fino de pastizal natural
-      for (let i = 0; i < 9500; i++) {
+      // Briznas naturales multidireccionales (sin alineación horizontal ni vertical)
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 14000; i++) {
         const x = rand() * w;
         const y = rand() * h;
-        const s = 1 + rand() * 2.2;
-        ctx.fillStyle =
-          rand() > 0.48 ? 'rgba(84, 112, 58, 0.11)' : 'rgba(244, 238, 208, 0.10)';
-        ctx.fillRect(x, y, s, s * 1.4);
+        const ang = rand() * Math.PI * 2;
+        const len = 2.2 + rand() * 5.2;
+        const t = rand();
+        ctx.strokeStyle =
+          t < 0.42
+            ? 'rgba(72, 106, 48, 0.17)'
+            : t < 0.76
+              ? 'rgba(166, 188, 122, 0.14)'
+              : 'rgba(224, 216, 172, 0.14)';
+        ctx.lineWidth = 0.8 + rand() * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+        ctx.stroke();
       }
     },
     { anisotropia }
   );
 
   const relieve = crearCanvasTex(
-    256,
-    256,
+    512,
+    512,
     (ctx, w, h) => {
       const rand = prng(102);
       ctx.fillStyle = '#808080';
       ctx.fillRect(0, 0, w, h);
-      for (let i = 0; i < 2400; i++) {
-        const v = Math.floor(110 + rand() * 38);
+      for (let i = 0; i < 7200; i++) {
+        const v = Math.floor(96 + rand() * 64);
         ctx.fillStyle = `rgb(${v},${v},${v})`;
-        ctx.fillRect(rand() * w, rand() * h, 2, 2);
+        const x = rand() * w;
+        const y = rand() * h;
+        ctx.fillRect(x, y, 1.8 + rand() * 2.2, 1.8 + rand() * 2.2);
       }
     },
     { srgb: false, anisotropia }
@@ -88,32 +127,119 @@ function texturaTerreno(anisotropia) {
 }
 
 /**
- * Césped cuidado para parques urbanos y zonas verdes municipales.
+ * Césped orgánico realista para parques urbanos y zonas verdes (1024x1024).
+ * Totalmente libre de franjas o lineados artificiales: briznas multidireccionales,
+ * micro-sombras de suelo y matices naturales de pradera tropical.
  */
 function texturaPastoParque(anisotropia) {
-  return crearCanvasTex(
-    512,
-    512,
+  const mapa = crearCanvasTex(
+    1024,
+    1024,
     (ctx, w, h) => {
       const rand = prng(145);
-      ctx.fillStyle = '#d4e2c2';
+      ctx.fillStyle = '#c8dba9';
       ctx.fillRect(0, 0, w, h);
 
-      // Franjas sutiles de poda de parque urbano
-      for (let x = 0; x < w; x += 64) {
-        ctx.fillStyle = (x / 64) % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(55,90,42,0.035)';
-        ctx.fillRect(x, 0, 64, h);
-      }
-
-      for (let i = 0; i < 5200; i++) {
+      // Parches suaves orgánicos de césped fresco, trébol y claridad solar (toroidales)
+      for (let i = 0; i < 210; i++) {
         const x = rand() * w;
         const y = rand() * h;
-        ctx.fillStyle = rand() > 0.5 ? 'rgba(72, 112, 54, 0.11)' : 'rgba(232, 240, 206, 0.10)';
-        ctx.fillRect(x, y, 1.6, 2.4);
+        const r = 28 + rand() * 88;
+        const t = rand();
+        const col =
+          t < 0.36
+            ? 'rgba(78, 128, 56, 0.16)'
+            : t < 0.68
+              ? 'rgba(154, 192, 104, 0.15)'
+              : t < 0.88
+                ? 'rgba(208, 212, 152, 0.12)'
+                : 'rgba(54, 92, 42, 0.13)';
+        dibujarToroidal(w, h, x, y, r, (tx, ty) => {
+          const g = ctx.createRadialGradient(tx, ty, 2, tx, ty, r);
+          g.addColorStop(0, col);
+          g.addColorStop(1, 'rgba(200, 219, 169, 0)');
+          ctx.fillStyle = g;
+          ctx.fillRect(tx - r, ty - r, r * 2, r * 2);
+        });
+      }
+
+      // Micro-manchas sutiles de suelo y sombra entre matas
+      for (let i = 0; i < 3200; i++) {
+        const x = rand() * w;
+        const y = rand() * h;
+        const r = 1.6 + rand() * 3.8;
+        ctx.fillStyle = rand() > 0.35 ? 'rgba(46, 74, 34, 0.12)' : 'rgba(124, 108, 76, 0.08)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Miles de briznas finas curvas con ángulos aleatorios (efecto césped natural HD)
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 24000; i++) {
+        const x = rand() * w;
+        const y = rand() * h;
+        const ang = rand() * Math.PI * 2;
+        const len = 2.4 + rand() * 6.4;
+        const bend = (rand() - 0.5) * 2.2;
+        const t = rand();
+        ctx.strokeStyle =
+          t < 0.34
+            ? 'rgba(58, 104, 42, 0.24)'
+            : t < 0.68
+              ? 'rgba(116, 164, 74, 0.22)'
+              : t < 0.90
+                ? 'rgba(182, 208, 118, 0.20)'
+                : 'rgba(226, 224, 156, 0.18)';
+        ctx.lineWidth = 0.75 + rand() * 1.15;
+        const ex = x + Math.cos(ang) * len;
+        const ey = y + Math.sin(ang) * len;
+        const mx = (x + ex) * 0.5 - Math.sin(ang) * bend;
+        const my = (y + ey) * 0.5 + Math.cos(ang) * bend;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(mx, my, ex, ey);
+        ctx.stroke();
+      }
+
+      // Florecillas silvestres muy discretas del llano (amarillo/blanco diminuto)
+      for (let i = 0; i < 180; i++) {
+        const x = rand() * w;
+        const y = rand() * h;
+        ctx.fillStyle = rand() > 0.45 ? 'rgba(246, 240, 200, 0.34)' : 'rgba(244, 212, 92, 0.30)';
+        ctx.beginPath();
+        ctx.arc(x, y, 1.1 + rand() * 0.9, 0, Math.PI * 2);
+        ctx.fill();
       }
     },
     { anisotropia }
   );
+
+  const relieve = crearCanvasTex(
+    512,
+    512,
+    (ctx, w, h) => {
+      const rand = prng(146);
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 12000; i++) {
+        const x = rand() * w;
+        const y = rand() * h;
+        const ang = rand() * Math.PI * 2;
+        const len = 1.8 + rand() * 4.0;
+        const v = Math.floor(82 + rand() * 94);
+        ctx.strokeStyle = `rgb(${v},${v},${v})`;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+        ctx.stroke();
+      }
+    },
+    { srgb: false, anisotropia }
+  );
+
+  return { mapa, relieve };
 }
 
 /**
@@ -1189,6 +1315,379 @@ function texturaTotemNeon(anisotropia) {
   );
 }
 
+/**
+ * Cancha deportiva de microfútbol (fútbol de salón) con piso acrílico verde/terracota
+ * y demarcación blanca reglamentaria nítida.
+ */
+function texturaCanchaMicrofutbol(anisotropia) {
+  return crearCanvasTex(
+    1024,
+    512,
+    (ctx, w, h) => {
+      const rand = prng(801);
+      // Borde exterior de concreto/terracota deportiva
+      ctx.fillStyle = '#9c4c38';
+      ctx.fillRect(0, 0, w, h);
+
+      // Piso acrílico interior verde deportivo
+      const mx = 52;
+      const my = 42;
+      const cw = w - mx * 2;
+      const ch = h - my * 2;
+      ctx.fillStyle = '#1f7a52';
+      ctx.fillRect(mx, my, cw, ch);
+
+      // Grano acrílico sutil antideslizante
+      for (let i = 0; i < 6500; i++) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.045)';
+        ctx.fillRect(rand() * w, rand() * h, 2, 2);
+      }
+
+      // Áreas de portería en tono verde esmeralda contrastado
+      ctx.fillStyle = '#186242';
+      ctx.beginPath();
+      ctx.arc(mx, h * 0.5, ch * 0.30, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(mx + cw, h * 0.5, ch * 0.30, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.closePath();
+      ctx.fill();
+
+      // Líneas blancas reglamentarias
+      ctx.strokeStyle = '#f5f4ee';
+      ctx.lineWidth = 7;
+      ctx.strokeRect(mx, my, cw, ch);
+
+      // Línea media y círculo central
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, my);
+      ctx.lineTo(w * 0.5, my + ch);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, ch * 0.19, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#f5f4ee';
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Arcos de área penal y puntos de penalti (ambos extremos)
+      ctx.beginPath();
+      ctx.arc(mx, h * 0.5, ch * 0.30, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(mx + cw, h * 0.5, ch * 0.30, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.stroke();
+
+      for (const px of [mx + cw * 0.14, mx + cw * 0.86, mx + cw * 0.22, mx + cw * 0.78]) {
+        ctx.beginPath();
+        ctx.arc(px, h * 0.5, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+    {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      anisotropia,
+    }
+  );
+}
+
+/**
+ * Cancha deportiva de baloncesto con piso acrílico azul/terracota y demarcación FIBA completa.
+ */
+function texturaCanchaBaloncesto(anisotropia) {
+  return crearCanvasTex(
+    1024,
+    512,
+    (ctx, w, h) => {
+      const rand = prng(802);
+      // Zona exterior terracota cálida
+      ctx.fillStyle = '#a8533b';
+      ctx.fillRect(0, 0, w, h);
+
+      const mx = 54;
+      const my = 44;
+      const cw = w - mx * 2;
+      const ch = h - my * 2;
+
+      // Piso principal azul deportivo profesional
+      ctx.fillStyle = '#255d87';
+      ctx.fillRect(mx, my, cw, ch);
+
+      // Grano acrílico fino
+      for (let i = 0; i < 6500; i++) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.045)';
+        ctx.fillRect(rand() * w, rand() * h, 2, 2);
+      }
+
+      // Zonas pintadas (llaves) y círculo central en terracota/rojo deportivo
+      const llaveW = cw * 0.19;
+      const llaveH = ch * 0.34;
+      ctx.fillStyle = '#c45136';
+      ctx.fillRect(mx, h * 0.5 - llaveH * 0.5, llaveW, llaveH);
+      ctx.fillRect(mx + cw - llaveW, h * 0.5 - llaveH * 0.5, llaveW, llaveH);
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, ch * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Líneas reglamentarias blancas
+      ctx.strokeStyle = '#f6f5f0';
+      ctx.lineWidth = 7;
+      ctx.strokeRect(mx, my, cw, ch);
+
+      // Línea central y círculo
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, my);
+      ctx.lineTo(w * 0.5, my + ch);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(w * 0.5, h * 0.5, ch * 0.16, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Llaves y semicírculos de tiro libre
+      ctx.strokeRect(mx, h * 0.5 - llaveH * 0.5, llaveW, llaveH);
+      ctx.strokeRect(mx + cw - llaveW, h * 0.5 - llaveH * 0.5, llaveW, llaveH);
+      ctx.beginPath();
+      ctx.arc(mx + llaveW, h * 0.5, llaveH * 0.5, -Math.PI * 0.5, Math.PI * 0.5);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(mx + cw - llaveW, h * 0.5, llaveH * 0.5, Math.PI * 0.5, Math.PI * 1.5);
+      ctx.stroke();
+
+      // Arcos de 3 puntos
+      ctx.beginPath();
+      ctx.arc(mx + 44, h * 0.5, ch * 0.41, -Math.PI * 0.44, Math.PI * 0.44);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(mx + cw - 44, h * 0.5, ch * 0.41, Math.PI * 0.56, Math.PI * 1.44);
+      ctx.stroke();
+    },
+    {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      anisotropia,
+    }
+  );
+}
+
+/**
+ * 4 artes HD de vallas publicitarias callejeras estilo GTA VI con identidad de Casanare.
+ */
+function texturaVallaPublicitaria(indice, anisotropia) {
+  return crearCanvasTex(
+    1024,
+    512,
+    (ctx, w, h) => {
+      const idx = ((indice % 4) + 4) % 4;
+
+      if (idx === 0) {
+        // Valla 1: Atardecer llanero estilo Vice / GTA VI
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#2a1659');
+        g.addColorStop(0.46, '#c4347a');
+        g.addColorStop(0.78, '#ff7d3b');
+        g.addColorStop(1, '#ffd460');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+
+        // Sol tropical retro con bandas
+        ctx.fillStyle = '#ffe58a';
+        ctx.beginPath();
+        ctx.arc(w * 0.78, h * 0.52, 138, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(196, 52, 122, 0.35)';
+        for (let sy = h * 0.54; sy < h * 0.80; sy += 22) {
+          ctx.fillRect(w * 0.62, sy, 320, 8);
+        }
+
+        // Silueta de horizonte y palmas llaneras
+        ctx.fillStyle = '#18102c';
+        ctx.fillRect(0, h - 68, w, 68);
+        for (const [px, ph] of [[810, 210], [900, 170], [720, 150]]) {
+          ctx.strokeStyle = '#18102c';
+          ctx.lineWidth = 14;
+          ctx.beginPath();
+          ctx.moveTo(px, h - 64);
+          ctx.quadraticCurveTo(px - 18, h - 64 - ph * 0.55, px + 10, h - 64 - ph);
+          ctx.stroke();
+          for (let a = 0; a < 7; a++) {
+            const ang = (a / 7) * Math.PI * 2;
+            ctx.lineWidth = 9;
+            ctx.beginPath();
+            ctx.moveTo(px + 10, h - 64 - ph);
+            ctx.quadraticCurveTo(
+              px + 10 + Math.cos(ang) * 44,
+              h - 64 - ph + Math.sin(ang) * 26 - 16,
+              px + 10 + Math.cos(ang) * 76,
+              h - 64 - ph + Math.sin(ang) * 40 + 14
+            );
+            ctx.stroke();
+          }
+        }
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#38f6ee';
+        ctx.font = '800 30px system-ui, sans-serif';
+        ctx.fillText('TURISMO · LLANOS ORIENTALES', 60, 118);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 84px system-ui, sans-serif';
+        ctx.fillText('CASANARE', 56, 224);
+        ctx.fillStyle = '#ffe582';
+        ctx.font = '900 68px system-ui, sans-serif';
+        ctx.fillText('TE ESPERA', 56, 304);
+
+        ctx.fillStyle = '#f8f0ff';
+        ctx.font = '700 28px system-ui, sans-serif';
+        ctx.fillText('JOROPO · SABANA · PIEDEMONTE · ATARDECERES', 60, 386);
+      } else if (idx === 1) {
+        // Valla 2: Café del Piedemonte Casanareño
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#0f2b22');
+        g.addColorStop(0.6, '#1a4a38');
+        g.addColorStop(1, '#2d5e42');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+
+        // Franja dorada diagonal decorativa
+        ctx.fillStyle = 'rgba(242, 189, 72, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.58, 0);
+        ctx.lineTo(w, 0);
+        ctx.lineTo(w, h);
+        ctx.lineTo(w * 0.42, h);
+        ctx.closePath();
+        ctx.fill();
+
+        // Emblema circular de taza estilizada
+        ctx.strokeStyle = '#f2be48';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(w * 0.80, h * 0.50, 128, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#f8f2e4';
+        ctx.fillRect(w * 0.74, h * 0.48, 120, 74);
+        ctx.strokeStyle = '#f8f2e4';
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.arc(w * 0.86, h * 0.54, 24, -Math.PI * 0.5, Math.PI * 0.5);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffd978';
+        ctx.lineWidth = 6;
+        for (const sx of [-24, 0, 24]) {
+          ctx.beginPath();
+          ctx.moveTo(w * 0.80 + sx, h * 0.44);
+          ctx.quadraticCurveTo(w * 0.80 + sx - 12, h * 0.36, w * 0.80 + sx + 8, h * 0.28);
+          ctx.stroke();
+        }
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#f2be48';
+        ctx.font = '800 30px system-ui, sans-serif';
+        ctx.fillText('100 % ORIGEN CASANAREÑO', 64, 120);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 78px system-ui, sans-serif';
+        ctx.fillText('CAFÉ DEL', 60, 222);
+        ctx.fillStyle = '#ffd978';
+        ctx.font = '900 78px system-ui, sans-serif';
+        ctx.fillText('PIEDEMONTE', 60, 308);
+        ctx.fillStyle = '#d9efe3';
+        ctx.font = '700 28px system-ui, sans-serif';
+        ctx.fillText('TAURAMENA · AGUAZUL · YOPAL', 64, 392);
+      } else if (idx === 2) {
+        // Valla 3: Domicilios Express 24H estilo neón GTA VI
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#141724');
+        g.addColorStop(0.55, '#1d2238');
+        g.addColorStop(1, '#3b1838');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+
+        // Banda lateral naranja vibrante
+        ctx.fillStyle = '#ff5e1a';
+        ctx.beginPath();
+        ctx.moveTo(w * 0.66, 0);
+        ctx.lineTo(w, 0);
+        ctx.lineTo(w, h);
+        ctx.lineTo(w * 0.56, h);
+        ctx.closePath();
+        ctx.fill();
+
+        // Insignia de caja térmica + rayo
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(w * 0.72, h * 0.26, 178, 178);
+        ctx.fillStyle = '#ff5e1a';
+        ctx.font = '900 94px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('24H', w * 0.72 + 89, h * 0.26 + 118);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#38f5ec';
+        ctx.font = '800 30px system-ui, sans-serif';
+        ctx.fillText('ZONA REPARTIDORES EN CADA BARRIO', 58, 114);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 84px system-ui, sans-serif';
+        ctx.fillText('DOMICILIOS', 54, 224);
+        ctx.fillStyle = '#ff8a3d';
+        ctx.font = '900 72px system-ui, sans-serif';
+        ctx.fillText('EXPRESS', 54, 308);
+        ctx.fillStyle = '#e8ecf8';
+        ctx.font = '700 28px system-ui, sans-serif';
+        ctx.fillText('COMIDA · MERCADO · FARMACIA AL INSTANTE', 58, 396);
+      } else {
+        // Valla 4: Festival Llanero & Deporte
+        const g = ctx.createLinearGradient(0, 0, w, h);
+        g.addColorStop(0, '#12183a');
+        g.addColorStop(0.5, '#1f3673');
+        g.addColorStop(1, '#126e68');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+
+        // Ondas acústicas luminosas
+        ctx.strokeStyle = 'rgba(56, 245, 236, 0.32)';
+        ctx.lineWidth = 8;
+        for (let r = 68; r <= 238; r += 42) {
+          ctx.beginPath();
+          ctx.arc(w * 0.82, h * 0.50, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#ffd452';
+        ctx.beginPath();
+        ctx.arc(w * 0.82, h * 0.50, 42, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#ff72b6';
+        ctx.font = '800 30px system-ui, sans-serif';
+        ctx.fillText('CONCHA ACÚSTICA · CULTURA Y DEPORTE', 60, 116);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 80px system-ui, sans-serif';
+        ctx.fillText('FESTIVAL', 56, 222);
+        ctx.fillStyle = '#ffd452';
+        ctx.font = '900 80px system-ui, sans-serif';
+        ctx.fillText('LLANERO', 56, 308);
+        ctx.fillStyle = '#dff6f4';
+        ctx.font = '700 28px system-ui, sans-serif';
+        ctx.fillText('ARPA · CUATRO · MARACAS · MICROFÚTBOL Y BALONCESTO', 60, 396);
+      }
+
+      // Marco luminoso perimetral fino
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(14, 14, w - 28, h - 28);
+    },
+    {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      anisotropia,
+    }
+  );
+}
+
 function texturaSombraContacto() {
   return crearCanvasTex(
     128,
@@ -1211,6 +1710,7 @@ function texturaSombraContacto() {
 
 export function crearBancoTexturas(anisotropia = 8) {
   const terr = texturaTerreno(anisotropia);
+  const pasto = texturaPastoParque(anisotropia);
   const asfP = texturaAsfaltoPrincipal(anisotropia);
   const acera = texturaAcera(anisotropia);
   const agua = texturaAgua(anisotropia);
@@ -1223,7 +1723,14 @@ export function crearBancoTexturas(anisotropia = 8) {
   return {
     terreno: terr.mapa,
     terrenoRelieve: terr.relieve,
-    pastoParque: texturaPastoParque(anisotropia),
+    pastoParque: pasto.mapa,
+    pastoRelieve: pasto.relieve,
+    canchaMicrofutbol: texturaCanchaMicrofutbol(anisotropia),
+    canchaBaloncesto: texturaCanchaBaloncesto(anisotropia),
+    valla0: texturaVallaPublicitaria(0, anisotropia),
+    valla1: texturaVallaPublicitaria(1, anisotropia),
+    valla2: texturaVallaPublicitaria(2, anisotropia),
+    valla3: texturaVallaPublicitaria(3, anisotropia),
     loteUrbano: texturaLoteUrbano(anisotropia),
     asfaltoPrincipal: asfP.mapa,
     asfaltoRelieve: asfP.relieve,

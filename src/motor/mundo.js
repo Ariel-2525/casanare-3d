@@ -95,6 +95,11 @@ export class Mundo3D {
     if (this.materiales.totemNeon) {
       this.materiales.totemNeon.emissiveIntensity = neon * 1.05;
     }
+    for (const kv of ['valla0', 'valla1', 'valla2', 'valla3']) {
+      if (this.materiales[kv]) {
+        this.materiales[kv].emissiveIntensity = neon * 0.85;
+      }
+    }
     const vent = amb.luzVentana ?? 0.0;
     if (this.materiales.fachadaComercio) {
       this.materiales.fachadaComercio.emissiveIntensity = vent * 1.15;
