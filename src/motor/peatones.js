@@ -1,18 +1,18 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 
-// Vestuario urbano vibrante estilo GTA VI tropical / Casanare
-const COLORES_CAMISA = [
-  0xf7f4ec, // lino blanco
-  0x2c82c9, // azul océano
-  0xff6b6b, // coral tropical
-  0x22a67c, // verde menta/esmeralda
-  0xf2be38, // amarillo sol
-  0x9a3d52, // vino
-  0x29c7c9, // turquesa Vice
-  0x2a3648, // azul marino
-  0xebd6b7, // arena cálida
-  0xeb5a28, // naranja energía
+// Vestuario elegante y llanero de gala / casual chic (lino, liquiliqui, sastrería tropical)
+const COLORES_ELEGANTE = [
+  0xf8f3e6, // liquiliqui marfil clásico
+  0xefe6d2, // lino crema sabana
+  0x1d354f, // azul medianoche sastrería
+  0x20473a, // verde esmeralda llanero
+  0x7c2939, // vino tinto elegante
+  0xd8c3a5, // camel / beige lino
+  0xf4f6f9, // blanco puro camisa/guayabera
+  0x2c3645, // azul pizarra gala
+  0x3b4d3e, // oliva señorial
+  0xc86446, // terracota elegante
 ];
 
 // Ropa deportiva llamativa para personas haciendo running
@@ -26,12 +26,12 @@ const COLORES_DEPORTIVO = [
 ];
 
 const COLORES_PANTALON = [
-  0x263f5e, // denim índigo
-  0x24282e, // negro urbano
-  0x76644c, // caqui
-  0x3b526b, // jean claro
-  0x96856e, // lino beige
-  0x343c44, // gris carbón
+  0x1d2b3a, // azul marino vestir
+  0x1f362d, // verde bosque llanero
+  0x23262c, // negro sastre
+  0x6b5842, // caqui elegante
+  0x324558, // azul pizarra
+  0x8c7b65, // lino arena
 ];
 
 const TONOS_PIEL = [
@@ -43,11 +43,11 @@ const TONOS_PIEL = [
 ];
 
 const COLORES_CABELLO = [
-  0x1c1512,
-  0x2e2119,
-  0x4a3322,
-  0x221a16,
-  0x6b4c30,
+  0x1a1410,
+  0x2c1f17,
+  0x463020,
+  0x211915,
+  0x63462c,
 ];
 
 const COLORES_MALETA_DELIVERY = [
@@ -58,19 +58,19 @@ const COLORES_MALETA_DELIVERY = [
 ];
 
 const COLORES_BOLSA_COMPRA = [
-  0xff5c8a, // rosa boutique
-  0x24b4d9, // azul almacén
-  0xf2b92e, // amarillo mercado
-  0x27b86a, // verde supermercado
-  0xf4f0e4, // papel kraft claro
-  0xef6238, // coral tienda
+  0xd94878, // rosa boutique
+  0x1f8fb8, // azul galería
+  0xdfa826, // dorado elegante
+  0x1e8f58, // esmeralda mercado
+  0xf2ebe0, // papel kraft crema
+  0xd45234, // coral tienda
 ];
 
 const COLORES_MORRAL = [
-  0x2c333b,
-  0x324c68,
-  0x5c3e2e,
-  0x2c5c48,
+  0x3d281c, // cuero café
+  0x252c35, // negro ejecutivo
+  0x543827, // cuero miel
+  0x264438, // verde oscuro
 ];
 
 const _cTmp = new THREE.Color();
@@ -82,21 +82,32 @@ const _quatOsc = new THREE.Quaternion();
 const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
 const _ejeY = new THREE.Vector3(0, 1, 0);
 
-function fusionarGeos(partes, conColor = false) {
+function fusionarGeos(partes, conColor = false, conUv = false) {
   const pos = [];
   const norm = [];
+  const uv = [];
   const col = [];
 
   for (const item of partes) {
-    const g = item.geo.index ? item.geo.toNonIndexed() : item.geo.clone();
-    if (item.matriz) g.applyMatrix4(item.matriz);
-    g.computeVertexNormals();
+    const base = item.geo.clone();
+    if (!base.attributes.normal) base.computeVertexNormals();
+    if (item.matriz) base.applyMatrix4(item.matriz);
+    const g = base.index ? base.toNonIndexed() : base;
+    if (g !== base) base.dispose();
     const p = g.attributes.position;
     const n = g.attributes.normal;
+    const u = g.attributes.uv;
     _cTmp.setHex(item.color ?? 0xffffff);
     for (let i = 0; i < p.count; i++) {
       pos.push(p.getX(i), p.getY(i), p.getZ(i));
       norm.push(n.getX(i), n.getY(i), n.getZ(i));
+      if (conUv) {
+        if (u) {
+          uv.push(u.getX(i) * 2.0, u.getY(i) * 2.0);
+        } else {
+          uv.push(0, 0);
+        }
+      }
       if (conColor) col.push(_cTmp.r, _cTmp.g, _cTmp.b);
     }
     g.dispose();
@@ -105,272 +116,407 @@ function fusionarGeos(partes, conColor = false) {
   const out = new THREE.BufferGeometry();
   out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  if (conUv) out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   if (conColor) out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   out.computeBoundingSphere();
   return out;
 }
 
 function crearGeometriasPeatonHD() {
-  // 1. Torso anatómico (pecho + cintura + hombros redondeados)
+  // 1. Torso de alta costura / liquiliqui llanero entallado (16 segs, cuello Mao, hombros suaves y faldón)
   const torso = fusionarGeos(
     [
       {
-        geo: new THREE.CylinderGeometry(0.185, 0.148, 0.44, 10),
+        geo: new THREE.CylinderGeometry(0.190, 0.148, 0.45, 16),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.19, 0)
+          .makeTranslation(0, 1.20, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.16, 1, 0.72)),
+      },
+      {
+        geo: new THREE.CylinderGeometry(0.152, 0.178, 0.18, 16),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 0.90, 0)
           .multiply(new THREE.Matrix4().makeScale(1.16, 1, 0.74)),
       },
       {
-        geo: new THREE.CylinderGeometry(0.15, 0.168, 0.15, 10),
+        geo: new THREE.CylinderGeometry(0.088, 0.106, 0.082, 14),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.445, 0),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.082, 12, 10),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 0.91, 0)
-          .multiply(new THREE.Matrix4().makeScale(1.14, 1, 0.76)),
+          .makeTranslation(-0.195, 1.38, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.0, 0.94, 0.9)),
       },
       {
-        geo: new THREE.SphereGeometry(0.082, 8, 8),
-        matriz: new THREE.Matrix4().makeTranslation(-0.205, 1.37, 0),
-      },
-      {
-        geo: new THREE.SphereGeometry(0.082, 8, 8),
-        matriz: new THREE.Matrix4().makeTranslation(0.205, 1.37, 0),
+        geo: new THREE.SphereGeometry(0.082, 12, 10),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0.195, 1.38, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.0, 0.94, 0.9)),
       },
     ],
-    false
+    false,
+    true
   );
 
-  // 2. Cabeza + cuello + orejas + nariz (piel con instanceColor natural)
+  // 2. Detalles de sastrería llanera elegante (cinturón de cuero, hebilla dorada, botones dorados y pañuelo rabo e' gallo)
+  const galaPartes = [
+    {
+      geo: new THREE.CylinderGeometry(0.160, 0.160, 0.052, 16),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 0.96, 0)
+        .multiply(new THREE.Matrix4().makeScale(1.16, 1, 0.76)),
+      color: 0x3b2214,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.072, 0.054, 0.028),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.96, -0.125),
+      color: 0xf0c248,
+    },
+    // Pañuelo elegante de seda rojo rabo e' gallo al cuello
+    {
+      geo: new THREE.TorusGeometry(0.090, 0.022, 8, 16),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 1.445, 0)
+        .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+      color: 0xd02a24,
+    },
+    {
+      geo: new THREE.ConeGeometry(0.092, 0.19, 10),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 1.34, -0.126)
+        .multiply(new THREE.Matrix4().makeRotationX(Math.PI - 0.16))
+        .multiply(new THREE.Matrix4().makeScale(1.12, 1, 0.38)),
+      color: 0xd02a24,
+    },
+  ];
+  for (let b = 0; b < 4; b++) {
+    galaPartes.push({
+      geo: new THREE.SphereGeometry(0.013, 8, 6),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.34 - b * 0.092, -0.138),
+      color: 0xf0c248,
+    });
+  }
+  const detalleGala = fusionarGeos(galaPartes, true, false);
+  galaPartes.forEach((p) => p.geo.dispose());
+
+  // 3. Cabeza esculpida suave HD (18x14 segs + cuello + nariz + orejas)
   const piel = fusionarGeos(
     [
       {
-        geo: new THREE.CylinderGeometry(0.058, 0.068, 0.12, 8),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.44, 0),
+        geo: new THREE.CylinderGeometry(0.058, 0.068, 0.12, 12),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.46, 0),
       },
       {
-        geo: new THREE.SphereGeometry(0.138, 12, 10),
+        geo: new THREE.SphereGeometry(0.138, 18, 14),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.59, 0)
+          .makeTranslation(0, 1.60, 0)
           .multiply(new THREE.Matrix4().makeScale(0.94, 1.08, 0.98)),
       },
       {
-        geo: new THREE.ConeGeometry(0.02, 0.044, 5),
+        geo: new THREE.ConeGeometry(0.019, 0.044, 7),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.585, -0.14)
+          .makeTranslation(0, 1.595, -0.14)
           .multiply(new THREE.Matrix4().makeRotationX(-Math.PI * 0.42)),
       },
       {
-        geo: new THREE.SphereGeometry(0.028, 6, 6),
-        matriz: new THREE.Matrix4().makeTranslation(-0.132, 1.59, 0),
+        geo: new THREE.SphereGeometry(0.028, 8, 8),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(-0.132, 1.60, 0)
+          .multiply(new THREE.Matrix4().makeScale(0.6, 1.1, 0.8)),
       },
       {
-        geo: new THREE.SphereGeometry(0.028, 6, 6),
-        matriz: new THREE.Matrix4().makeTranslation(0.132, 1.59, 0),
+        geo: new THREE.SphereGeometry(0.028, 8, 8),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0.132, 1.60, 0)
+          .multiply(new THREE.Matrix4().makeScale(0.6, 1.1, 0.8)),
       },
     ],
+    false,
     false
   );
 
-  // 3. Cabello moldeado
+  // 4. Cabello suave redondeado (sin bloques cuadrados)
   const cabello = fusionarGeos(
     [
       {
-        geo: new THREE.SphereGeometry(0.146, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.58),
+        geo: new THREE.SphereGeometry(0.146, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.61, 0.015)
-          .multiply(new THREE.Matrix4().makeRotationX(0.26)),
+          .makeTranslation(0, 1.62, 0.014)
+          .multiply(new THREE.Matrix4().makeRotationX(0.24)),
       },
       {
-        geo: new THREE.BoxGeometry(0.22, 0.12, 0.08),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.53, 0.105),
+        geo: new THREE.SphereGeometry(0.118, 14, 10),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 1.545, 0.055)
+          .multiply(new THREE.Matrix4().makeScale(1.06, 0.84, 0.78)),
       },
     ],
+    false,
     false
   );
 
-  // 4. Sombrero llanero estilizado
+  // 5. Sombrero llanero pelo e' guama HD (24 segmentos con ala curvada, cinta negra y ribete dorado)
   const ptsSomb = [
-    new THREE.Vector2(0.0, 0.14),
-    new THREE.Vector2(0.12, 0.13),
-    new THREE.Vector2(0.145, 0.02),
-    new THREE.Vector2(0.30, 0.0),
-    new THREE.Vector2(0.32, 0.025),
-    new THREE.Vector2(0.15, 0.04),
+    new THREE.Vector2(0.0, 0.155),
+    new THREE.Vector2(0.105, 0.168),
+    new THREE.Vector2(0.148, 0.132),
+    new THREE.Vector2(0.162, 0.018),
+    new THREE.Vector2(0.285, 0.0),
+    new THREE.Vector2(0.358, 0.026),
+    new THREE.Vector2(0.372, 0.044),
   ];
-  const lathe = new THREE.LatheGeometry(ptsSomb, 14);
-  lathe.translate(0, 1.68, 0);
+  const lathe = new THREE.LatheGeometry(ptsSomb, 24);
+  const posS = lathe.attributes.position;
+  for (let i = 0; i < posS.count; i++) {
+    const sx = posS.getX(i);
+    const sy = posS.getY(i);
+    const sz = posS.getZ(i);
+    const r = Math.hypot(sx, sz);
+    if (r > 0.18) {
+      const f = (r - 0.18) / 0.19;
+      const cl = (sx * sx) / (r * r + 1e-5);
+      posS.setY(i, sy + f * cl * 0.048 - f * (1 - cl) * 0.014);
+    }
+  }
+  lathe.translate(0, 1.685, 0);
   const sombrero = fusionarGeos(
     [
-      { geo: lathe, color: 0xdec89c },
+      { geo: lathe, color: 0xeee0ba },
       {
-        geo: new THREE.CylinderGeometry(0.148, 0.152, 0.032, 12),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.70, 0),
-        color: 0x221b17,
+        geo: new THREE.CylinderGeometry(0.160, 0.166, 0.036, 20),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.714, 0),
+        color: 0x1a1512,
+      },
+      {
+        geo: new THREE.TorusGeometry(0.164, 0.005, 6, 20),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, 1.698, 0)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+        color: 0xf0c248,
       },
     ],
-    true
+    true,
+    false
   );
 
-  // 5. Gorra / visera deportiva para personas haciendo running
+  // 6. Gorra / visera deportiva para runners
   const gorra = fusionarGeos(
     [
       {
-        geo: new THREE.SphereGeometry(0.148, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.63, 0),
+        geo: new THREE.SphereGeometry(0.148, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.64, 0),
       },
       {
-        geo: new THREE.BoxGeometry(0.20, 0.024, 0.14),
+        geo: new THREE.BoxGeometry(0.20, 0.022, 0.14),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 1.64, -0.15)
+          .makeTranslation(0, 1.65, -0.15)
           .multiply(new THREE.Matrix4().makeRotationX(0.14)),
       },
     ],
+    false,
     false
   );
 
-  // 6. Gafas de sol oscuras urbanas
+  // 7. Gafas de sol aviador con marco dorado elegante
   const gafas = fusionarGeos(
     [
       {
-        geo: new THREE.BoxGeometry(0.21, 0.052, 0.045),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.605, -0.132),
-        color: 0x10161e,
+        geo: new THREE.BoxGeometry(0.04, 0.01, 0.012),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.62, -0.140),
+        color: 0xf0c248,
+      },
+      {
+        geo: new THREE.CylinderGeometry(0.036, 0.032, 0.014, 12),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(-0.048, 1.615, -0.136)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+        color: 0x0f1924,
+      },
+      {
+        geo: new THREE.CylinderGeometry(0.036, 0.032, 0.014, 12),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0.048, 1.615, -0.136)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+        color: 0x0f1924,
       },
     ],
-    true
+    true,
+    false
   );
 
-  // 7. Maleta térmica de repartidor a domicilio / morral (en espalda +Z)
+  // 8. Maleta térmica de repartidor a domicilio / morral de cuero
   const maleta = fusionarGeos(
     [
       {
-        geo: new THREE.BoxGeometry(0.38, 0.44, 0.32),
-        matriz: new THREE.Matrix4().makeTranslation(0, 1.24, 0.28),
+        geo: new THREE.BoxGeometry(0.38, 0.44, 0.30),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.24, 0.27),
       },
     ],
+    false,
     false
   );
 
-  // 8. Bolsa de compras colorida llevada en la mano al salir de almacenes
+  // 9. Bolsa boutique elegante de compras con asas redondeadas
   const bolsaCompra = fusionarGeos(
     [
       {
-        geo: new THREE.BoxGeometry(0.12, 0.32, 0.26),
-        matriz: new THREE.Matrix4().makeTranslation(0.29, 0.68, -0.04),
+        geo: new THREE.BoxGeometry(0.13, 0.33, 0.28),
+        matriz: new THREE.Matrix4().makeTranslation(0.295, 0.67, -0.04),
       },
       {
-        geo: new THREE.TorusGeometry(0.06, 0.012, 5, 10, Math.PI),
+        geo: new THREE.TorusGeometry(0.062, 0.011, 6, 12, Math.PI),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0.29, 0.84, -0.04)
+          .makeTranslation(0.295, 0.835, -0.04)
           .multiply(new THREE.Matrix4().makeRotationY(Math.PI * 0.5)),
       },
     ],
+    false,
     false
   );
 
-  // 9. Carreta ambulante rodante (empujada delante del vendedor en -Z local)
+  // 10. Carreta ambulante rodante HD (ruedas con radios, toldo curvo rayado, frutas esféricas suaves)
   const carMovPartes = [
-    // Cajón de madera cálida lleno de frutas/productos
     {
-      geo: new THREE.BoxGeometry(0.86, 0.28, 1.18),
-      matriz: new THREE.Matrix4().makeTranslation(0, 0.66, -1.06),
-      color: 0xa96c3a,
+      geo: new THREE.BoxGeometry(0.88, 0.28, 1.22),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.66, -1.08),
+      color: 0xa46636,
     },
     {
-      geo: new THREE.BoxGeometry(0.92, 0.07, 1.24),
-      matriz: new THREE.Matrix4().makeTranslation(0, 0.82, -1.06),
-      color: 0x7b4c24,
+      geo: new THREE.BoxGeometry(0.94, 0.07, 1.28),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.82, -1.08),
+      color: 0x734521,
     },
-    // Manijas hacia el vendedor
     {
-      geo: new THREE.CylinderGeometry(0.025, 0.025, 0.56, 6),
+      geo: new THREE.CylinderGeometry(0.025, 0.025, 0.58, 8),
       matriz: new THREE.Matrix4()
-        .makeTranslation(-0.30, 0.84, -0.34)
+        .makeTranslation(-0.30, 0.84, -0.35)
         .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
-      color: 0x2c343d,
+      color: 0x262d36,
     },
     {
-      geo: new THREE.CylinderGeometry(0.025, 0.025, 0.56, 6),
+      geo: new THREE.CylinderGeometry(0.025, 0.025, 0.58, 8),
       matriz: new THREE.Matrix4()
-        .makeTranslation(0.30, 0.84, -0.34)
+        .makeTranslation(0.30, 0.84, -0.35)
         .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
-      color: 0x2c343d,
+      color: 0x262d36,
     },
-    // Sombrilla pequeña de vendedor ambulante
+    // Toldo elegante de vendedor ambulante con mastil cromado
     {
-      geo: new THREE.CylinderGeometry(0.024, 0.024, 1.55, 6),
+      geo: new THREE.CylinderGeometry(0.024, 0.026, 1.58, 8),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.48, -1.16),
-      color: 0xd4dbe0,
+      color: 0xd8dfe6,
     },
     {
-      geo: new THREE.ConeGeometry(0.88, 0.34, 8),
-      matriz: new THREE.Matrix4().makeTranslation(0, 2.26, -1.16),
-      color: 0xea4536,
+      geo: new THREE.ConeGeometry(0.92, 0.34, 14),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.28, -1.16),
+      color: 0xd9382e,
+    },
+    {
+      geo: new THREE.TorusGeometry(0.90, 0.032, 6, 16),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 2.12, -1.16)
+        .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+      color: 0xf6ebd4,
     },
   ];
-  for (const sx of [-0.48, 0.48]) {
-    const gr = new THREE.CylinderGeometry(0.30, 0.30, 0.08, 12);
-    gr.rotateZ(Math.PI * 0.5);
+  for (const sx of [-0.49, 0.49]) {
+    const gr = new THREE.TorusGeometry(0.28, 0.042, 8, 18);
+    gr.rotateY(Math.PI * 0.5);
     carMovPartes.push({
       geo: gr,
-      matriz: new THREE.Matrix4().makeTranslation(sx, 0.30, -1.10),
-      color: 0x1c2026,
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.32, -1.10),
+      color: 0x1b2026,
     });
+    for (let r = 0; r < 4; r++) {
+      const sp = new THREE.CylinderGeometry(0.012, 0.012, 0.52, 5);
+      sp.rotateX((r * Math.PI) / 4);
+      carMovPartes.push({
+        geo: sp,
+        matriz: new THREE.Matrix4().makeTranslation(sx, 0.32, -1.10),
+        color: 0xd6dde4,
+      });
+    }
   }
   for (const [fx, fy, fz, fr, colF] of [
-    [-0.22, 0.94, -0.82, 0.14, 0xffbd24],
-    [0.18, 0.96, -0.86, 0.15, 0xff8a1c],
-    [-0.18, 0.96, -1.24, 0.16, 0x2e9448],
-    [0.20, 0.94, -1.26, 0.15, 0xe83b2e],
-    [0.0, 1.02, -1.04, 0.14, 0xffd630],
+    [-0.22, 0.94, -0.82, 0.135, 0xffbd24],
+    [0.18, 0.96, -0.86, 0.145, 0xff8a1c],
+    [-0.18, 0.96, -1.24, 0.160, 0x2a8e46],
+    [0.20, 0.94, -1.26, 0.145, 0xe83b2e],
+    [0.0, 1.02, -1.04, 0.135, 0xffd630],
+    [-0.02, 0.94, -1.42, 0.130, 0x72b838],
   ]) {
     carMovPartes.push({
-      geo: new THREE.DodecahedronGeometry(fr, 0),
+      geo: new THREE.SphereGeometry(fr, 10, 8),
       matriz: new THREE.Matrix4().makeTranslation(fx, fy, fz),
       color: colF,
     });
   }
-  const carretaMovil = fusionarGeos(carMovPartes, true);
+  const carretaMovil = fusionarGeos(carMovPartes, true, false);
   carMovPartes.forEach((p) => p.geo.dispose());
 
-  // 10. Pierna anatómica con cápsula + tenis moderno
+  // 11. Pierna anatómica suave HD (12 segmentos) + calzado de cuero separado en instCalzado
   const pierna = fusionarGeos(
     [
       {
-        geo: new THREE.CapsuleGeometry(0.072, 0.28, 5, 8),
+        geo: new THREE.CapsuleGeometry(0.074, 0.29, 6, 12),
         matriz: new THREE.Matrix4().makeTranslation(0, -0.20, 0),
       },
       {
-        geo: new THREE.CapsuleGeometry(0.060, 0.27, 5, 8),
-        matriz: new THREE.Matrix4().makeTranslation(0, -0.56, 0.01),
-      },
-      {
-        geo: new THREE.CapsuleGeometry(0.056, 0.12, 4, 8),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, -0.80, -0.04)
-          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+        geo: new THREE.CapsuleGeometry(0.060, 0.25, 6, 12),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.53, 0.008),
       },
     ],
+    false,
+    true
+  );
+
+  // Calzado elegante / bota de cuero llanero bruñido (acompaña cada pierna)
+  const calzado = fusionarGeos(
+    [
+      {
+        geo: new THREE.CylinderGeometry(0.066, 0.060, 0.17, 10),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.71, 0.005),
+        color: 0x3b2214,
+      },
+      {
+        geo: new THREE.CapsuleGeometry(0.056, 0.13, 6, 10),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(0, -0.80, -0.042)
+          .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+        color: 0x3b2214,
+      },
+      {
+        geo: new THREE.BoxGeometry(0.095, 0.026, 0.23),
+        matriz: new THREE.Matrix4().makeTranslation(0, -0.838, -0.038),
+        color: 0x171514,
+      },
+    ],
+    true,
     false
   );
 
-  // 11. Brazo anatómico con cápsula superior + antebrazo
+  // 12. Brazo anatómico suave HD con mano esculpida
   const brazo = fusionarGeos(
     [
       {
-        geo: new THREE.CapsuleGeometry(0.052, 0.20, 4, 8),
+        geo: new THREE.CapsuleGeometry(0.052, 0.20, 6, 12),
         matriz: new THREE.Matrix4().makeTranslation(0, -0.14, 0),
       },
       {
-        geo: new THREE.CapsuleGeometry(0.044, 0.21, 4, 8),
+        geo: new THREE.CapsuleGeometry(0.044, 0.21, 6, 12),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, -0.39, -0.025)
+          .makeTranslation(0, -0.39, -0.022)
           .multiply(new THREE.Matrix4().makeRotationX(0.12)),
       },
     ],
-    false
+    false,
+    true
   );
 
   return {
     torso,
+    detalleGala,
     piel,
     cabello,
     sombrero,
@@ -380,6 +526,7 @@ function crearGeometriasPeatonHD() {
     bolsaCompra,
     carretaMovil,
     pierna,
+    calzado,
     brazo,
   };
 }
@@ -391,10 +538,11 @@ function interpolarAngulo(a, b, t) {
 }
 
 export class SistemaPeatones {
-  constructor(escena, mundo, calidad) {
+  constructor(escena, mundo, calidad, envMap = null, texTela = null) {
     this.escena = escena;
     this.mundo = mundo;
     this.calidad = calidad;
+    this.envMap = envMap;
 
     this.grupo = new THREE.Group();
     this.grupo.name = 'peatones_urbanos';
@@ -404,12 +552,34 @@ export class SistemaPeatones {
     this.objetivoActivos = calidad.maxPeatones ?? 68;
 
     this.geos = crearGeometriasPeatonHD();
-    this.matRopa = new THREE.MeshLambertMaterial({ color: 0xffffff });
-    this.matDetalle = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+    this.matRopa = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: texTela || null,
+      roughness: 0.56,
+      metalness: 0.04,
+      envMap,
+      envMapIntensity: 0.65,
+    });
+    this.matPiel = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.50,
+      metalness: 0.02,
+      envMap,
+      envMapIntensity: 0.42,
+    });
+    this.matDetalle = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.34,
+      metalness: 0.22,
+      envMap,
+      envMapIntensity: 0.95,
+    });
 
     this.instTorso = new THREE.InstancedMesh(this.geos.torso, this.matRopa, this.capacidadMax);
-    this.instPiel = new THREE.InstancedMesh(this.geos.piel, this.matRopa, this.capacidadMax);
-    this.instCabello = new THREE.InstancedMesh(this.geos.cabello, this.matRopa, this.capacidadMax);
+    this.instGala = new THREE.InstancedMesh(this.geos.detalleGala, this.matDetalle, this.capacidadMax);
+    this.instPiel = new THREE.InstancedMesh(this.geos.piel, this.matPiel, this.capacidadMax);
+    this.instCabello = new THREE.InstancedMesh(this.geos.cabello, this.matPiel, this.capacidadMax);
     this.instSombrero = new THREE.InstancedMesh(this.geos.sombrero, this.matDetalle, this.capacidadMax);
     this.instGorra = new THREE.InstancedMesh(this.geos.gorra, this.matRopa, this.capacidadMax);
     this.instGafas = new THREE.InstancedMesh(this.geos.gafas, this.matDetalle, this.capacidadMax);
@@ -417,10 +587,12 @@ export class SistemaPeatones {
     this.instBolsa = new THREE.InstancedMesh(this.geos.bolsaCompra, this.matRopa, this.capacidadMax);
     this.instCarreta = new THREE.InstancedMesh(this.geos.carretaMovil, this.matDetalle, this.capacidadMax);
     this.instPierna = new THREE.InstancedMesh(this.geos.pierna, this.matRopa, this.capacidadMax * 2);
+    this.instCalzado = new THREE.InstancedMesh(this.geos.calzado, this.matDetalle, this.capacidadMax * 2);
     this.instBrazo = new THREE.InstancedMesh(this.geos.brazo, this.matRopa, this.capacidadMax * 2);
 
     this.todasInst = [
       this.instTorso,
+      this.instGala,
       this.instPiel,
       this.instCabello,
       this.instSombrero,
@@ -430,6 +602,7 @@ export class SistemaPeatones {
       this.instBolsa,
       this.instCarreta,
       this.instPierna,
+      this.instCalzado,
       this.instBrazo,
     ];
 
@@ -463,6 +636,14 @@ export class SistemaPeatones {
     this._centroCz = null;
     this._cooldownRed = 0;
     this._semilla = 4242;
+  }
+
+  establecerEntorno(envMap) {
+    this.envMap = envMap;
+    for (const mat of [this.matRopa, this.matPiel, this.matDetalle]) {
+      mat.envMap = envMap;
+      mat.needsUpdate = true;
+    }
   }
 
   _rand() {
@@ -560,7 +741,6 @@ export class SistemaPeatones {
           (celda.parques && celda.parques.length > 0);
         if (!tieneContextoUrbano) continue;
 
-        // 1. Andenes de vías y senderos peatonales
         for (const [tipo, , pts] of celda.vias || []) {
           if (!pts || pts.length < 2) continue;
           if (tipo === 'peatonal') {
@@ -587,7 +767,6 @@ export class SistemaPeatones {
           }
         }
 
-        // 2. Perímetros internos de parques y plazas para paseantes y runners
         for (const [tipoA, anillo] of celda.parques || []) {
           if (tipoA !== 'parque' && tipoA !== 'plaza' && tipoA !== 'concha_canchas') continue;
           if (!anillo || anillo.length < 3) continue;
@@ -599,7 +778,6 @@ export class SistemaPeatones {
           }
           cxP /= anillo.length;
           czP /= anillo.length;
-          // Anillo interior al 76 % del perímetro del parque para correr/caminar sin salirse
           const ptsInt = anillo.map((pt) => [
             cxP + (pt[0] - cxP) * 0.76,
             czP + (pt[1] - czP) * 0.76,
@@ -611,14 +789,12 @@ export class SistemaPeatones {
           }
         }
 
-        // 3. Puertas de almacenes y locales comerciales (para que compradores entren y salgan)
         if (this.puertasComercio.length < 180) {
           for (const ed of celda.edificios || []) {
             if (ed.u !== 'Comercio' && ed.u !== 'Edificación') continue;
             if (ed.u === 'Edificación' && ed.area < 65) continue;
             const ring = ed.anillo;
             if (!ring || ring.length < 3) continue;
-            // Tomar la arista más larga como frente comercial y calcular un punto de puerta
             let mejorLen = 0;
             let bestA = null;
             let bestB = null;
@@ -639,7 +815,6 @@ export class SistemaPeatones {
             const dzE = bestB[1] - bestA[1];
             const nxE = -dzE / mejorLen;
             const nzE = dxE / mejorLen;
-            // Punto exterior frente a la vitrina y punto ligeramente hacia adentro (umbral)
             const fx = mx + nxE * 1.15;
             const fz = mz + nzE * 1.15;
             if (this.mundo.puntoDentroDeEdificio(fx, fz, 0.2)) continue;
@@ -699,11 +874,11 @@ export class SistemaPeatones {
       let rol = 'caminante';
       if (rRol < 0.32) {
         rol = 'comprador';
-      } else if (rRol < 0.52) {
+      } else if (rRol < 0.50) {
         rol = 'corredor';
-      } else if (rRol < 0.61 && !tramo.esParque) {
+      } else if (rRol < 0.60 && !tramo.esParque) {
         rol = 'vendedor_carreta';
-      } else if (rRol < 0.77) {
+      } else if (rRol < 0.74) {
         rol = 'domiciliario';
       }
 
@@ -711,6 +886,7 @@ export class SistemaPeatones {
       const esCorredor = rol === 'corredor';
       const esComprador = rol === 'comprador';
       const esVendedor = rol === 'vendedor_carreta';
+      const esLlaneroElegante = !esDomiciliario && !esCorredor && (esVendedor || this._rand() < 0.65);
 
       const colorDelivery =
         COLORES_MALETA_DELIVERY[Math.floor(this._rand() * COLORES_MALETA_DELIVERY.length)];
@@ -718,13 +894,13 @@ export class SistemaPeatones {
         ? colorDelivery
         : esCorredor
           ? COLORES_DEPORTIVO[Math.floor(this._rand() * COLORES_DEPORTIVO.length)]
-          : COLORES_CAMISA[Math.floor(this._rand() * COLORES_CAMISA.length)];
+          : COLORES_ELEGANTE[Math.floor(this._rand() * COLORES_ELEGANTE.length)];
       const pantalon = esCorredor
-        ? 0x1d232b
+        ? 0x1b2129
         : COLORES_PANTALON[Math.floor(this._rand() * COLORES_PANTALON.length)];
       const piel = TONOS_PIEL[Math.floor(this._rand() * TONOS_PIEL.length)];
       const cabello = COLORES_CABELLO[Math.floor(this._rand() * COLORES_CABELLO.length)];
-      const tieneMorral = rol === 'caminante' && this._rand() < 0.28;
+      const tieneMorral = rol === 'caminante' && this._rand() < 0.22;
       const colorMaleta = esDomiciliario
         ? colorDelivery
         : COLORES_MORRAL[Math.floor(this._rand() * COLORES_MORRAL.length)];
@@ -751,17 +927,18 @@ export class SistemaPeatones {
         yaw: Math.atan2(-tramo.ux, -tramo.uz),
         velBase,
         fase: this._rand() * Math.PI * 2,
-        escala: 0.92 + this._rand() * 0.14,
-        conSombrero: esVendedor || (rol === 'caminante' && this._rand() < 0.34),
+        escala: 0.93 + this._rand() * 0.13,
+        esLlaneroElegante,
+        conSombrero: esVendedor || (esLlaneroElegante && this._rand() < 0.68),
         conGorra: esCorredor && this._rand() < 0.72,
-        conGafas: this._rand() < 0.45,
+        conGafas: this._rand() < 0.56,
         esDomiciliario,
         tieneMorral,
         colorMaleta,
         colorGorra,
         colorBolsa,
-        llevaBolsa: esComprador && this._rand() < 0.55,
-        estadoCompra: 'calle', // calle | entrando | adentro | saliendo
+        llevaBolsa: esComprador && this._rand() < 0.58,
+        estadoCompra: 'calle',
         tienda: null,
         temporizadorTienda: 2.0 + this._rand() * 5.0,
         camisa,
@@ -818,7 +995,6 @@ export class SistemaPeatones {
         continue;
       }
 
-      // Ciclo realista de compras: entrar a almacén -> comprar adentro -> salir con bolsa de compras
       if (p.rol === 'comprador' && p.estadoCompra !== 'calle') {
         const tnd = p.tienda;
         if (!tnd) {
@@ -842,7 +1018,6 @@ export class SistemaPeatones {
         } else if (p.estadoCompra === 'adentro') {
           p.temporizadorTienda -= dt;
           if (p.temporizadorTienda <= 0) {
-            // Sale del almacén con bolsa de compras nueva
             p.llevaBolsa = true;
             p.colorBolsa =
               COLORES_BOLSA_COMPRA[Math.floor(this._rand() * COLORES_BOLSA_COMPRA.length)];
@@ -882,7 +1057,6 @@ export class SistemaPeatones {
         }
       }
 
-      // Pausas naturales (los corredores no se detienen casi; los vendedores paran brevemente a ofrecer)
       if (p.pausa > 0) {
         p.pausa -= dt;
       } else if (p.rol === 'vendedor_carreta' && this._rand() < dt * 0.08) {
@@ -940,6 +1114,7 @@ export class SistemaPeatones {
         _mat4.compose(_pos, _quat, _esc);
         for (const im of [
           this.instTorso,
+          this.instGala,
           this.instPiel,
           this.instCabello,
           this.instSombrero,
@@ -953,6 +1128,8 @@ export class SistemaPeatones {
         }
         this.instPierna.setMatrixAt(i * 2, _mat4);
         this.instPierna.setMatrixAt(i * 2 + 1, _mat4);
+        this.instCalzado.setMatrixAt(i * 2, _mat4);
+        this.instCalzado.setMatrixAt(i * 2 + 1, _mat4);
         this.instBrazo.setMatrixAt(i * 2, _mat4);
         this.instBrazo.setMatrixAt(i * 2 + 1, _mat4);
         continue;
@@ -966,7 +1143,6 @@ export class SistemaPeatones {
       const rebote = Math.abs(Math.sin(p.fase)) * (esCorredor ? 0.095 : 0.034) * enMov;
       const e = p.escala;
 
-      // Inclinación atlética hacia adelante al hacer running
       _euler.set(esCorredor && enMov ? -0.14 : 0, p.yaw, 0);
       _quat.setFromEuler(_euler);
       _pos.set(p.x, p.y + rebote, p.z);
@@ -984,7 +1160,14 @@ export class SistemaPeatones {
         _esc.set(e, e, e);
       };
 
+      if (p.esLlaneroElegante) {
+        this.instGala.setMatrixAt(i, _mat4);
+      } else {
+        ponerOculto(this.instGala);
+      }
+
       if (p.conSombrero) {
+        _mat4.compose(_pos, _quat, _esc);
         this.instSombrero.setMatrixAt(i, _mat4);
       } else {
         ponerOculto(this.instSombrero);
@@ -1057,14 +1240,14 @@ export class SistemaPeatones {
         const idxP = i * 2 + lado;
         this.instPierna.setMatrixAt(idxP, _mat4);
         this.instPierna.setColorAt(idxP, _cTmp);
+        this.instCalzado.setMatrixAt(idxP, _mat4);
       }
 
       _cTmp.setHex(p.camisa);
       for (let lado = 0; lado < 2; lado++) {
         const signo = lado === 0 ? -1 : 1;
-        const offX = 0.228 * signo * e;
+        const offX = 0.218 * signo * e;
         _pos.set(p.x + cy * offX, p.y + rebote + 1.37 * e, p.z - sy * offX);
-        // Vendedor extiende ambos brazos adelante empujando la carreta; corredor bracea enérgicamente
         const angBrazo = esVendedor
           ? 0.92
           : p.llevaBolsa && lado === 1
@@ -1080,6 +1263,7 @@ export class SistemaPeatones {
     }
 
     this.instTorso.count = n;
+    this.instGala.count = n;
     this.instPiel.count = n;
     this.instCabello.count = n;
     this.instSombrero.count = n;
@@ -1089,6 +1273,7 @@ export class SistemaPeatones {
     this.instBolsa.count = n;
     this.instCarreta.count = n;
     this.instPierna.count = n * 2;
+    this.instCalzado.count = n * 2;
     this.instBrazo.count = n * 2;
 
     if (n > 0) {
@@ -1112,6 +1297,7 @@ export class SistemaPeatones {
     this.reiniciar();
     for (const g of Object.values(this.geos)) g.dispose();
     this.matRopa.dispose();
+    this.matPiel.dispose();
     this.matDetalle.dispose();
     this.escena.remove(this.grupo);
   }

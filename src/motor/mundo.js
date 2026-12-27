@@ -68,7 +68,15 @@ export class Mundo3D {
         this.materiales[clave].needsUpdate = true;
       }
     }
-    for (const clave of ['fachadaVivienda', 'fachadaComercio', 'fachadaEquipamiento', 'cubiertaZinc']) {
+    for (const clave of [
+      'fachadaVivienda',
+      'fachadaComercio',
+      'fachadaEquipamiento',
+      'cubiertaZinc',
+      'mobiliarioColor',
+      'copaArbol',
+      'copaPalma',
+    ]) {
       if (this.materiales[clave]) {
         this.materiales[clave].envMap = conRef ? envMap : null;
         this.materiales[clave].needsUpdate = true;

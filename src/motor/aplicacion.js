@@ -234,8 +234,20 @@ export class AplicacionCasanare {
       this.calidad,
       this.entornoRT?.texture || null
     );
-    this.peatones = new SistemaPeatones(this.escena, this.mundo, this.calidad);
-    this.fauna = new SistemaFauna(this.escena, this.mundo, this.calidad);
+    this.peatones = new SistemaPeatones(
+      this.escena,
+      this.mundo,
+      this.calidad,
+      this.entornoRT?.texture || null,
+      this.texturas.telaElegante
+    );
+    this.fauna = new SistemaFauna(
+      this.escena,
+      this.mundo,
+      this.calidad,
+      this.entornoRT?.texture || null,
+      this.texturas.pelajeOrganico
+    );
 
     this.personajes = crearGestorPersonajes(this.gradienteToon, this.texturas);
     this.personajes.raiz.visible = false;
@@ -329,6 +341,8 @@ export class AplicacionCasanare {
     if (this.mundo) this.mundo.establecerEntorno(this.entornoRT.texture);
     if (this.personajes) this.personajes.establecerEntorno(this.entornoRT.texture);
     if (this.trafico) this.trafico.establecerEntorno(this.entornoRT.texture);
+    if (this.peatones) this.peatones.establecerEntorno(this.entornoRT.texture);
+    if (this.fauna) this.fauna.establecerEntorno(this.entornoRT.texture);
   }
 
   _aplicarAmbiente(id) {

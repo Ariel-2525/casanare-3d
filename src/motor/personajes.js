@@ -52,27 +52,55 @@ function crearPlacaColombianaTex() {
  * liquiliqui estilizado, pañuelo y extremidades articuladas (sin bloques rígidos).
  */
 function crearLlanero(texSombra, opciones = {}) {
-  const { enBicicleta = false } = opciones;
+  const { enBicicleta = false, texTela = null } = opciones;
   const grupo = new THREE.Group();
 
-  const mPiel = matPbr(0xd69b72, { roughness: 0.56 });
-  const mCabello = matPbr(0x1f1712, { roughness: 0.72 });
-  const mLiqui = matPbr(0xf7f2e6, { roughness: 0.52 });
-  const mLiquiDetalle = matPbr(0xe8dfc8, { roughness: 0.58 });
-  const mPantalon = matPbr(0x1f352e, { roughness: 0.74 });
-  const mCinturon = matPbr(0x3a2315, { roughness: 0.42 });
-  const mBota = matPbr(0x472816, { roughness: 0.34, metalness: 0.1 });
-  const mSuela = matPbr(0x181514, { roughness: 0.85 });
-  const mPanuelo = matPbr(0xd4352c, { roughness: 0.54 });
-  const mSombrero = matPbr(0xeee0ba, { roughness: 0.7 });
-  const mCinta = matPbr(0x1c1714, { roughness: 0.48 });
-  const mOro = matPbr(0xedc04d, { roughness: 0.2, metalness: 0.88 });
+  const mPiel = matPbr(0xd69b72, { roughness: 0.52, metalness: 0.02 });
+  const mCabello = matPbr(0x1b1410, { roughness: 0.64 });
+  const mLiqui = matPbr(0xf8f4e8, {
+    map: texTela,
+    roughness: 0.50,
+    metalness: 0.03,
+  });
+  const mLiquiDetalle = matPbr(0xeae2cd, {
+    map: texTela,
+    roughness: 0.54,
+    metalness: 0.03,
+  });
+  const mPantalon = matPbr(0x1b332b, {
+    map: texTela,
+    roughness: 0.66,
+    metalness: 0.03,
+  });
+  const mCinturon = new THREE.MeshPhysicalMaterial({
+    color: 0x3b2214,
+    roughness: 0.32,
+    metalness: 0.08,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.25,
+  });
+  const mBota = new THREE.MeshPhysicalMaterial({
+    color: 0x4b2a17,
+    roughness: 0.26,
+    metalness: 0.12,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.20,
+  });
+  const mSuela = matPbr(0x171413, { roughness: 0.85 });
+  const mPanuelo = matPbr(0xcf2622, { roughness: 0.34, metalness: 0.1 });
+  const mSombrero = matPbr(0xf0e3bf, {
+    map: texTela,
+    roughness: 0.62,
+    metalness: 0.02,
+  });
+  const mCinta = matPbr(0x191412, { roughness: 0.38, metalness: 0.08 });
+  const mOro = matPbr(0xf2c54e, { roughness: 0.16, metalness: 0.92 });
   const mLente = new THREE.MeshPhysicalMaterial({
-    color: 0x101822,
-    metalness: 0.35,
-    roughness: 0.06,
+    color: 0x0f1824,
+    metalness: 0.38,
+    roughness: 0.05,
     clearcoat: 1.0,
-    envMapIntensity: 1.85,
+    envMapIntensity: 1.9,
   });
 
   if (!enBicicleta) {
@@ -82,12 +110,12 @@ function crearLlanero(texSombra, opciones = {}) {
   const cuerpo = new THREE.Group();
   grupo.add(cuerpo);
 
-  // Piernas articuladas con suela y tacón de bota
+  // Piernas articuladas con pantalón de vestir y botas llaneras de cuero bruñido
   const crearPierna = (xOff) => {
     const cadera = new THREE.Group();
     cadera.position.set(xOff, 0.94, 0);
 
-    const muslo = new THREE.Mesh(new THREE.CapsuleGeometry(0.094, 0.31, 6, 12), mPantalon);
+    const muslo = new THREE.Mesh(new THREE.CapsuleGeometry(0.094, 0.31, 8, 16), mPantalon);
     muslo.position.y = -0.22;
     cadera.add(muslo);
 
@@ -95,16 +123,21 @@ function crearLlanero(texSombra, opciones = {}) {
     rodilla.position.set(0, -0.44, 0);
     cadera.add(rodilla);
 
-    const pantorrilla = new THREE.Mesh(new THREE.CapsuleGeometry(0.077, 0.24, 6, 12), mPantalon);
+    const pantorrilla = new THREE.Mesh(new THREE.CapsuleGeometry(0.077, 0.24, 8, 16), mPantalon);
     pantorrilla.position.y = -0.17;
-    const canaBota = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.075, 0.22, 10), mBota);
+    const canaBota = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.075, 0.22, 14), mBota);
     canaBota.position.y = -0.34;
-    const pie = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.15, 5, 10), mBota);
+    const ribeteBota = new THREE.Mesh(new THREE.TorusGeometry(0.083, 0.008, 6, 16), mOro);
+    ribeteBota.rotation.x = Math.PI / 2;
+    ribeteBota.position.y = -0.235;
+    const pie = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.15, 6, 14), mBota);
     pie.rotation.x = Math.PI / 2;
     pie.position.set(0, -0.45, -0.055);
     const suela = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.032, 0.26), mSuela);
     suela.position.set(0, -0.495, -0.052);
-    rodilla.add(pantorrilla, canaBota, pie, suela);
+    const tacon = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.036, 0.075), mSuela);
+    tacon.position.set(0, -0.498, 0.036);
+    rodilla.add(pantorrilla, canaBota, ribeteBota, pie, suela, tacon);
 
     return { cadera, rodilla };
   };
@@ -113,8 +146,8 @@ function crearLlanero(texSombra, opciones = {}) {
   const piernaDer = crearPierna(0.13);
   cuerpo.add(piernaIzq.cadera, piernaDer.cadera);
 
-  // Pelvis y torso estilizado (liquiliqui entallado con bolsillos y puños)
-  const caderaBase = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 10), mPantalon);
+  // Pelvis y torso estilizado (liquiliqui de gala entallado con 4 bolsillos, tapeta y ribete dorado)
+  const caderaBase = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), mPantalon);
   caderaBase.scale.set(1.02, 0.56, 0.62);
   caderaBase.position.y = 0.91;
   cuerpo.add(caderaBase);
@@ -123,17 +156,21 @@ function crearLlanero(texSombra, opciones = {}) {
   torsoGrupo.position.y = 1.0;
   cuerpo.add(torsoGrupo);
 
-  const chaqueta = new THREE.Mesh(new THREE.CylinderGeometry(0.218, 0.176, 0.56, 16), mLiqui);
+  const chaqueta = new THREE.Mesh(new THREE.CylinderGeometry(0.218, 0.176, 0.56, 22), mLiqui);
   chaqueta.scale.set(1.18, 1, 0.69);
   chaqueta.position.y = 0.30;
   torsoGrupo.add(chaqueta);
 
-  const faldon = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.212, 0.19, 16), mLiqui);
+  const faldon = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.212, 0.19, 22), mLiqui);
   faldon.scale.set(1.18, 1, 0.72);
   faldon.position.y = -0.035;
   torsoGrupo.add(faldon);
 
-  // Bolsillos de pecho y solapa central
+  // Tapeta central de sastrería y 4 bolsillos clásicos de liquiliqui (pecho + cadera)
+  const tapeta = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.62, 0.018), mLiquiDetalle);
+  tapeta.position.set(0, 0.29, -0.140);
+  torsoGrupo.add(tapeta);
+
   for (const s of [-0.11, 0.11]) {
     const bolsillo = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.105, 0.022), mLiquiDetalle);
     bolsillo.position.set(s, 0.42, -0.142);
@@ -141,52 +178,66 @@ function crearLlanero(texSombra, opciones = {}) {
     const tapaBols = new THREE.Mesh(new THREE.BoxGeometry(0.098, 0.026, 0.028), mLiqui);
     tapaBols.position.set(s, 0.465, -0.146);
     tapaBols.rotation.y = -s * 1.4;
-    torsoGrupo.add(bolsillo, tapaBols);
+    const botonBols = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 8), mOro);
+    botonBols.position.set(s, 0.458, -0.158);
+    // Bolsillo inferior del faldón
+    const bolsInf = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.10, 0.020), mLiquiDetalle);
+    bolsInf.position.set(s * 1.06, -0.02, -0.144);
+    bolsInf.rotation.y = -s * 1.3;
+    torsoGrupo.add(bolsillo, tapaBols, botonBols, bolsInf);
   }
 
-  // Cinturón con hebilla dorada esculpida y botones
-  const cinturon = new THREE.Mesh(new THREE.CylinderGeometry(0.186, 0.186, 0.058, 16), mCinturon);
+  // Cinturón de cuero bruñido con hebilla dorada grabada y 5 botones dorados de liquiliqui
+  const cinturon = new THREE.Mesh(new THREE.CylinderGeometry(0.186, 0.186, 0.058, 22), mCinturon);
   cinturon.scale.set(1.18, 1, 0.72);
   cinturon.position.y = 0.04;
-  const hebilla = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.064, 0.032), mOro);
+  const hebilla = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.066, 0.032), mOro);
   hebilla.position.set(0, 0.04, -0.136);
-  torsoGrupo.add(cinturon, hebilla);
+  const centroHebilla = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.034, 0.036), mCinturon);
+  centroHebilla.position.set(0, 0.04, -0.137);
+  torsoGrupo.add(cinturon, hebilla, centroHebilla);
 
-  for (let i = 0; i < 4; i++) {
-    const boton = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 8), mOro);
-    boton.position.set(0, 0.49 - i * 0.11, -0.148);
+  for (let i = 0; i < 5; i++) {
+    const boton = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), mOro);
+    boton.position.set(0, 0.51 - i * 0.098, -0.150);
     torsoGrupo.add(boton);
   }
 
-  // Hombros redondeados integrados al torso y cuello Mao
+  // Hombros redondeados integrados al torso y cuello Mao estructurado con ribete dorado
   for (const s of [-1, 1]) {
-    const hombro = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 10), mLiqui);
+    const hombro = new THREE.Mesh(new THREE.SphereGeometry(0.088, 14, 12), mLiqui);
     hombro.scale.set(1.0, 0.96, 0.92);
     hombro.position.set(s * 0.205, 0.54, 0);
     torsoGrupo.add(hombro);
   }
 
-  const cuelloChaq = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.115, 0.085, 12), mLiqui);
-  cuelloChaq.position.y = 0.60;
-  const cuelloPiel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.11, 10), mPiel);
+  const cuelloChaq = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.115, 0.092, 18), mLiqui);
+  cuelloChaq.position.y = 0.602;
+  const ribeteCuello = new THREE.Mesh(new THREE.TorusGeometry(0.096, 0.007, 6, 20), mOro);
+  ribeteCuello.rotation.x = Math.PI / 2;
+  ribeteCuello.position.y = 0.646;
+  const cuelloPiel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.11, 14), mPiel);
   cuelloPiel.position.y = 0.67;
-  torsoGrupo.add(cuelloChaq, cuelloPiel);
+  torsoGrupo.add(cuelloChaq, ribeteCuello, cuelloPiel);
 
-  // Pañuelo llanero con caída elegante
-  const aroPanuelo = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.026, 8, 16), mPanuelo);
+  // Pañuelo llanero de seda rabo e' gallo con nudo esculpido
+  const aroPanuelo = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.025, 10, 20), mPanuelo);
   aroPanuelo.rotation.x = Math.PI / 2;
-  aroPanuelo.position.set(0, 0.61, 0);
-  const puntaPanuelo = new THREE.Mesh(new THREE.ConeGeometry(0.112, 0.22, 7), mPanuelo);
+  aroPanuelo.position.set(0, 0.608, 0);
+  const nudoPanuelo = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), mPanuelo);
+  nudoPanuelo.scale.set(1.1, 0.85, 0.95);
+  nudoPanuelo.position.set(0, 0.59, -0.112);
+  const puntaPanuelo = new THREE.Mesh(new THREE.ConeGeometry(0.110, 0.23, 12), mPanuelo);
   puntaPanuelo.rotation.x = Math.PI - 0.18;
-  puntaPanuelo.scale.set(1.15, 1, 0.42);
-  puntaPanuelo.position.set(0, 0.50, -0.136);
-  torsoGrupo.add(aroPanuelo, puntaPanuelo);
+  puntaPanuelo.scale.set(1.15, 1, 0.40);
+  puntaPanuelo.position.set(0, 0.485, -0.138);
+  torsoGrupo.add(aroPanuelo, nudoPanuelo, puntaPanuelo);
 
-  // Brazos articulados con reloj metálico en muñeca izquierda
+  // Brazos articulados con puños de liquiliqui, mancuernas doradas y reloj metálico
   const crearBrazo = (xOff, conReloj = false) => {
     const hombro = new THREE.Group();
     hombro.position.set(xOff, 0.54, 0);
-    const sup = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.22, 6, 10), mLiqui);
+    const sup = new THREE.Mesh(new THREE.CapsuleGeometry(0.064, 0.22, 8, 14), mLiqui);
     sup.position.y = -0.15;
     hombro.add(sup);
 
@@ -194,16 +245,20 @@ function crearLlanero(texSombra, opciones = {}) {
     codo.position.set(0, -0.29, 0);
     hombro.add(codo);
 
-    const ante = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.19, 6, 10), mLiqui);
+    const ante = new THREE.Mesh(new THREE.CapsuleGeometry(0.054, 0.19, 8, 14), mLiqui);
     ante.position.y = -0.125;
-    const mano = new THREE.Mesh(new THREE.SphereGeometry(0.054, 10, 10), mPiel);
+    const puno = new THREE.Mesh(new THREE.CylinderGeometry(0.057, 0.055, 0.045, 14), mLiquiDetalle);
+    puno.position.y = -0.205;
+    const mancuerna = new THREE.Mesh(new THREE.SphereGeometry(0.011, 8, 6), mOro);
+    mancuerna.position.set(xOff < 0 ? -0.056 : 0.056, -0.205, 0.01);
+    const mano = new THREE.Mesh(new THREE.SphereGeometry(0.054, 12, 12), mPiel);
     mano.scale.set(0.84, 1.12, 0.82);
     mano.position.y = -0.268;
-    codo.add(ante, mano);
+    codo.add(ante, puno, mancuerna, mano);
 
     if (conReloj) {
-      const correa = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.028, 10), mOro);
-      correa.position.y = -0.215;
+      const correa = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.026, 14), mOro);
+      correa.position.y = -0.228;
       codo.add(correa);
     }
 
@@ -213,21 +268,20 @@ function crearLlanero(texSombra, opciones = {}) {
   const brazoDer = crearBrazo(0.255, false);
   torsoGrupo.add(brazoIzq.hombro, brazoDer.hombro);
 
-  // Cabeza esculpida estilo GTA VI (orejas, nariz, barba discreta, gafas aviador y sombrero llanero)
+  // Cabeza esculpida HD (cejas, nariz, barba perfilada, orejas, gafas aviador doble puente y sombrero pelo e' guama)
   const cabezaGrupo = new THREE.Group();
   cabezaGrupo.position.y = 0.82;
   torsoGrupo.add(cabezaGrupo);
 
-  const craneo = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 14), mPiel);
+  const craneo = new THREE.Mesh(new THREE.SphereGeometry(0.155, 24, 18), mPiel);
   craneo.scale.set(0.94, 1.09, 0.98);
   cabezaGrupo.add(craneo);
 
-  // Mandíbula / nariz / orejas
-  const nariz = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.048, 6), mPiel);
+  const nariz = new THREE.Mesh(new THREE.ConeGeometry(0.021, 0.048, 8), mPiel);
   nariz.rotation.x = -Math.PI * 0.42;
   nariz.position.set(0, -0.005, -0.155);
   const barba = new THREE.Mesh(
-    new THREE.SphereGeometry(0.148, 14, 10, 0, Math.PI * 2, Math.PI * 0.58, Math.PI * 0.34),
+    new THREE.SphereGeometry(0.148, 20, 14, 0, Math.PI * 2, Math.PI * 0.58, Math.PI * 0.34),
     mCabello
   );
   barba.scale.set(0.92, 1.02, 0.96);
@@ -235,49 +289,54 @@ function crearLlanero(texSombra, opciones = {}) {
   cabezaGrupo.add(nariz, barba);
 
   for (const s of [-1, 1]) {
-    const oreja = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), mPiel);
+    const oreja = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), mPiel);
     oreja.scale.set(0.55, 1.15, 0.8);
     oreja.position.set(s * 0.145, 0.005, 0.0);
-    cabezaGrupo.add(oreja);
+    const ceja = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.012, 0.014), mCabello);
+    ceja.position.set(s * 0.054, 0.062, -0.144);
+    ceja.rotation.z = -s * 0.08;
+    cabezaGrupo.add(oreja, ceja);
   }
 
   const cabello = new THREE.Mesh(
-    new THREE.SphereGeometry(0.16, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+    new THREE.SphereGeometry(0.16, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
     mCabello
   );
   cabello.rotation.x = 0.26;
   cabello.position.set(0, 0.024, 0.015);
   cabezaGrupo.add(cabello);
 
-  // Gafas aviador con marco dorado y lentes oscuros reflectantes (toque Vice/Llano)
-  const puenteGafas = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.012, 0.014), mOro);
-  puenteGafas.position.set(0, 0.028, -0.155);
-  cabezaGrupo.add(puenteGafas);
+  // Gafas aviador con doble puente dorado y lentes oscuros reflectantes
+  const puenteGafas = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.010, 0.012), mOro);
+  puenteGafas.position.set(0, 0.026, -0.155);
+  const puenteSup = new THREE.Mesh(new THREE.BoxGeometry(0.112, 0.008, 0.010), mOro);
+  puenteSup.position.set(0, 0.048, -0.154);
+  cabezaGrupo.add(puenteGafas, puenteSup);
   for (const s of [-1, 1]) {
-    const lente = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.014, 12), mLente);
+    const lente = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.014, 16), mLente);
     lente.rotation.x = Math.PI / 2;
     lente.scale.set(1.12, 1, 0.85);
     lente.position.set(s * 0.056, 0.022, -0.152);
-    const aro = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.006, 6, 14), mOro);
+    const aro = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.0055, 8, 18), mOro);
     aro.scale.set(1.12, 0.85, 1);
     aro.position.set(s * 0.056, 0.022, -0.154);
-    const patilla = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.01, 0.14), mOro);
+    const patilla = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.009, 0.14), mOro);
     patilla.position.set(s * 0.108, 0.026, -0.085);
     patilla.rotation.y = -s * 0.22;
     cabezaGrupo.add(lente, aro, patilla);
   }
 
-  // Sombrero pelo e' guama con perfil torneado y curvatura lateral elegante
+  // Sombrero pelo e' guama HD (32 segmentos torneados) con cinta de cuero y ribete/broche dorado
   const perfilSombrero = [
-    new THREE.Vector2(0.0, 0.18),
-    new THREE.Vector2(0.12, 0.195),
-    new THREE.Vector2(0.165, 0.16),
+    new THREE.Vector2(0.0, 0.182),
+    new THREE.Vector2(0.115, 0.198),
+    new THREE.Vector2(0.165, 0.162),
     new THREE.Vector2(0.185, 0.02),
     new THREE.Vector2(0.32, 0.0),
     new THREE.Vector2(0.41, 0.032),
-    new THREE.Vector2(0.425, 0.052),
+    new THREE.Vector2(0.428, 0.054),
   ];
-  const geoSombrero = new THREE.LatheGeometry(perfilSombrero, 24);
+  const geoSombrero = new THREE.LatheGeometry(perfilSombrero, 32);
   const posS = geoSombrero.attributes.position;
   for (let i = 0; i < posS.count; i++) {
     const x = posS.getX(i);
@@ -287,7 +346,7 @@ function crearLlanero(texSombra, opciones = {}) {
     if (r > 0.2) {
       const factorAla = (r - 0.2) / 0.22;
       const curvaLat = (x * x) / (r * r + 1e-5);
-      posS.setY(i, y + factorAla * curvaLat * 0.058 - factorAla * (1 - curvaLat) * 0.018);
+      posS.setY(i, y + factorAla * curvaLat * 0.062 - factorAla * (1 - curvaLat) * 0.020);
     }
   }
   geoSombrero.computeVertexNormals();
@@ -297,11 +356,14 @@ function crearLlanero(texSombra, opciones = {}) {
   sombrero.rotation.x = -0.07;
   const copaYAla = new THREE.Mesh(geoSombrero, mSombrero);
   copaYAla.material.side = THREE.DoubleSide;
-  const cinta = new THREE.Mesh(new THREE.CylinderGeometry(0.183, 0.191, 0.044, 20), mCinta);
+  const cinta = new THREE.Mesh(new THREE.CylinderGeometry(0.183, 0.191, 0.044, 28), mCinta);
   cinta.position.y = 0.036;
-  const brocheSomb = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.022, 0.012), mOro);
-  brocheSomb.position.set(-0.185, 0.038, -0.02);
-  sombrero.add(copaYAla, cinta, brocheSomb);
+  const ribeteSomb = new THREE.Mesh(new THREE.TorusGeometry(0.188, 0.0055, 6, 28), mOro);
+  ribeteSomb.rotation.x = Math.PI / 2;
+  ribeteSomb.position.y = 0.017;
+  const brocheSomb = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.024, 0.012), mOro);
+  brocheSomb.position.set(-0.186, 0.038, -0.02);
+  sombrero.add(copaYAla, cinta, ribeteSomb, brocheSomb);
   cabezaGrupo.add(sombrero);
 
   grupo.traverse((o) => {
@@ -1050,9 +1112,10 @@ function crearAvioneta() {
 
 export function crearGestorPersonajes(_gradiente, texturas) {
   const texSombra = texturas?.sombraContacto || null;
+  const texTela = texturas?.telaElegante || null;
   const raiz = new THREE.Group();
   const modelos = {
-    a_pie: crearLlanero(texSombra),
+    a_pie: crearLlanero(texSombra, { texTela }),
     bicicleta: crearBicicleta(texSombra),
     auto: crearSparkGT(texSombra),
     avioneta: crearAvioneta(),
@@ -1095,7 +1158,9 @@ export function crearGestorPersonajes(_gradiente, texturas) {
         if (o.isMesh) {
           if (o.geometry) o.geometry.dispose();
           if (o.material) {
-            if (o.material.map && o.material.map !== texSombra) o.material.map.dispose();
+            if (o.material.map && o.material.map !== texSombra && o.material.map !== texTela) {
+              o.material.map.dispose();
+            }
             o.material.dispose();
           }
         }

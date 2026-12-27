@@ -1708,6 +1708,91 @@ function texturaSombraContacto() {
   );
 }
 
+/**
+ * Trama fina de lino y sastrería elegante (mapa neutral para teñir con color/instanceColor).
+ */
+function texturaTelaElegante(anisotropia) {
+  return crearCanvasTex(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = prng(911);
+      ctx.fillStyle = '#f3f2ef';
+      ctx.fillRect(0, 0, w, h);
+
+      // Urdimbre y trama muy fina de lino natural
+      for (let y = 0; y < h; y += 3) {
+        ctx.fillStyle = y % 6 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(130,124,112,0.06)';
+        ctx.fillRect(0, y, w, 1);
+      }
+      for (let x = 0; x < w; x += 3) {
+        ctx.fillStyle = x % 6 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(120,115,105,0.05)';
+        ctx.fillRect(x, 0, 1, h);
+      }
+      // Variación muy suave de fibras de tela
+      for (let i = 0; i < 1800; i++) {
+        const x = rand() * w;
+        const y = rand() * h;
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(60,55,48,0.06)';
+        ctx.fillRect(x, y, 2, 1);
+      }
+    },
+    { anisotropia: Math.min(4, anisotropia) }
+  );
+}
+
+/**
+ * Pelaje orgánico suave para fauna (perros, ardillas, capibaras) — tono neutro multiplicable.
+ */
+function texturaPelajeOrganico(anisotropia) {
+  return crearCanvasTex(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = prng(912);
+      ctx.fillStyle = '#ece9e4';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 4200; i++) {
+        const x = rand() * w;
+        const y = rand() * h;
+        const len = 3 + rand() * 6;
+        const ang = Math.PI * 0.5 + (rand() - 0.5) * 0.45;
+        ctx.strokeStyle =
+          rand() > 0.48 ? 'rgba(255,255,255,0.22)' : 'rgba(52,38,24,0.16)';
+        ctx.lineWidth = 1.0 + rand() * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+        ctx.stroke();
+      }
+    },
+    { anisotropia: Math.min(4, anisotropia) }
+  );
+}
+
+/**
+ * Micro-relieve fino para mobiliario urbano, madera y acabados metálicos cepillados.
+ */
+function texturaRelieveMobiliario(anisotropia) {
+  return crearCanvasTex(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = prng(913);
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 3200; i++) {
+        const v = Math.floor(110 + rand() * 38);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(rand() * w, rand() * h, 4 + rand() * 8, 1.4);
+      }
+    },
+    { srgb: false, anisotropia: Math.min(4, anisotropia) }
+  );
+}
+
 export function crearBancoTexturas(anisotropia = 8) {
   const terr = texturaTerreno(anisotropia);
   const pasto = texturaPastoParque(anisotropia);
@@ -1731,6 +1816,9 @@ export function crearBancoTexturas(anisotropia = 8) {
     valla1: texturaVallaPublicitaria(1, anisotropia),
     valla2: texturaVallaPublicitaria(2, anisotropia),
     valla3: texturaVallaPublicitaria(3, anisotropia),
+    telaElegante: texturaTelaElegante(anisotropia),
+    pelajeOrganico: texturaPelajeOrganico(anisotropia),
+    mobiliarioRelieve: texturaRelieveMobiliario(anisotropia),
     loteUrbano: texturaLoteUrbano(anisotropia),
     asfaltoPrincipal: asfP.mapa,
     asfaltoRelieve: asfP.relieve,
