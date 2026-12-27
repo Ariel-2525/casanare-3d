@@ -39,6 +39,26 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       ...opts,
     });
 
+  const mkLuzSem = (hexBase, hexEmisivo) =>
+    new THREE.MeshStandardMaterial({
+      color: hexBase,
+      emissive: new THREE.Color(hexEmisivo),
+      emissiveIntensity: 0.1,
+      roughness: 0.22,
+      metalness: 0.08,
+    });
+
+  const mkSenal = (tex) =>
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tex,
+      transparent: true,
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      roughness: 0.38,
+      metalness: 0.14,
+    });
+
   return {
     terreno: conRelieve
       ? mkStd({
@@ -49,11 +69,17 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
           bumpScale: 0.08,
           roughness: 0.94,
           metalness: 0.0,
+          polygonOffset: true,
+          polygonOffsetFactor: 2,
+          polygonOffsetUnits: 2,
         })
       : new THREE.MeshLambertMaterial({
           color: 0xffffff,
           vertexColors: true,
           map: texturas.terreno,
+          polygonOffset: true,
+          polygonOffsetFactor: 2,
+          polygonOffsetUnits: 2,
         }),
     agua: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -70,6 +96,9 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
     manzana: new THREE.MeshLambertMaterial({
       color: PALETA.manzana,
       map: texturas.loteUrbano,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
     }),
     parque: conRelieve
       ? mkStd({
@@ -79,10 +108,16 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
           bumpScale: 0.09,
           roughness: 0.95,
           metalness: 0.0,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
         })
       : new THREE.MeshLambertMaterial({
           color: PALETA.parque,
           map: texturas.pastoParque,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
         }),
     plaza: new THREE.MeshLambertMaterial({
       color: 0xffffff,
@@ -113,10 +148,16 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
           bumpScale: 0.08,
           roughness: 0.95,
           metalness: 0.0,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
         })
       : new THREE.MeshLambertMaterial({
           color: PALETA.verdeNatural,
           map: texturas.pastoParque,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
         }),
     viaPrincipal: alto
       ? mkStd({
@@ -126,24 +167,36 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
           bumpScale: 0.04,
           roughness: 0.76,
           metalness: 0.04,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
         })
       : new THREE.MeshLambertMaterial({
           color: 0xffffff,
           map: texturas.asfaltoPrincipal,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
         }),
     viaLocal: new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: texturas.asfaltoLocal,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     }),
     viaJunta: new THREE.MeshLambertMaterial({
       color: PALETA.asfaltoLocal,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
     pasoCebra: new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: texturas.pasoCebra,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     }),
     viaPeatonal: new THREE.MeshLambertMaterial({
       color: 0xffffff,
@@ -276,6 +329,22 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       roughness: 0.22,
       metalness: 0.1,
     }),
+    luzFarolaSuelo: new THREE.MeshBasicMaterial({
+      map: texturas.luzFarolaSuelo,
+      color: 0xffd27a,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
+    cablePoste: new THREE.LineBasicMaterial({
+      color: 0x1b2128,
+      transparent: true,
+      opacity: 0.82,
+    }),
     bancaMadera: new THREE.MeshLambertMaterial({ color: PALETA.bancaMadera }),
     equipoTecho: new THREE.MeshLambertMaterial({ color: PALETA.equipoTecho }),
     // Mobiliario urbano, parques, canchas, carretas y flora ornamental con acabado PBR HD
@@ -289,10 +358,18 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       envMap: conRelieve ? envMap : null,
       envMapIntensity: conRelieve ? 0.92 : 0.0,
     }),
-    semaforoLuces: new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-    }),
+    // Lentes dinámicos de semáforos sincronizados en 2 ejes (Norte-Sur y Este-Oeste)
+    semaforoNSRojo: mkLuzSem(0x4a1414, 0xff2622),
+    semaforoNSAmarillo: mkLuzSem(0x4a3810, 0xffc01e),
+    semaforoNSVerde: mkLuzSem(0x104422, 0x1de86c),
+    semaforoEORojo: mkLuzSem(0x4a1414, 0xff2622),
+    semaforoEOAmarillo: mkLuzSem(0x4a3810, 0xffc01e),
+    semaforoEOVerde: mkLuzSem(0x104422, 0x1de86c),
+    // Señales verticales colombianas
+    senalPare: mkSenal(texturas.senalPare),
+    senalNoParquear: mkSenal(texturas.senalNoParquear),
+    senalGiroIzq: mkSenal(texturas.senalGiroIzq),
+    senalGiroDer: mkSenal(texturas.senalGiroDer),
     letreroDomicilios: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: texturas.letreroDomicilios,
@@ -552,6 +629,36 @@ export function crearGeometriasFloraYMobiliario() {
     [0x39783a, 0x4e8e44, 0x2d6431, 0x5f9d4a],
     [0xff5236, 0xff823e, 0xe63628]
   );
+  const copaGuayacan = construirCopa(
+    [0x36753b, 0x4b8c47, 0x2b6233, 0x5d9b4e],
+    [0xc072ff, 0xdca2ff, 0x9944ec]
+  );
+
+  // Alcorque decorativo circular con ladrillo y florecillas alrededor del tronco
+  const alcPartes = [
+    {
+      geo: new THREE.TorusGeometry(0.76, 0.11, 7, 14),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(0, 0.10, 0)
+        .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
+      color: 0xc26942,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.68, 0.68, 0.08, 12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.05, 0),
+      color: 0x4d3828,
+    },
+  ];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    alcPartes.push({
+      geo: new THREE.SphereGeometry(0.11, 7, 6),
+      matriz: new THREE.Matrix4().makeTranslation(Math.cos(a) * 0.52, 0.18, Math.sin(a) * 0.52),
+      color: i % 3 === 0 ? 0xffcf36 : i % 3 === 1 ? 0xff5a9c : 0xfbf4d8,
+    });
+  }
+  const alcorqueArbol = combinarGeometriasSimples(alcPartes, true);
+  alcPartes.forEach((p) => p.geo.dispose());
 
   // 2. Palma real / moriche elegante con 12 pencas arqueadas en dos pisos
   const troncoPalma = new THREE.CylinderGeometry(0.13, 0.27, 7.0, 8, 8);
@@ -614,27 +721,47 @@ export function crearGeometriasFloraYMobiliario() {
   copaPalma.setAttribute('normal', new THREE.Float32BufferAttribute(normP, 3));
   copaPalma.computeBoundingSphere();
 
+  // Poste de alumbrado público con cruceta para cableado aéreo + brazo de farol LED
   const farolaPartes = [
     {
-      geo: new THREE.CylinderGeometry(0.14, 0.18, 0.55, 8),
-      matriz: new THREE.Matrix4().makeTranslation(0, 0.275, 0),
+      geo: new THREE.CylinderGeometry(0.14, 0.19, 0.58, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.29, 0),
     },
     {
-      geo: new THREE.CylinderGeometry(0.065, 0.11, 6.4, 8),
-      matriz: new THREE.Matrix4().makeTranslation(0, 3.65, 0),
+      geo: new THREE.CylinderGeometry(0.068, 0.115, 6.5, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 3.68, 0),
+    },
+    // Cruceta de aisladores para tendido de cables eléctricos entre postes
+    {
+      geo: new THREE.BoxGeometry(0.09, 0.09, 1.15),
+      matriz: new THREE.Matrix4().makeTranslation(0, 6.18, 0),
     },
     {
-      geo: new THREE.CylinderGeometry(0.045, 0.055, 1.55, 7),
+      geo: new THREE.CylinderGeometry(0.045, 0.045, 0.14, 6),
+      matriz: new THREE.Matrix4().makeTranslation(0, 6.28, -0.44),
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.045, 0.045, 0.14, 6),
+      matriz: new THREE.Matrix4().makeTranslation(0, 6.28, 0.44),
+    },
+    // Brazo curvo hacia la calzada
+    {
+      geo: new THREE.CylinderGeometry(0.045, 0.055, 1.65, 7),
       matriz: new THREE.Matrix4()
-        .makeTranslation(0.68, 6.95, 0)
+        .makeTranslation(0.72, 7.02, 0)
         .multiply(new THREE.Matrix4().makeRotationZ(-1.38)),
     },
   ];
   const posteFarola = combinarGeometriasSimples(farolaPartes, false);
   farolaPartes.forEach((p) => p.geo.dispose());
 
-  const cabezaFarola = new THREE.BoxGeometry(0.56, 0.11, 0.24);
-  cabezaFarola.translate(1.42, 7.06, 0);
+  const cabezaFarola = new THREE.BoxGeometry(0.64, 0.13, 0.28);
+  cabezaFarola.translate(1.48, 7.12, 0);
+
+  // Halo luminoso cálido proyectado en el suelo bajo cada farol durante la noche
+  const haloFarola = new THREE.PlaneGeometry(13.5, 13.5);
+  haloFarola.rotateX(-Math.PI * 0.5);
+  haloFarola.translate(1.45, 0.08, 0);
 
   // Banca clásica de parque con listones de madera cálida y estructura en hierro forjado oscuro
   const bancaPartes = [
@@ -846,23 +973,57 @@ export function crearGeometriasFloraYMobiliario() {
   const semaforoPoste = combinarGeometriasSimples(semPostePartes, true);
   semPostePartes.forEach((p) => p.geo.dispose());
 
-  const semLuzPartes = [];
-  for (const [yOff, col] of [[0.30, 0xff2b2b], [0.0, 0xffbe24], [-0.30, 0x24e672]]) {
-    for (const sz of [-0.18, 0.18]) {
-      semLuzPartes.push({
-        geo: new THREE.SphereGeometry(0.095, 8, 6),
-        matriz: new THREE.Matrix4().makeTranslation(2.95, 5.20 + yOff, sz),
-        color: col,
-      });
-    }
-    semLuzPartes.push({
-      geo: new THREE.SphereGeometry(0.075, 8, 6),
-      matriz: new THREE.Matrix4().makeTranslation(0.24, 3.45 + yOff * 0.85, 0.15),
-      color: col,
-    });
-  }
-  const semaforoLuces = combinarGeometriasSimples(semLuzPartes, true);
-  semLuzPartes.forEach((p) => p.geo.dispose());
+  // Lentes independientes del semáforo (Rojo, Amarillo, Verde) para ciclo funcional real
+  const construirLenteSemaforo = (yOff) => {
+    const partes = [
+      {
+        geo: new THREE.SphereGeometry(0.11, 8, 6),
+        matriz: new THREE.Matrix4().makeTranslation(2.95, 5.20 + yOff, -0.18),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.11, 8, 6),
+        matriz: new THREE.Matrix4().makeTranslation(2.95, 5.20 + yOff, 0.18),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.088, 8, 6),
+        matriz: new THREE.Matrix4().makeTranslation(0.24, 3.45 + yOff * 0.85, 0.15),
+      },
+      {
+        geo: new THREE.SphereGeometry(0.088, 8, 6),
+        matriz: new THREE.Matrix4().makeTranslation(0.24, 3.45 + yOff * 0.85, -0.15),
+      },
+    ];
+    const g = combinarGeometriasSimples(partes, false);
+    partes.forEach((p) => p.geo.dispose());
+    return g;
+  };
+  const semaforoLuzRoja = construirLenteSemaforo(0.30);
+  const semaforoLuzAmarilla = construirLenteSemaforo(0.0);
+  const semaforoLuzVerde = construirLenteSemaforo(-0.30);
+
+  // Poste metálico y placa frontal para señales verticales reglamentarias colombianas
+  const senalPostePartes = [
+    {
+      geo: new THREE.CylinderGeometry(0.07, 0.10, 0.24, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.12, 0),
+      color: 0x7b8288,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.036, 0.040, 2.55, 8),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.38, 0),
+      color: 0xbac3cb,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.62, 0.62, 0.035),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.46, 0.015),
+      color: 0x3b434b,
+    },
+  ];
+  const posteSenal = combinarGeometriasSimples(senalPostePartes, true);
+  senalPostePartes.forEach((p) => p.geo.dispose());
+
+  const placaSenal = new THREE.PlaneGeometry(0.76, 0.76);
+  placaSenal.translate(0, 2.46, 0.048);
 
   // 8. Paradero de transporte urbano moderno (cubierta + panel trasero + banca)
   const parPartes = [
@@ -1968,10 +2129,13 @@ export function crearGeometriasFloraYMobiliario() {
     copaAraguaney,
     copaOcobo,
     copaAcacia,
+    copaGuayacan,
+    alcorqueArbol,
     troncoPalma,
     copaPalma,
     posteFarola,
     cabezaFarola,
+    haloFarola,
     bancaParque,
     sillaParque,
     parqueInfantil,
@@ -1993,7 +2157,11 @@ export function crearGeometriasFloraYMobiliario() {
     estacionDomicilios,
     letreroDomicilios,
     semaforoPoste,
-    semaforoLuces,
+    semaforoLuzRoja,
+    semaforoLuzAmarilla,
+    semaforoLuzVerde,
+    posteSenal,
+    placaSenal,
     paraderoBus,
     terrazaSombrilla,
     totemBase,
@@ -2615,6 +2783,45 @@ function canchaCabeEnAnillo(cx, cz, largo, ancho, ang, anillo) {
   return true;
 }
 
+/**
+ * Alinea el borde de polígonos de pasto/zona verde para que nunca invadan las calzadas
+ * ni el borde exterior del andén, retrayendo los vértices hacia el interior de la zona verde.
+ */
+function contraerAnilloLejosDeVias(anillo, segViasAncho) {
+  if (!anillo || anillo.length < 3 || segViasAncho.length === 0) return anillo;
+  const c = centroideAnillo(anillo);
+  const out = new Array(anillo.length);
+  for (let i = 0; i < anillo.length; i++) {
+    let vx = anillo[i][0];
+    let vz = anillo[i][1];
+    for (let s = 0; s < segViasAncho.length; s += 5) {
+      const r = puntoMasCercanoEnSegmento(
+        vx,
+        vz,
+        segViasAncho[s],
+        segViasAncho[s + 1],
+        segViasAncho[s + 2],
+        segViasAncho[s + 3]
+      );
+      const minR = segViasAncho[s + 4] * 0.5 + 1.15;
+      if (r.dist2 < minR * minR) {
+        const dist = Math.sqrt(r.dist2);
+        let dx = vx - r.x;
+        let dz = vz - r.z;
+        if (dist < 0.05) {
+          dx = c.x - r.x;
+          dz = c.z - r.z;
+        }
+        const dl = Math.hypot(dx, dz) || 1;
+        vx = r.x + (dx / dl) * (minR + 0.10);
+        vz = r.z + (dz / dl) * (minR + 0.10);
+      }
+    }
+    out[i] = [vx, vz];
+  }
+  return out;
+}
+
 export function construirCelda3D(
   datos,
   manifest,
@@ -2666,19 +2873,40 @@ export function construirCelda3D(
   const posConchas = [];
   const posMobiliarioDeporte = { bancas: [], canecas: [], bebederos: [] };
 
+  // Precalcular segmentos viales y anchos para alinear pasto/zonas verdes fuera de la calzada
+  const segVias = [];
+  const segViasAncho = [];
+  for (const [tipo, , pts] of datos.v || []) {
+    const ancho = ANCHO_VIA_3D[tipo] || 6.2;
+    if (tipo === 'primaria' || tipo === 'secundaria' || tipo === 'terciaria') {
+      agregarCintaVia(accViaPrincipal, accViaJunta, pts, ancho, alturaFn, 0.335);
+    } else if (tipo === 'peatonal') {
+      agregarCintaVia(accViaPeatonal, null, pts, ancho, alturaFn, 0.29);
+    } else {
+      agregarCintaVia(accViaLocal, accViaJunta, pts, ancho, alturaFn, 0.315);
+    }
+    if (tipo !== 'peatonal') {
+      for (let s = 0; s < pts.length - 1; s++) {
+        segVias.push(pts[s][0], pts[s][1], pts[s + 1][0], pts[s + 1][1]);
+        segViasAncho.push(pts[s][0], pts[s][1], pts[s + 1][0], pts[s + 1][1], ancho);
+      }
+    }
+  }
+
   for (const anillo of datos.w || []) {
-    agregarPoligonoPlano(accAgua, anillo, alturaFn, 0.08, 0.035, 16);
+    agregarPoligonoPlano(accAgua, anillo, alturaFn, 0.06, 0.035, 16);
   }
   for (const anillo of datos.m || []) {
     agregarPoligonoPlano(accManzana, anillo, alturaFn, 0.14, 0.11, 14);
   }
   for (const [tipo, anillo] of datos.a || []) {
     if (tipo === 'plaza') {
-      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.23, 0.18, 13);
+      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.24, 0.18, 13);
+      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.24, 0.06);
     } else if (tipo === 'concha_canchas') {
       // Complejo Concha Acústica: plazoleta pavimentada con canchas reales de microfútbol y baloncesto
-      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.22, 0.16, 13);
-      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.22, 0.06);
+      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.23, 0.16, 13);
+      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.23, 0.06);
 
       const centroC = centroideAnillo(anillo);
       const { ux, uz, ang } = calcularEjePrincipalAnillo(anillo);
@@ -2750,7 +2978,7 @@ export function construirCelda3D(
           const fz = uz * dirU + nz * dirV;
           posConchas.push({
             x: ex,
-            y: alturaFn(ex, ez) + 0.22,
+            y: alturaFn(ex, ez) + 0.23,
             z: ez,
             rot: Math.atan2(fx, fz),
             esc: 1,
@@ -2822,41 +3050,26 @@ export function construirCelda3D(
         }
       }
     } else if (tipo === 'parque') {
-      agregarPoligonoPlano(accParque, anillo, alturaFn, 0.20, 0.048, 13);
-      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.20, 0.04);
+      const anilloLimpio = contraerAnilloLejosDeVias(anillo, segViasAncho);
+      agregarPoligonoPlano(accParque, anilloLimpio, alturaFn, 0.21, 0.048, 12);
+      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.23, 0.04);
     } else {
-      agregarPoligonoPlano(accVerde, anillo, alturaFn, 0.18, 0.042, 15);
+      const anilloLimpio = contraerAnilloLejosDeVias(anillo, segViasAncho);
+      agregarPoligonoPlano(accVerde, anilloLimpio, alturaFn, 0.18, 0.042, 13);
+      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.20, 0.04);
     }
   }
 
-  // Índice rápido de segmentos viales para orientar puertas/vitrinas hacia la calle
-  const segVias = [];
-  for (const [tipo, , pts] of datos.v || []) {
-    const ancho = ANCHO_VIA_3D[tipo] || 6.2;
-    if (tipo === 'primaria' || tipo === 'secundaria') {
-      agregarCintaVia(accViaPrincipal, accViaJunta, pts, ancho, alturaFn, 0.30);
-    } else if (tipo === 'peatonal') {
-      agregarCintaVia(accViaPeatonal, null, pts, ancho, alturaFn, 0.27);
-    } else {
-      agregarCintaVia(accViaLocal, accViaJunta, pts, ancho, alturaFn, 0.285);
-    }
-    if (tipo !== 'peatonal') {
-      for (let s = 0; s < pts.length - 1; s++) {
-        segVias.push(pts[s][0], pts[s][1], pts[s + 1][0], pts[s + 1][1]);
-      }
-    }
-  }
-
-  // Pasos peatonales (cebras colombianas) en intersecciones urbanas
+  // Pasos peatonales (cebras colombianas) bien demarcados en intersecciones urbanas
   for (const item of datos.x || []) {
     const [px, pz, ang, anchoV] = item;
-    agregarPasoCebra(accPasoCebra, px, pz, ang, anchoV, alturaFn, 0.315);
+    agregarPasoCebra(accPasoCebra, px, pz, ang, anchoV, alturaFn, 0.355);
   }
 
-  // Andenes continuos con losetas de 60 cm y sardinel elevado de concreto
+  // Andenes continuos con losetas de 60 cm y sardinel elevado que separa calzada y zona verde
   for (const anillo of datos.k || []) {
-    agregarPoligonoPlano(accAcera, anillo, alturaFn, 0.41, 0.21, 12);
-    agregarBordeAcera(accSardinel, anillo, alturaFn, 0.41, 0.13);
+    agregarPoligonoPlano(accAcera, anillo, alturaFn, 0.44, 0.21, 11);
+    agregarBordeAcera(accSardinel, anillo, alturaFn, 0.44, 0.16);
   }
 
   const montarCapa = (acc, mat, recibeSombra = false, proyectaSombra = false, destino = grupo) => {
@@ -3417,7 +3630,10 @@ export function construirCelda3D(
     return false;
   };
 
-  // 4. Vegetación, sitios de repartidores, mobiliario de parques, canchas y vallas publicitarias
+  const semaforosMeta = [];
+  const farolesMeta = [];
+
+  // 4. Vegetación, sitios de repartidores, mobiliario de parques, canchas, señales y alumbrado público
   if (geoFlora) {
     const densUrb = calidad.densidadUrbana ?? 0.8;
     const posFarolas = [];
@@ -3431,8 +3647,17 @@ export function construirCelda3D(
     const posCarretas = [];
     const posArboles = [];
     const posPalmas = [];
+    const posAlcorques = [];
     const posDomicilios = [];
-    const posSemaforos = [];
+    const posSemaforosNS = [];
+    const posSemaforosEO = [];
+    const posSemaforosTodos = [];
+    const posSenalPare = [];
+    const posSenalNoParquear = [];
+    const posSenalGiroIzq = [];
+    const posSenalGiroDer = [];
+    const posSenalesTodas = [];
+    const posCables = [];
     const posParaderos = [];
     const posTerrazas = [];
     const posTotems = [];
@@ -3450,6 +3675,35 @@ export function construirCelda3D(
         if ((lista[k].x - x) ** 2 + (lista[k].z - z) ** 2 < m2) return false;
       }
       return true;
+    };
+
+    // Helper para trazar 2 cables aéreos con catenaria parabólica natural entre 2 postes consecutivos
+    const agregarCableEntrePostes = (pA, pB) => {
+      const dist = Math.hypot(pB.x - pA.x, pB.z - pA.z);
+      if (dist < 8 || dist > 46) return;
+      const segs = 6;
+      const flecha = Math.min(0.55, 0.14 + dist * 0.011);
+      // 2 hilos paralelos ligeramente separados en altura y lateral
+      const dirX = (pB.x - pA.x) / dist;
+      const dirZ = (pB.z - pA.z) / dist;
+      const latX = -dirZ;
+      const latZ = dirX;
+      for (const [hOff, lOff] of [[6.28, -0.34], [6.10, 0.34]]) {
+        for (let s = 0; s < segs; s++) {
+          const t0 = s / segs;
+          const t1 = (s + 1) / segs;
+          const sag0 = 4 * t0 * (1 - t0) * flecha;
+          const sag1 = 4 * t1 * (1 - t1) * flecha;
+          posCables.push(
+            pA.x + (pB.x - pA.x) * t0 + latX * lOff,
+            pA.y + (pB.y - pA.y) * t0 + hOff - sag0,
+            pA.z + (pB.z - pA.z) * t0 + latZ * lOff,
+            pA.x + (pB.x - pA.x) * t1 + latX * lOff,
+            pA.y + (pB.y - pA.y) * t1 + hOff - sag1,
+            pA.z + (pB.z - pA.z) * t1 + latZ * lOff
+          );
+        }
+      }
     };
 
     // Parasoles / toldos colombianos y antejardines típicos en fachadas residenciales y comerciales
@@ -3491,7 +3745,6 @@ export function construirCelda3D(
         const midZ = (a[1] + b[1]) * 0.5;
         let nx = -dz / largo;
         let nz = dx / largo;
-        // Asegurar normal saliente hacia afuera del edificio
         if ((midX - ed.centroX) * nx + (midZ - ed.centroZ) * nz < 0) {
           nx = -nx;
           nz = -nz;
@@ -3499,7 +3752,6 @@ export function construirCelda3D(
         const px = midX + nx * 1.65;
         const pz = midZ + nz * 1.65;
         if (sobreEdificio(px, pz, 0.32) || muyCercaDeCalzada(px, pz, 0.38)) continue;
-        // Preferir fachadas amplias con espacio libre al frente
         if (!mejor || largo > mejor.largo) {
           mejor = { midX, midZ, nx, nz, largo };
         }
@@ -3570,7 +3822,7 @@ export function construirCelda3D(
         ) {
           posAcopiosBasura.push({
             x: ax,
-            y: alturaFn(ax, az) + 0.39,
+            y: alturaFn(ax, az) + 0.41,
             z: az,
             rot: Math.atan2(-nx * lado, -nz * lado),
             esc: 1.0,
@@ -3579,11 +3831,11 @@ export function construirCelda3D(
       }
     }
 
-    // Semáforos modernos en intersecciones urbanas con pasos cebra sobre vías principales/secundarias/terciarias
+    // Semáforos funcionales (sincronizados en ejes NS / EO) y señales PARE / Giro en intersecciones
+    const maxSemaforos = densUrb > 0.6 ? 16 : 10;
+    const maxSenales = densUrb > 0.6 ? 34 : 20;
     for (const item of datos.x || []) {
-      if (posSemaforos.length >= (densUrb > 0.6 ? 12 : 6)) break;
       const [px, pz, ang, anchoV] = item;
-      if (anchoV < 7.0) continue;
       const tx = Math.cos(ang);
       const tz = Math.sin(ang);
       const nx = -tz;
@@ -3591,31 +3843,68 @@ export function construirCelda3D(
       const offLat = anchoV * 0.5 + 0.88;
       const sx = px + nx * offLat - tx * 1.45;
       const sz = pz + nz * offLat - tz * 1.45;
+
       if (
+        anchoV >= 6.8 &&
+        posSemaforosTodos.length < maxSemaforos &&
         !sobreEdificio(sx, sz, 0.9) &&
         !muyCercaDeCalzada(sx, sz, 0.12) &&
-        estaLejosDeLista(posSemaforos, sx, sz, 22)
+        estaLejosDeLista(posSemaforosTodos, sx, sz, 20)
       ) {
-        // El brazo del semáforo (+X local) apunta hacia el centro de la calzada (-nx, -nz)
+        // Clasificar el eje de tránsito controlado por este semáforo (Norte-Sur o Este-Oeste)
+        const eje = Math.abs(tz) >= Math.abs(tx) ? 'NS' : 'EO';
         const rotSem = Math.atan2(nz, -nx);
-        posSemaforos.push({
+        const semObj = {
           x: sx,
-          y: alturaFn(sx, sz) + 0.39,
+          y: alturaFn(sx, sz) + 0.43,
           z: sz,
           rot: rotSem,
           esc: 1,
-        });
+        };
+        posSemaforosTodos.push(semObj);
+        if (eje === 'NS') posSemaforosNS.push(semObj);
+        else posSemaforosEO.push(semObj);
+        semaforosMeta.push({ x: px, z: pz, sx, sz, eje });
+      } else if (
+        posSenalesTodas.length < maxSenales &&
+        !sobreEdificio(sx, sz, 0.8) &&
+        !muyCercaDeCalzada(sx, sz, 0.15) &&
+        estaLejosDeLista(posSenalesTodas, sx, sz, 16) &&
+        estaLejosDeLista(posSemaforosTodos, sx, sz, 6)
+      ) {
+        // Señal vertical PARE o GIRO IZQUIERDA / DERECHA mirando hacia los vehículos que se acercan
+        const rs = hashCoordenada(sx * 1.17 + 3.1, sz * 0.89 - 2.3);
+        const senalObj = {
+          x: sx,
+          y: alturaFn(sx, sz) + 0.43,
+          z: sz,
+          rot: Math.atan2(-tx, -tz),
+          esc: 1,
+        };
+        posSenalesTodas.push(senalObj);
+        if (rs < 0.52) {
+          posSenalPare.push(senalObj);
+        } else if (rs < 0.76) {
+          posSenalGiroIzq.push(senalObj);
+        } else {
+          posSenalGiroDer.push(senalObj);
+        }
       }
     }
 
-    const pasoFarola = densUrb > 0.7 ? 38 : 56;
+    const pasoFarolaAvenida = densUrb > 0.7 ? 24 : 32;
+    const pasoFarolaLocal = densUrb > 0.7 ? 28 : 38;
+    const maxFarolas = densUrb > 0.7 ? 64 : 38;
     for (const [tipo, , pts] of datos.v || []) {
       if (tipo !== 'primaria' && tipo !== 'secundaria' && tipo !== 'terciaria' && tipo !== 'residencial') {
         continue;
       }
       const esAvenida = tipo === 'primaria' || tipo === 'secundaria' || tipo === 'terciaria';
-      const hw = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 0.95;
-      let acum = pasoFarola * 0.45;
+      const pasoFarola = esAvenida ? pasoFarolaAvenida : pasoFarolaLocal;
+      const hw = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 0.92;
+      const ladoPosteVia = hashCoordenada(pts[0][0] * 0.37, pts[0][1] * 0.53) > 0.5 ? 1 : -1;
+      let acum = pasoFarola * 0.35;
+      let ultimoPosteVia = null;
 
       for (let i = 0; i < pts.length - 1; i++) {
         const [x0, z0] = pts[i];
@@ -3630,13 +3919,37 @@ export function construirCelda3D(
         const nz = ux;
         const angBase = Math.atan2(-nz, nx);
 
-        // Sitios de repartidores a domicilio, paraderos, tótems neón, carretas ambulantes y vallas en calles
-        if (largo >= 14 && edificiosMeta.length >= 3) {
+        // Sitios de repartidores a domicilio, paraderos, tótems neón, carretas ambulantes, señales NO PARQUEAR y vallas
+        if (largo >= 12 && edificiosMeta.length >= 2) {
           const midX = (x0 + x1) * 0.5;
           const midZ = (z0 + z1) * 0.5;
           const rTramo = hashCoordenada(midX, midZ);
           const ladoInicial = rTramo > 0.5 ? 1 : -1;
           const offHub = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 1.42;
+
+          // Señales verticales NO PARQUEAR y GIRO en tramos urbanos
+          if (posSenalesTodas.length < maxSenales && rTramo < 0.44) {
+            const offSen = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 0.92;
+            const snx = x0 + dx * 0.32 + nx * offSen * -ladoPosteVia;
+            const snz = z0 + dz * 0.32 + nz * offSen * -ladoPosteVia;
+            if (
+              !sobreEdificio(snx, snz, 0.75) &&
+              !muyCercaDeCalzada(snx, snz, 0.14) &&
+              estaLejosDeLista(posSenalesTodas, snx, snz, 22)
+            ) {
+              const sObj = {
+                x: snx,
+                y: alturaFn(snx, snz) + 0.43,
+                z: snz,
+                rot: Math.atan2(-ux, -uz),
+                esc: 1,
+              };
+              posSenalesTodas.push(sObj);
+              if (rTramo < 0.24) posSenalNoParquear.push(sObj);
+              else if (rTramo < 0.34) posSenalGiroIzq.push(sObj);
+              else posSenalGiroDer.push(sObj);
+            }
+          }
 
           let hx = 0;
           let hz = 0;
@@ -3662,7 +3975,7 @@ export function construirCelda3D(
             ) {
               posDomicilios.push({
                 x: hx,
-                y: alturaFn(hx, hz) + 0.40,
+                y: alturaFn(hx, hz) + 0.42,
                 z: hz,
                 rot: rotHaciaCalle,
                 esc: 0.94,
@@ -3676,7 +3989,7 @@ export function construirCelda3D(
             ) {
               posCarretas.push({
                 x: hx,
-                y: alturaFn(hx, hz) + 0.40,
+                y: alturaFn(hx, hz) + 0.42,
                 z: hz,
                 rot: rotHaciaCalle,
                 esc: 1.0,
@@ -3691,7 +4004,7 @@ export function construirCelda3D(
             ) {
               posParaderos.push({
                 x: hx,
-                y: alturaFn(hx, hz) + 0.40,
+                y: alturaFn(hx, hz) + 0.42,
                 z: hz,
                 rot: rotHaciaCalle,
                 esc: 0.92,
@@ -3705,7 +4018,7 @@ export function construirCelda3D(
             ) {
               posTotems.push({
                 x: hx,
-                y: alturaFn(hx, hz) + 0.40,
+                y: alturaFn(hx, hz) + 0.42,
                 z: hz,
                 rot: rotHaciaCalle + Math.PI * 0.5,
                 esc: 0.92,
@@ -3730,11 +4043,10 @@ export function construirCelda3D(
                 estaLejosDeLista(posDomicilios, vx, vz, 14)
               ) {
                 const idxV = Math.floor(hashCoordenada(vx * 1.3, vz * 1.7) * 4) % 4;
-                // Orientar cara del tablero perpendicular al flujo vehicular (mirando al conductor)
                 const rotV = Math.atan2(ux, uz) + (ladoV > 0 ? 0.18 : -0.18);
                 const itemV = {
                   x: vx,
-                  y: alturaFn(vx, vz) + 0.36,
+                  y: alturaFn(vx, vz) + 0.39,
                   z: vz,
                   rot: rotV,
                   esc: 1,
@@ -3747,31 +4059,69 @@ export function construirCelda3D(
           }
         }
 
-        if (!esAvenida) continue;
-
+        // Faroles y postes con cables aéreos en TODAS las cuadras (avenidas y calles residenciales)
         let d = acum;
         while (d < largo) {
           const bx = x0 + ux * d;
           const bz = z0 + uz * d;
-          const lado = posFarolas.length % 2 === 0 ? 1 : -1;
-          const fx = bx + nx * hw * lado;
-          const fz = bz + nz * hw * lado;
-          if (!sobreEdificio(fx, fz, 0.9) && !muyCercaDeCalzada(fx, fz, 0.15) && posFarolas.length < 34) {
-            posFarolas.push({
+          const fx = bx + nx * hw * ladoPosteVia;
+          const fz = bz + nz * hw * ladoPosteVia;
+          if (
+            posFarolas.length < maxFarolas &&
+            !sobreEdificio(fx, fz, 0.82) &&
+            !muyCercaDeCalzada(fx, fz, 0.14) &&
+            estaLejosDeLista(posFarolas, fx, fz, 16)
+          ) {
+            const fy = alturaFn(fx, fz) + 0.42;
+            const poste = {
               x: fx,
-              y: alturaFn(fx, fz) + 0.38,
+              y: fy,
               z: fz,
-              rot: lado > 0 ? angBase + Math.PI : angBase,
+              rot: ladoPosteVia > 0 ? angBase + Math.PI : angBase,
               esc: 1,
-            });
+            };
+            posFarolas.push(poste);
+            farolesMeta.push({ x: fx, y: fy + 6.9, z: fz });
+            if (ultimoPosteVia) {
+              agregarCableEntrePostes(ultimoPosteVia, poste);
+            }
+            ultimoPosteVia = poste;
           }
+
+          // Árboles florecidos ornamentales en el andén opuesto de las avenidas y cuadras amplias
+          if (
+            posArboles.length < (densUrb > 0.6 ? 132 : 84) &&
+            hashCoordenada(bx * 0.71, bz * 0.89) < (esAvenida ? 0.56 : 0.30)
+          ) {
+            const axT = bx - nx * (hw + 0.85) * ladoPosteVia;
+            const azT = bz - nz * (hw + 0.85) * ladoPosteVia;
+            if (
+              !sobreEdificio(axT, azT, 2.2) &&
+              !muyCercaDeCalzada(axT, azT, 1.05) &&
+              estaLejosDeLista(posArboles, axT, azT, 9.5) &&
+              estaLejosDeLista(posFarolas, axT, azT, 3.2)
+            ) {
+              const ayT = alturaFn(axT, azT) + 0.41;
+              const arbObj = {
+                x: axT,
+                y: ayT,
+                z: azT,
+                esc: 0.74 + hashCoordenada(axT, azT) * 0.28,
+                rot: hashCoordenada(azT, axT) * Math.PI * 2,
+              };
+              posArboles.push(arbObj);
+              posAlcorques.push({ x: axT, y: ayT, z: azT, rot: arbObj.rot, esc: 1 });
+            }
+          }
+
           // Canecas ecológicas en andenes de avenidas principales
           if (
+            esAvenida &&
             posCanecas.length < 24 &&
             hashCoordenada(fx + 19, fz + 7) < 0.38
           ) {
-            const cnx = bx + nx * (hw + 0.35) * lado;
-            const cnz = bz + nz * (hw + 0.35) * lado;
+            const cnx = bx + nx * (hw + 0.35) * ladoPosteVia;
+            const cnz = bz + nz * (hw + 0.35) * ladoPosteVia;
             if (
               !sobreEdificio(cnx, cnz, 1.0) &&
               !muyCercaDeCalzada(cnx, cnz, 0.28) &&
@@ -3779,9 +4129,9 @@ export function construirCelda3D(
             ) {
               posCanecas.push({
                 x: cnx,
-                y: alturaFn(cnx, cnz) + 0.40,
+                y: alturaFn(cnx, cnz) + 0.43,
                 z: cnz,
-                rot: Math.atan2(-nx * lado, -nz * lado),
+                rot: Math.atan2(-nx * ladoPosteVia, -nz * ladoPosteVia),
                 esc: 0.92,
               });
             }
@@ -3791,8 +4141,8 @@ export function construirCelda3D(
             posHidrantes.length < 16 &&
             hashCoordenada(fx + 5, fz - 9) < 0.32
           ) {
-            const hix = bx - nx * (hw - 0.1) * lado;
-            const hiz = bz - nz * (hw - 0.1) * lado;
+            const hix = bx - nx * (hw - 0.1) * ladoPosteVia;
+            const hiz = bz - nz * (hw - 0.1) * ladoPosteVia;
             if (!sobreEdificio(hix, hiz, 0.7) && !muyCercaDeCalzada(hix, hiz, 0.12)) {
               posHidrantes.push({
                 x: hix,
@@ -3805,21 +4155,25 @@ export function construirCelda3D(
           }
           if (
             (tipo === 'primaria' || tipo === 'secundaria') &&
-            posArboles.length + posPalmas.length < 42 &&
+            posArboles.length + posPalmas.length < 62 &&
             hashCoordenada(bx, bz) < densUrb * 0.52
           ) {
-            const ax = bx - nx * (hw + 0.95) * lado;
-            const az = bz - nz * (hw + 0.95) * lado;
+            const ax = bx - nx * (hw + 0.95) * ladoPosteVia;
+            const az = bz - nz * (hw + 0.95) * ladoPosteVia;
             if (!sobreEdificio(ax, az, 2.3) && !muyCercaDeCalzada(ax, az, 0.6)) {
               const rA = hashCoordenada(ax, az);
-              const target = rA < 0.45 ? posPalmas : posArboles;
+              const target = rA < 0.42 ? posPalmas : posArboles;
+              const ay = alturaFn(ax, az) + 0.41;
               target.push({
                 x: ax,
-                y: alturaFn(ax, az) + 0.24,
+                y: ay,
                 z: az,
                 rot: rA * Math.PI * 2,
-                esc: 0.76 + rA * 0.32,
+                esc: 0.78 + rA * 0.32,
               });
+              if (target === posArboles) {
+                posAlcorques.push({ x: ax, y: ay, z: az, rot: rA * Math.PI * 2, esc: 1 });
+              }
             }
           }
           d += pasoFarola;
@@ -4152,46 +4506,49 @@ export function construirCelda3D(
                 }
               }
             }
-            if (posArboles.length + posPalmas.length > 96) break;
+            if (posArboles.length + posPalmas.length > (densUrb > 0.6 ? 148 : 102)) break;
           }
-          if (posArboles.length + posPalmas.length > 96) break;
+          if (posArboles.length + posPalmas.length > (densUrb > 0.6 ? 148 : 102)) break;
         }
       }
 
-      if (posArboles.length + posPalmas.length < 56) {
-        for (let i = 0; i < (datos.m || []).length && posArboles.length < 58; i++) {
+      if (posArboles.length + posPalmas.length < 88) {
+        for (let i = 0; i < (datos.m || []).length && posArboles.length < 88; i++) {
           const anillo = datos.m[i];
           const c = centroideAnillo(anillo);
           const r = hashCoordenada(c.x, c.z);
-          if (r > densArb * 0.52) continue;
+          if (r > densArb * 0.65) continue;
           if (!puntoEnAnillo(c.x, c.z, anillo)) continue;
           if (sobreEdificio(c.x, c.z, 2.0) || muyCercaDeCalzada(c.x, c.z, 1.0)) continue;
           const y = alturaFn(c.x, c.z) + 0.14;
-          if (r < 0.22) {
+          if (r < 0.20) {
             posPalmas.push({ x: c.x, y, z: c.z, esc: 0.85 + r * 0.5, rot: r * 9 });
           } else {
-            posArboles.push({ x: c.x, y, z: c.z, esc: 0.78 + r * 0.42, rot: r * 9 });
+            posArboles.push({ x: c.x, y, z: c.z, esc: 0.80 + r * 0.44, rot: r * 9 });
           }
         }
       }
     }
 
-    // Repartir copas de árboles entre samanes verdes y especies florecidas emblemáticas del Llano (72 % florecidos)
+    // Repartir copas de árboles entre samanes verdes y 4 especies florecidas emblemáticas (86 % florecidos)
     const posCopaVerde = [];
     const posCopaAraguaney = [];
     const posCopaOcobo = [];
     const posCopaAcacia = [];
+    const posCopaGuayacan = [];
     for (let i = 0; i < posArboles.length; i++) {
       const a = posArboles[i];
       const rf = hashCoordenada(a.x * 1.37 + 11.3, a.z * 1.19 - 7.1);
-      if (rf < 0.28) {
+      if (rf < 0.14) {
         posCopaVerde.push(a);
-      } else if (rf < 0.56) {
+      } else if (rf < 0.40) {
         posCopaAraguaney.push(a);
-      } else if (rf < 0.80) {
+      } else if (rf < 0.62) {
         posCopaOcobo.push(a);
-      } else {
+      } else if (rf < 0.80) {
         posCopaAcacia.push(a);
+      } else {
+        posCopaGuayacan.push(a);
       }
     }
 
@@ -4200,6 +4557,7 @@ export function construirCelda3D(
     montarInstanciado(grupo, geoFlora.copaAraguaney, materiales.copaArbol, posCopaAraguaney, calidad.sombras, calidad.sombras);
     montarInstanciado(grupo, geoFlora.copaOcobo, materiales.copaArbol, posCopaOcobo, calidad.sombras, calidad.sombras);
     montarInstanciado(grupo, geoFlora.copaAcacia, materiales.copaArbol, posCopaAcacia, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupo, geoFlora.copaGuayacan, materiales.copaArbol, posCopaGuayacan, calidad.sombras, calidad.sombras);
     montarInstanciado(grupo, geoFlora.troncoPalma, materiales.troncoPalma, posPalmas, calidad.sombras, false);
     montarInstanciado(grupo, geoFlora.copaPalma, materiales.copaPalma, posPalmas, calidad.sombras, false);
 
@@ -4213,9 +4571,20 @@ export function construirCelda3D(
     montarInstanciado(grupo, geoFlora.vallaPanel, materiales.valla2, posVallas[2], false, false);
     montarInstanciado(grupo, geoFlora.vallaPanel, materiales.valla3, posVallas[3], false, false);
 
-    // Mobiliario urbano, parques infantiles, jardineras florales y carretas ambulantes en grupoDetalle
+    // Alumbrado público en todas las cuadras: postes, luminarias, halos cálidos nocturnos en el suelo y tendido aéreo de cables
     montarInstanciado(grupoDetalle, geoFlora.posteFarola, materiales.posteMetal, posFarolas, calidad.sombras, false);
     montarInstanciado(grupoDetalle, geoFlora.cabezaFarola, materiales.luminaria, posFarolas, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.haloFarola, materiales.luzFarolaSuelo, posFarolas, false, false);
+    if (posCables.length >= 6) {
+      const geoCables = new THREE.BufferGeometry();
+      geoCables.setAttribute('position', new THREE.Float32BufferAttribute(posCables, 3));
+      const cablesMesh = new THREE.LineSegments(geoCables, materiales.cablePoste);
+      cablesMesh.frustumCulled = true;
+      grupoDetalle.add(cablesMesh);
+    }
+
+    // Mobiliario urbano, decoración floral de árboles, parques infantiles y carretas ambulantes
+    montarInstanciado(grupoDetalle, geoFlora.alcorqueArbol, materiales.mobiliarioColor, posAlcorques, false, calidad.sombras);
     montarInstanciado(grupoDetalle, geoFlora.bancaParque, materiales.mobiliarioColor, posBancas, calidad.sombras, calidad.sombras);
     montarInstanciado(grupoDetalle, geoFlora.sillaParque, materiales.mobiliarioColor, posSillas, calidad.sombras, calidad.sombras);
     montarInstanciado(grupoDetalle, geoFlora.parqueInfantil, materiales.mobiliarioColor, posInfantiles, calidad.sombras, calidad.sombras);
@@ -4228,8 +4597,23 @@ export function construirCelda3D(
 
     montarInstanciado(grupoDetalle, geoFlora.estacionDomicilios, materiales.mobiliarioColor, posDomicilios, calidad.sombras, calidad.sombras);
     montarInstanciado(grupoDetalle, geoFlora.letreroDomicilios, materiales.letreroDomicilios, posDomicilios, false, false);
-    montarInstanciado(grupoDetalle, geoFlora.semaforoPoste, materiales.mobiliarioColor, posSemaforos, calidad.sombras, false);
-    montarInstanciado(grupoDetalle, geoFlora.semaforoLuces, materiales.semaforoLuces, posSemaforos, false, false);
+
+    // Semáforos reales por eje NS / EO con luces funcionales independientes
+    montarInstanciado(grupoDetalle, geoFlora.semaforoPoste, materiales.mobiliarioColor, posSemaforosTodos, calidad.sombras, false);
+    montarInstanciado(grupoDetalle, geoFlora.semaforoLuzRoja, materiales.semaforoNSRojo, posSemaforosNS, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.semaforoLuzAmarilla, materiales.semaforoNSAmarillo, posSemaforosNS, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.semaforoLuzVerde, materiales.semaforoNSVerde, posSemaforosNS, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.semaforoLuzRoja, materiales.semaforoEORojo, posSemaforosEO, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.semaforoLuzAmarilla, materiales.semaforoEOAmarillo, posSemaforosEO, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.semaforoLuzVerde, materiales.semaforoEOVerde, posSemaforosEO, false, false);
+
+    // Señalización vertical colombiana (PARE, No Parquear, Giro a la izquierda, Giro a la derecha)
+    montarInstanciado(grupoDetalle, geoFlora.posteSenal, materiales.mobiliarioColor, posSenalesTodas, calidad.sombras, false);
+    montarInstanciado(grupoDetalle, geoFlora.placaSenal, materiales.senalPare, posSenalPare, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.placaSenal, materiales.senalNoParquear, posSenalNoParquear, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.placaSenal, materiales.senalGiroIzq, posSenalGiroIzq, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.placaSenal, materiales.senalGiroDer, posSenalGiroDer, false, false);
+
     montarInstanciado(grupoDetalle, geoFlora.paraderoBus, materiales.mobiliarioColor, posParaderos, calidad.sombras, calidad.sombras);
     montarInstanciado(grupoDetalle, geoFlora.terrazaSombrilla, materiales.mobiliarioColor, posTerrazas, calidad.sombras, calidad.sombras);
     montarInstanciado(grupoDetalle, geoFlora.totemBase, materiales.mobiliarioColor, posTotems, calidad.sombras, false);
@@ -4271,6 +4655,8 @@ export function construirCelda3D(
     edificios: edificiosMeta,
     vias: datos.v || [],
     parques: datos.a || [],
+    semaforos: semaforosMeta,
+    faroles: farolesMeta,
     etiquetas,
   };
 }
@@ -4278,7 +4664,7 @@ export function construirCelda3D(
 export function disponerCelda3D(celdaObj) {
   if (!celdaObj || !celdaObj.grupo) return;
   celdaObj.grupo.traverse((obj) => {
-    if (obj.isMesh && !obj.isInstancedMesh && obj.geometry) {
+    if ((obj.isMesh && !obj.isInstancedMesh || obj.isLineSegments) && obj.geometry) {
       obj.geometry.dispose();
     }
     if (obj.isSprite && obj.material) {

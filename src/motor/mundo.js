@@ -56,6 +56,12 @@ export class Mundo3D {
     this.onPrimeraCelda = null;
     this._notificoPrimera = false;
     this.versionCeldas = 0;
+
+    // Semáforos funcionales por ejes NS / EO (ciclo realista de 20 s)
+    this.estadoSemaforoNS = 'verde';
+    this.estadoSemaforoEO = 'rojo';
+    this._faseSemaforoActual = '';
+    this._nivelNocheActual = 0;
   }
 
   establecerEntorno(envMap) {
@@ -90,34 +96,137 @@ export class Mundo3D {
     }
   }
 
-  establecerAmbienteLuz(amb) {
-    this._ultimoAmbiente = amb;
-    if (!this.materiales || !amb) return;
+  establecerNivelNoche(nivelNoche, luzFarola = null, luzNeon = null, luzVentana = null) {
+    const n = THREE.MathUtils.clamp(nivelNoche, 0, 1);
+    this._nivelNocheActual = n;
+    if (!this.materiales) return;
+
+    const intFarola = luzFarola !== null ? luzFarola : THREE.MathUtils.lerp(0.08, 3.85, Math.pow(n, 0.72));
+    const intNeon = luzNeon !== null ? luzNeon : THREE.MathUtils.lerp(0.32, 3.2, Math.pow(n, 0.8));
+    const intVentana = luzVentana !== null ? luzVentana : THREE.MathUtils.lerp(0.0, 0.56, Math.pow(n, 0.9));
+
     if (this.materiales.luminaria) {
-      this.materiales.luminaria.emissiveIntensity = amb.luzFarola ?? 0.08;
+      this.materiales.luminaria.emissiveIntensity = intFarola;
     }
-    const neon = amb.luzNeon ?? 0.35;
+    if (this.materiales.luzFarolaSuelo) {
+      const opHalo = n > 0.08 ? THREE.MathUtils.clamp((n - 0.08) / 0.92, 0, 1) * 0.84 : 0.0;
+      this.materiales.luzFarolaSuelo.opacity = opHalo;
+      this.materiales.luzFarolaSuelo.visible = opHalo > 0.01;
+    }
     if (this.materiales.letreroDomicilios) {
-      this.materiales.letreroDomicilios.emissiveIntensity = neon;
+      this.materiales.letreroDomicilios.emissiveIntensity = intNeon;
     }
     if (this.materiales.totemNeon) {
-      this.materiales.totemNeon.emissiveIntensity = neon * 1.05;
+      this.materiales.totemNeon.emissiveIntensity = intNeon * 1.05;
     }
     for (const kv of ['valla0', 'valla1', 'valla2', 'valla3']) {
       if (this.materiales[kv]) {
-        this.materiales[kv].emissiveIntensity = neon * 0.85;
+        this.materiales[kv].emissiveIntensity = intNeon * 0.85;
       }
     }
-    const vent = amb.luzVentana ?? 0.0;
     if (this.materiales.fachadaComercio) {
-      this.materiales.fachadaComercio.emissiveIntensity = vent * 1.15;
+      this.materiales.fachadaComercio.emissiveIntensity = intVentana * 1.18;
     }
     if (this.materiales.fachadaVivienda) {
-      this.materiales.fachadaVivienda.emissiveIntensity = vent * 0.65;
+      this.materiales.fachadaVivienda.emissiveIntensity = intVentana * 0.70;
     }
     if (this.materiales.fachadaEquipamiento) {
-      this.materiales.fachadaEquipamiento.emissiveIntensity = vent * 0.85;
+      this.materiales.fachadaEquipamiento.emissiveIntensity = intVentana * 0.88;
     }
+  }
+
+  establecerAmbienteLuz(amb) {
+    this._ultimoAmbiente = amb;
+    if (!this.materiales || !amb) return;
+    const nivel = amb.esNoche ?? 0.0;
+    // En atardecer ya se empiezan a encender los faroles con un halo cálido parcial
+    const nivelFaroles = amb.id === 'atardecer' ? Math.max(nivel, 0.42) : nivel;
+    this.establecerNivelNoche(
+      nivelFaroles,
+      amb.luzFarola ?? 0.08,
+      amb.luzNeon ?? 0.35,
+      amb.luzVentana ?? 0.0
+    );
+  }
+
+  actualizarSemaforos(tiempoSeg) {
+    const t = ((tiempoSeg % 20) + 20) % 20;
+    let ns = 'verde';
+    let eo = 'rojo';
+    if (t < 8.5) {
+      ns = 'verde';
+      eo = 'rojo';
+    } else if (t < 10.5) {
+      ns = 'amarillo';
+      eo = 'rojo';
+    } else if (t < 18.5) {
+      ns = 'rojo';
+      eo = 'verde';
+    } else {
+      ns = 'rojo';
+      eo = 'amarillo';
+    }
+    this.estadoSemaforoNS = ns;
+    this.estadoSemaforoEO = eo;
+
+    const clave = `${ns}_${eo}`;
+    if (clave === this._faseSemaforoActual || !this.materiales) return;
+    this._faseSemaforoActual = clave;
+
+    const enc = 4.2;
+    const apa = 0.05;
+    if (this.materiales.semaforoNSRojo) {
+      this.materiales.semaforoNSRojo.emissiveIntensity = ns === 'rojo' ? enc : apa;
+      this.materiales.semaforoNSAmarillo.emissiveIntensity = ns === 'amarillo' ? enc : apa;
+      this.materiales.semaforoNSVerde.emissiveIntensity = ns === 'verde' ? enc : apa;
+      this.materiales.semaforoEORojo.emissiveIntensity = eo === 'rojo' ? enc : apa;
+      this.materiales.semaforoEOAmarillo.emissiveIntensity = eo === 'amarillo' ? enc : apa;
+      this.materiales.semaforoEOVerde.emissiveIntensity = eo === 'verde' ? enc : apa;
+    }
+  }
+
+  estadoSemaforoEn(x, z, ux, uz) {
+    const cercanas = this._celdasCercanas(x, z, 1);
+    const ejeVeh = Math.abs(uz) >= Math.abs(ux) ? 'NS' : 'EO';
+    for (let i = 0; i < cercanas.length; i++) {
+      const sems = cercanas[i].semaforos;
+      if (!sems || sems.length === 0) continue;
+      for (let j = 0; j < sems.length; j++) {
+        const sem = sems[j];
+        if (sem.eje !== ejeVeh) continue;
+        const dx = sem.x - x;
+        const dz = sem.z - z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 15 * 15) continue;
+        const avance = dx * ux + dz * uz;
+        if (avance < 1.8 || avance > 13.5) continue;
+        const lat = Math.abs(-dx * uz + dz * ux);
+        if (lat < 6.4) {
+          return sem.eje === 'NS' ? this.estadoSemaforoNS : this.estadoSemaforoEO;
+        }
+      }
+    }
+    return null;
+  }
+
+  buscarFarolesCercanos(x, z, maxCount = 4, radioMax = 58) {
+    const cercanas = this._celdasCercanas(x, z, 1);
+    const r2Max = radioMax * radioMax;
+    const lista = [];
+    for (let i = 0; i < cercanas.length; i++) {
+      const faroles = cercanas[i].faroles;
+      if (!faroles || faroles.length === 0) continue;
+      for (let j = 0; j < faroles.length; j++) {
+        const f = faroles[j];
+        const d2 = (f.x - x) ** 2 + (f.z - z) ** 2;
+        if (d2 <= r2Max) {
+          lista.push({ x: f.x, y: f.y, z: f.z, d2 });
+        }
+      }
+    }
+    if (lista.length <= maxCount) return lista;
+    lista.sort((a, b) => a.d2 - b.d2);
+    return lista.slice(0, maxCount);
   }
 
   configurarMunicipio(manifest) {
@@ -140,6 +249,7 @@ export class Mundo3D {
       this.calidad.densidadUrbana !== nuevaCalidad.densidadUrbana;
 
     const luzActual = this.materiales?.luminaria?.emissiveIntensity ?? 0.08;
+    const nivelNochePrev = this._nivelNocheActual;
     this.calidad = nuevaCalidad;
 
     if (requiereReconstruir) {
@@ -150,10 +260,11 @@ export class Mundo3D {
         this.calidad,
         this.envMap
       );
+      this._faseSemaforoActual = '';
       if (this._ultimoAmbiente) {
         this.establecerAmbienteLuz(this._ultimoAmbiente);
       } else {
-        this.establecerLuzFarolas(luzActual);
+        this.establecerNivelNoche(nivelNochePrev, luzActual);
       }
 
       // Reconstruir mallas de las celdas ya cargadas en memoria

@@ -315,6 +315,24 @@ function crearAsfaltoBase(ctx, w, h, oscuro, seed) {
   }
 }
 
+function dibujarFlechaCarril(ctx, cx, cy, escala, haciaArriba = true) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (!haciaArriba) ctx.rotate(Math.PI);
+  ctx.fillStyle = 'rgba(244, 240, 230, 0.78)';
+  ctx.beginPath();
+  ctx.moveTo(0, -68 * escala);
+  ctx.lineTo(28 * escala, -18 * escala);
+  ctx.lineTo(11 * escala, -18 * escala);
+  ctx.lineTo(11 * escala, 66 * escala);
+  ctx.lineTo(-11 * escala, 66 * escala);
+  ctx.lineTo(-11 * escala, -18 * escala);
+  ctx.lineTo(-28 * escala, -18 * escala);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function texturaAsfaltoPrincipal(anisotropia) {
   const mapa = crearCanvasTex(
     1024,
@@ -322,25 +340,29 @@ function texturaAsfaltoPrincipal(anisotropia) {
     (ctx, w, h) => {
       crearAsfaltoBase(ctx, w, h, true, 201);
 
-      // Cuneta de concreto junto al sardinel
-      ctx.fillStyle = '#8d887d';
-      ctx.fillRect(0, 0, 30, h);
-      ctx.fillRect(w - 30, 0, 30, h);
-      ctx.fillStyle = 'rgba(20, 22, 26, 0.35)';
-      ctx.fillRect(30, 0, 6, h);
-      ctx.fillRect(w - 36, 0, 6, h);
+      // Cuneta de concreto clara junto al sardinel (separa con nitidez la vía del andén)
+      ctx.fillStyle = '#a29b8e';
+      ctx.fillRect(0, 0, 34, h);
+      ctx.fillRect(w - 34, 0, 34, h);
+      ctx.fillStyle = 'rgba(16, 18, 22, 0.42)';
+      ctx.fillRect(34, 0, 7, h);
+      ctx.fillRect(w - 41, 0, 7, h);
 
-      // Líneas blancas continuas de berma
-      ctx.fillStyle = '#ece8dc';
-      ctx.fillRect(52, 0, 14, h);
-      ctx.fillRect(w - 66, 0, 14, h);
+      // Líneas blancas continuas de borde de calzada (alta visibilidad)
+      ctx.fillStyle = '#f5f2e8';
+      ctx.fillRect(54, 0, 18, h);
+      ctx.fillRect(w - 72, 0, 18, h);
 
-      // Demarcación central amarilla colombiana (doble eje: continua + segmentada)
-      ctx.fillStyle = '#f0be3d';
-      ctx.fillRect(w / 2 - 15, 0, 10, h);
-      for (let y = 28; y < h; y += 170) {
-        ctx.fillRect(w / 2 + 5, y, 10, 98);
+      // Doble eje central amarillo colombiano (continua + segmentada con tachas reflectivas)
+      ctx.fillStyle = '#f6c338';
+      ctx.fillRect(w / 2 - 18, 0, 13, h);
+      for (let y = 20; y < h; y += 164) {
+        ctx.fillRect(w / 2 + 5, y, 13, 102);
       }
+
+      // Flechas direccionales blancas por carril
+      dibujarFlechaCarril(ctx, w * 0.27, h * 0.50, 0.92, false);
+      dibujarFlechaCarril(ctx, w * 0.73, h * 0.50, 0.92, true);
     },
     { anisotropia }
   );
@@ -372,23 +394,27 @@ function texturaAsfaltoLocal(anisotropia) {
       crearAsfaltoBase(ctx, w, h, false, 211);
 
       // Cuneta lateral de drenaje junto al bordillo
-      ctx.fillStyle = '#979184';
-      ctx.fillRect(0, 0, 26, h);
-      ctx.fillRect(w - 26, 0, 26, h);
-      ctx.fillStyle = 'rgba(18, 20, 24, 0.28)';
-      ctx.fillRect(26, 0, 5, h);
-      ctx.fillRect(w - 31, 0, 5, h);
+      ctx.fillStyle = '#a59e90';
+      ctx.fillRect(0, 0, 30, h);
+      ctx.fillRect(w - 30, 0, 30, h);
+      ctx.fillStyle = 'rgba(18, 20, 24, 0.36)';
+      ctx.fillRect(30, 0, 6, h);
+      ctx.fillRect(w - 36, 0, 6, h);
 
-      // Líneas laterales discretas
-      ctx.fillStyle = 'rgba(236, 232, 222, 0.62)';
-      ctx.fillRect(42, 0, 9, h);
-      ctx.fillRect(w - 51, 0, 9, h);
+      // Líneas laterales blancas nítidas
+      ctx.fillStyle = 'rgba(244, 240, 230, 0.86)';
+      ctx.fillRect(46, 0, 14, h);
+      ctx.fillRect(w - 60, 0, 14, h);
 
-      // Guía central blanca discontinua
-      ctx.fillStyle = 'rgba(240, 236, 226, 0.72)';
-      for (let y = 36; y < h; y += 204) {
-        ctx.fillRect(w / 2 - 5, y, 10, 96);
+      // Guía central blanca discontinua bien demarcada
+      ctx.fillStyle = 'rgba(246, 242, 232, 0.88)';
+      for (let y = 26; y < h; y += 188) {
+        ctx.fillRect(w / 2 - 7, y, 14, 102);
       }
+
+      // Flechas discretas de sentido de carril
+      dibujarFlechaCarril(ctx, w * 0.28, h * 0.26, 0.72, false);
+      dibujarFlechaCarril(ctx, w * 0.72, h * 0.74, 0.72, true);
     },
     { anisotropia }
   );
@@ -1848,6 +1874,139 @@ function texturaRelieveMobiliario(anisotropia) {
   );
 }
 
+/**
+ * Señales verticales reglamentarias colombianas (Manual de Señalización Vial) en 256x256.
+ */
+function texturaSenalVial(tipo, anisotropia) {
+  return crearCanvasTex(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+
+      if (tipo === 'pare') {
+        // Octágono reglamentario rojo PARE con borde blanco
+        const trazarOctagono = (rad) => {
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const a = ((i + 0.5) * Math.PI) / 4;
+            const px = cx + Math.cos(a) * rad;
+            const py = cy + Math.sin(a) * rad;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        };
+        trazarOctagono(122);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        trazarOctagono(112);
+        ctx.fillStyle = '#d41d24';
+        ctx.fill();
+        trazarOctagono(102);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 72px system-ui, -apple-system, "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PARE', cx, cy + 4);
+      } else if (tipo === 'no_parquear') {
+        // Circular reglamentaria SR-28: Prohibido Parquear (anillo rojo, P negra, diagonal roja)
+        ctx.beginPath();
+        ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 24;
+        ctx.strokeStyle = '#d41d24';
+        ctx.stroke();
+
+        ctx.fillStyle = '#14181e';
+        ctx.font = '900 132px system-ui, -apple-system, "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('P', cx + 4, cy + 8);
+
+        ctx.strokeStyle = '#d41d24';
+        ctx.lineWidth = 22;
+        ctx.beginPath();
+        ctx.moveTo(cx - 76, cy - 76);
+        ctx.lineTo(cx + 76, cy + 76);
+        ctx.stroke();
+      } else {
+        // Reglamentaria azul/blanca: Giro obligatorio/permitido a la izquierda o derecha
+        const esIzq = tipo === 'giro_izq';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+        ctx.fillStyle = '#1562b8';
+        ctx.fill();
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (!esIzq) ctx.scale(-1, 1);
+
+        // Flecha curva blanca gruesa apuntando hacia la izquierda
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 28;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(30, 74);
+        ctx.lineTo(30, 8);
+        ctx.quadraticCurveTo(30, -32, -10, -32);
+        ctx.lineTo(-42, -32);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-78, -32);
+        ctx.lineTo(-26, -68);
+        ctx.lineTo(-26, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    },
+    {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      anisotropia: Math.min(4, anisotropia),
+    }
+  );
+}
+
+/**
+ * Halo radial cálido que proyectan los faroles sobre andenes y vías al caer la noche.
+ */
+function texturaLuzFarolaSuelo() {
+  return crearCanvasTex(
+    256,
+    256,
+    (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h);
+      const g = ctx.createRadialGradient(w * 0.5, h * 0.5, 4, w * 0.5, h * 0.5, w * 0.5);
+      g.addColorStop(0.0, 'rgba(255, 224, 146, 0.92)');
+      g.addColorStop(0.28, 'rgba(255, 198, 108, 0.56)');
+      g.addColorStop(0.62, 'rgba(255, 174, 78, 0.20)');
+      g.addColorStop(1.0, 'rgba(255, 160, 60, 0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    },
+    {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      anisotropia: 1,
+    }
+  );
+}
+
 export function crearBancoTexturas(anisotropia = 8) {
   const terr = texturaTerreno(anisotropia);
   const pasto = texturaPastoParque(anisotropia);
@@ -1871,6 +2030,11 @@ export function crearBancoTexturas(anisotropia = 8) {
     valla1: texturaVallaPublicitaria(1, anisotropia),
     valla2: texturaVallaPublicitaria(2, anisotropia),
     valla3: texturaVallaPublicitaria(3, anisotropia),
+    senalPare: texturaSenalVial('pare', anisotropia),
+    senalNoParquear: texturaSenalVial('no_parquear', anisotropia),
+    senalGiroIzq: texturaSenalVial('giro_izq', anisotropia),
+    senalGiroDer: texturaSenalVial('giro_der', anisotropia),
+    luzFarolaSuelo: texturaLuzFarolaSuelo(),
     telaElegante: texturaTelaElegante(anisotropia),
     telaRelieve: texturaTelaRelieve(anisotropia),
     pelajeOrganico: texturaPelajeOrganico(anisotropia),

@@ -87,6 +87,14 @@
           >
             Sonido
           </button>
+          <button
+            id="btn-ambiente-movil"
+            type="button"
+            class="btn-hud solo-movil"
+            title="Cambiar entre Día, Atardecer, Noche y Ciclo automático"
+          >
+            Día
+          </button>
         </div>
 
         <div class="hud-grupo-der solo-escritorio">
@@ -95,6 +103,7 @@
             <button type="button" class="btn-seg" data-ambiente="manana" aria-pressed="false">Mañana</button>
             <button type="button" class="btn-seg" data-ambiente="atardecer" aria-pressed="false">Atardecer</button>
             <button type="button" class="btn-seg" data-ambiente="noche" aria-pressed="false">Noche</button>
+            <button type="button" class="btn-seg" data-ambiente="ciclo" aria-pressed="false">Ciclo</button>
           </div>
           <div class="selector-calidad" role="group" aria-label="Calidad gráfica">
             <button type="button" class="btn-seg" data-calidad="bajo" aria-pressed="false">Bajo</button>
@@ -198,14 +207,26 @@
           aria-valuemax="100"
           aria-valuenow="0"
         >
-          <svg id="timon-svg" class="timon-svg" viewBox="0 0 100 100" aria-hidden="true">
-            <circle cx="50" cy="50" r="41" fill="none" stroke="#182026" stroke-width="11" />
-            <circle cx="50" cy="50" r="41" fill="none" stroke="#36424a" stroke-width="6.5" />
-            <path d="M44 9 A41 41 0 0 1 56 9" fill="none" stroke="#e5b342" stroke-width="5.5" stroke-linecap="round" />
-            <path d="M16 54 L41 50 L59 50 L84 54" fill="none" stroke="#242e35" stroke-width="8" stroke-linecap="round" />
-            <path d="M50 56 L50 88" fill="none" stroke="#242e35" stroke-width="9" stroke-linecap="round" />
-            <circle cx="50" cy="52" r="14" fill="#171f24" stroke="#d8ad45" stroke-width="2.4" />
-            <circle cx="50" cy="52" r="5" fill="#e5b342" />
+          <span class="timon-flecha timon-flecha-izq" aria-hidden="true">◀</span>
+          <span class="timon-flecha timon-flecha-der" aria-hidden="true">▶</span>
+          <svg id="timon-svg" class="timon-svg" viewBox="0 0 120 120" aria-hidden="true">
+            <!-- Aro grueso de cuero exterior con sombra y agarres laterales -->
+            <circle cx="60" cy="60" r="49" fill="none" stroke="#0c1216" stroke-width="15" />
+            <circle cx="60" cy="60" r="49" fill="none" stroke="#26313a" stroke-width="11" />
+            <circle cx="60" cy="60" r="49" fill="none" stroke="#465460" stroke-width="3.2" stroke-dasharray="22 18" />
+            <!-- Empuñaduras ergonómicas a las 9 y 3 en punto -->
+            <path d="M 12 46 A 49 49 0 0 0 12 74" fill="none" stroke="#161e24" stroke-width="14.5" stroke-linecap="round" />
+            <path d="M 108 46 A 49 49 0 0 1 108 74" fill="none" stroke="#161e24" stroke-width="14.5" stroke-linecap="round" />
+            <!-- Marca superior dorada de centrado (12 en punto) -->
+            <path d="M 52 11.7 A 49 49 0 0 1 68 11.7" fill="none" stroke="#f2be3d" stroke-width="9" stroke-linecap="round" />
+            <!-- 3 radios deportivos metálicos -->
+            <path d="M 16 58 L 46 56 L 46 66 L 18 68 Z" fill="#596875" stroke="#151d23" stroke-width="2" />
+            <path d="M 104 58 L 74 56 L 74 66 L 102 68 Z" fill="#596875" stroke="#151d23" stroke-width="2" />
+            <path d="M 52 72 L 68 72 L 65 106 L 55 106 Z" fill="#4c5b67" stroke="#151d23" stroke-width="2" />
+            <!-- Centro de bocina y emblema -->
+            <circle cx="60" cy="62" r="19" fill="#182026" stroke="#e5b342" stroke-width="2.6" />
+            <circle cx="60" cy="62" r="12" fill="#232f37" stroke="#7d8f9e" stroke-width="1.2" />
+            <circle cx="60" cy="62" r="5" fill="#e5b342" />
           </svg>
           <span class="timon-etiqueta">Timón</span>
         </div>

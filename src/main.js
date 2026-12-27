@@ -14,6 +14,7 @@ const dom = {
   hudNombreCiudad: document.getElementById('hud-nombre-ciudad'),
   btnModo: document.getElementById('btn-modo'),
   btnSonido: document.getElementById('btn-sonido'),
+  btnAmbienteMovil: document.getElementById('btn-ambiente-movil'),
   botonesCalidad: Array.from(document.querySelectorAll('[data-calidad]')),
   botonesAmbiente: Array.from(document.querySelectorAll('[data-ambiente]')),
   btnAyuda: document.getElementById('btn-ayuda'),

@@ -10,17 +10,36 @@ export class SistemaSonido {
     this.habilitado = true;
     this._desbloqueado = false;
 
-    // Nodos continuos del motor
-    this._oscA = null;
-    this._oscB = null;
-    this._filtroMotor = null;
+    // Cadena de motor 4 tiempos realista (subgrave + cuerpo saturado suave + escape de ruido marrón)
+    this._oscSub = null;
+    this._oscCuerpo = null;
+    this._oscArm = null;
+    this._oscPulso = null;
+    this._escapeSrc = null;
+    this._gainSub = null;
+    this._gainCuerpo = null;
+    this._gainArm = null;
+    this._gainEscape = null;
+    this._gainPulso = null;
+    this._filtroEscape = null;
+    this._filtroMotorA = null;
+    this._filtroMotorB = null;
     this._gananciaMotor = null;
     this._bufferRuido = null;
+    this._bufferMarron = null;
 
     // Control de ritmo de pasos y cooldown de bocina/freno
     this._acumPaso = 0;
     this._ultimoFreno = 0;
     this._ultimaBocinaTrafico = 0;
+  }
+
+  get activo() {
+    return this.habilitado;
+  }
+
+  establecerActivo(activo) {
+    this.establecerHabilitado(activo);
   }
 
   desbloquear() {
@@ -31,9 +50,9 @@ export class SistemaSonido {
       try {
         this.ctx = new AudioCtx();
         this.master = this.ctx.createGain();
-        this.master.gain.value = this.habilitado ? 0.42 : 0.0;
+        this.master.gain.value = this.habilitado ? 0.46 : 0.0;
         this.master.connect(this.ctx.destination);
-        this._crearBufferRuido();
+        this._crearBuffersRuido();
         this._iniciarMotorContinuo();
       } catch {
         this.ctx = null;
@@ -49,7 +68,7 @@ export class SistemaSonido {
   establecerHabilitado(activo) {
     this.habilitado = Boolean(activo);
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.habilitado ? 0.42 : 0.0, this.ctx.currentTime, 0.04);
+      this.master.gain.setTargetAtTime(this.habilitado ? 0.46 : 0.0, this.ctx.currentTime, 0.04);
     }
   }
 
@@ -59,99 +78,210 @@ export class SistemaSonido {
     return this.habilitado;
   }
 
-  _crearBufferRuido() {
+  _crearBuffersRuido() {
     if (!this.ctx) return;
-    const len = this.ctx.sampleRate * 1.0;
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const sr = this.ctx.sampleRate;
+    const len = sr * 1.5;
+
+    // Ruido blanco para pasos, frenos y cierre de puerta
+    const buf = this.ctx.createBuffer(1, len, sr);
     const data = buf.getChannelData(0);
     for (let i = 0; i < len; i++) {
       data[i] = Math.random() * 2 - 1;
     }
     this._bufferRuido = buf;
+
+    // Ruido marrón profundo (-6 dB/oct) para ronquido realista del exosto/escape del motor
+    const bufM = this.ctx.createBuffer(1, len, sr);
+    const dm = bufM.getChannelData(0);
+    let ult = 0;
+    for (let i = 0; i < len; i++) {
+      const blanco = Math.random() * 2 - 1;
+      ult = (ult + 0.035 * blanco) / 1.035;
+      dm[i] = Math.max(-1, Math.min(1, ult * 3.8));
+    }
+    this._bufferMarron = bufM;
+  }
+
+  _crearCurvaSaturacionCalida() {
+    const n = 512;
+    const curva = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = (i * 2) / n - 1;
+      // Saturación suave tipo tubo de escape (sin armónicos estridentes de zumbido)
+      curva[i] = Math.tanh(x * 1.85);
+    }
+    return curva;
   }
 
   _iniciarMotorContinuo() {
     if (!this.ctx || !this.master) return;
-    const oscA = this.ctx.createOscillator();
-    const oscB = this.ctx.createOscillator();
-    const filtro = this.ctx.createBiquadFilter();
+
+    const oscSub = this.ctx.createOscillator();
+    const oscCuerpo = this.ctx.createOscillator();
+    const oscArm = this.ctx.createOscillator();
+    const oscPulso = this.ctx.createOscillator();
+
+    oscSub.type = 'sine';
+    oscCuerpo.type = 'triangle';
+    oscArm.type = 'sine';
+    oscPulso.type = 'sine';
+
+    oscSub.frequency.value = 30;
+    oscCuerpo.frequency.value = 60;
+    oscArm.frequency.value = 90;
+    oscPulso.frequency.value = 14;
+
+    const gainSub = this.ctx.createGain();
+    const gainCuerpo = this.ctx.createGain();
+    const gainArm = this.ctx.createGain();
+    gainSub.gain.value = 0.56;
+    gainCuerpo.gain.value = 0.34;
+    gainArm.gain.value = 0.09;
+
+    const saturador = this.ctx.createWaveShaper();
+    saturador.curve = this._crearCurvaSaturacionCalida();
+    saturador.oversample = '2x';
+
+    // Escape grave con modulación rítmica por explosión de cilindros
+    const escapeSrc = this.ctx.createBufferSource();
+    escapeSrc.buffer = this._bufferMarron;
+    escapeSrc.loop = true;
+
+    const filtroEscape = this.ctx.createBiquadFilter();
+    filtroEscape.type = 'bandpass';
+    filtroEscape.frequency.value = 115;
+    filtroEscape.Q.value = 0.9;
+
+    const gainEscape = this.ctx.createGain();
+    gainEscape.gain.value = 0.42;
+
+    const gainPulso = this.ctx.createGain();
+    gainPulso.gain.value = 0.16;
+
+    // Doble etapa de filtro pasa-bajos (silenciador / mofle): elimina cualquier zumbido agudo tipo abeja
+    const filtroA = this.ctx.createBiquadFilter();
+    filtroA.type = 'lowpass';
+    filtroA.frequency.value = 165;
+    filtroA.Q.value = 0.85;
+
+    const filtroB = this.ctx.createBiquadFilter();
+    filtroB.type = 'lowpass';
+    filtroB.frequency.value = 260;
+    filtroB.Q.value = 0.7;
+
     const ganancia = this.ctx.createGain();
-
-    oscA.type = 'sawtooth';
-    oscB.type = 'triangle';
-    oscA.frequency.value = 54;
-    oscB.frequency.value = 108;
-
-    filtro.type = 'lowpass';
-    filtro.frequency.value = 220;
-    filtro.Q.value = 2.4;
-
     ganancia.gain.value = 0.0;
 
-    oscA.connect(filtro);
-    oscB.connect(filtro);
-    filtro.connect(ganancia);
+    oscSub.connect(gainSub);
+    oscCuerpo.connect(saturador);
+    saturador.connect(gainCuerpo);
+    oscArm.connect(gainArm);
+
+    gainSub.connect(filtroA);
+    gainCuerpo.connect(filtroA);
+    gainArm.connect(filtroA);
+
+    escapeSrc.connect(filtroEscape);
+    filtroEscape.connect(gainEscape);
+    oscPulso.connect(gainPulso);
+    gainPulso.connect(gainEscape.gain);
+    gainEscape.connect(filtroA);
+
+    filtroA.connect(filtroB);
+    filtroB.connect(ganancia);
     ganancia.connect(this.master);
 
-    oscA.start();
-    oscB.start();
+    oscSub.start();
+    oscCuerpo.start();
+    oscArm.start();
+    oscPulso.start();
+    escapeSrc.start();
 
-    this._oscA = oscA;
-    this._oscB = oscB;
-    this._filtroMotor = filtro;
+    this._oscSub = oscSub;
+    this._oscCuerpo = oscCuerpo;
+    this._oscArm = oscArm;
+    this._oscPulso = oscPulso;
+    this._escapeSrc = escapeSrc;
+    this._gainSub = gainSub;
+    this._gainCuerpo = gainCuerpo;
+    this._gainArm = gainArm;
+    this._gainEscape = gainEscape;
+    this._gainPulso = gainPulso;
+    this._filtroEscape = filtroEscape;
+    this._filtroMotorA = filtroA;
+    this._filtroMotorB = filtroB;
     this._gananciaMotor = ganancia;
   }
 
   /**
-   * Actualiza en tiempo real el tono, armónicos y volumen del motor según velocidad y acelerador.
+   * Actualiza en tiempo real el tono grave, cuerpo y escape del motor según velocidad y acelerador.
    */
   actualizarMotor(activo, velocidad, acelerando, perfil = 'auto') {
     if (!this.ctx || !this._gananciaMotor || !this.habilitado) return;
     const ahora = this.ctx.currentTime;
 
     if (!activo) {
-      this._gananciaMotor.gain.setTargetAtTime(0.0, ahora, 0.08);
+      this._gananciaMotor.gain.setTargetAtTime(0.0, ahora, 0.09);
       return;
     }
 
     const vAbs = Math.abs(velocidad);
     const maxV = perfil === 'avioneta' ? 36 : perfil === 'deportivo' ? 25 : 20;
-    const norm = Math.min(1.25, vAbs / Math.max(1, maxV));
+    const norm = Math.min(1.2, vAbs / Math.max(1, maxV));
 
-    // Simulación de cambios de marcha (1ª a 5ª) para que el motor suba y baje de RPM de forma realista
-    const marchaFrac = perfil === 'avioneta' ? norm : (norm * 4.2) % 1.0;
-    const rpm = Math.min(1.3, 0.22 + norm * 0.55 + marchaFrac * 0.36 + (acelerando ? 0.16 : 0));
+    // Simulación suave de 5 marchas con rango realista de 4 tiempos (ralentí grave -> aceleración profunda)
+    const marchaFrac = perfil === 'avioneta' ? norm : (norm * 4.5) % 1.0;
+    const rpm = Math.min(1.18, 0.08 + norm * 0.56 + marchaFrac * 0.34 + (acelerando ? 0.14 : 0));
 
-    let baseHz = 52;
-    let rangoHz = 115;
-    let volBase = 0.22;
+    let fBase = 29;
+    let fRango = 54;
+    let corteBase = 135;
+    let corteRango = 210;
+    let volBase = 0.42;
+
     if (perfil === 'camioneta' || perfil === 'furgon') {
-      baseHz = 40;
-      rangoHz = 82;
-      volBase = 0.25;
+      fBase = 24;
+      fRango = 42;
+      corteBase = 115;
+      corteRango = 165;
+      volBase = 0.46;
     } else if (perfil === 'deportivo') {
-      baseHz = 62;
-      rangoHz = 155;
-      volBase = 0.24;
+      fBase = 34;
+      fRango = 68;
+      corteBase = 155;
+      corteRango = 255;
+      volBase = 0.44;
     } else if (perfil === 'moto') {
-      baseHz = 84;
-      rangoHz = 185;
-      volBase = 0.20;
+      fBase = 44;
+      fRango = 74;
+      corteBase = 175;
+      corteRango = 245;
+      volBase = 0.34;
     } else if (perfil === 'avioneta') {
-      baseHz = 76;
-      rangoHz = 95;
-      volBase = 0.18;
+      fBase = 46;
+      fRango = 44;
+      corteBase = 185;
+      corteRango = 170;
+      volBase = 0.32;
     }
 
-    const freqA = baseHz + rpm * rangoHz;
-    const freqB = freqA * (perfil === 'moto' ? 1.5 : 2.02);
-    const corte = 180 + rpm * 680 + (acelerando ? 260 : 0);
-    const vol = volBase * (0.52 + rpm * 0.42 + (acelerando ? 0.18 : 0));
+    const f0 = fBase + rpm * fRango;
+    const corteA = corteBase + rpm * corteRango + (acelerando ? 75 : 0);
+    const corteB = corteA * 1.45;
+    const vol = volBase * (0.46 + rpm * 0.44 + (acelerando ? 0.18 : 0));
 
-    this._oscA.frequency.setTargetAtTime(freqA, ahora, 0.06);
-    this._oscB.frequency.setTargetAtTime(freqB, ahora, 0.06);
-    this._filtroMotor.frequency.setTargetAtTime(corte, ahora, 0.07);
-    this._gananciaMotor.gain.setTargetAtTime(vol, ahora, 0.08);
+    this._oscSub.frequency.setTargetAtTime(f0, ahora, 0.07);
+    this._oscCuerpo.frequency.setTargetAtTime(f0 * 2.0, ahora, 0.07);
+    this._oscArm.frequency.setTargetAtTime(f0 * 3.01, ahora, 0.07);
+    this._oscPulso.frequency.setTargetAtTime(Math.max(10, f0 * 0.48), ahora, 0.08);
+
+    this._gainArm.gain.setTargetAtTime(acelerando ? 0.14 : 0.06, ahora, 0.09);
+    this._gainEscape.gain.setTargetAtTime(acelerando ? 0.56 : 0.36, ahora, 0.08);
+    this._filtroEscape.frequency.setTargetAtTime(92 + rpm * 145 + (acelerando ? 55 : 0), ahora, 0.08);
+    this._filtroMotorA.frequency.setTargetAtTime(corteA, ahora, 0.08);
+    this._filtroMotorB.frequency.setTargetAtTime(corteB, ahora, 0.08);
+    this._gananciaMotor.gain.setTargetAtTime(vol, ahora, 0.09);
   }
 
   /**
@@ -263,7 +393,7 @@ export class SistemaSonido {
   }
 
   /**
-   * Arranque de ignición al encender un vehículo.
+   * Arranque de ignición realista al encender un vehículo (dos pulsos de arranque + encendido grave).
    */
   reproducirArranque() {
     this.desbloquear();
@@ -271,28 +401,40 @@ export class SistemaSonido {
     const ahora = this.ctx.currentTime;
 
     const osc = this.ctx.createOscillator();
+    const oscSub = this.ctx.createOscillator();
     const filt = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(58, ahora);
-    osc.frequency.linearRampToValueAtTime(92, ahora + 0.12);
-    osc.frequency.linearRampToValueAtTime(68, ahora + 0.22);
-    osc.frequency.linearRampToValueAtTime(132, ahora + 0.34);
-    osc.frequency.exponentialRampToValueAtTime(66, ahora + 0.52);
+    osc.type = 'triangle';
+    oscSub.type = 'sine';
+
+    osc.frequency.setValueAtTime(42, ahora);
+    osc.frequency.linearRampToValueAtTime(56, ahora + 0.11);
+    osc.frequency.linearRampToValueAtTime(40, ahora + 0.21);
+    osc.frequency.linearRampToValueAtTime(86, ahora + 0.34);
+    osc.frequency.exponentialRampToValueAtTime(34, ahora + 0.56);
+
+    oscSub.frequency.setValueAtTime(24, ahora);
+    oscSub.frequency.linearRampToValueAtTime(44, ahora + 0.34);
+    oscSub.frequency.exponentialRampToValueAtTime(28, ahora + 0.56);
 
     filt.type = 'lowpass';
-    filt.frequency.value = 460;
+    filt.frequency.value = 210;
+    filt.Q.value = 1.0;
 
     gain.gain.setValueAtTime(0.001, ahora);
-    gain.gain.linearRampToValueAtTime(0.28, ahora + 0.05);
-    gain.gain.setValueAtTime(0.26, ahora + 0.35);
-    gain.gain.exponentialRampToValueAtTime(0.001, ahora + 0.55);
+    gain.gain.linearRampToValueAtTime(0.32, ahora + 0.05);
+    gain.gain.setValueAtTime(0.18, ahora + 0.17);
+    gain.gain.linearRampToValueAtTime(0.36, ahora + 0.32);
+    gain.gain.exponentialRampToValueAtTime(0.001, ahora + 0.60);
 
     osc.connect(filt);
+    oscSub.connect(filt);
     filt.connect(gain);
     gain.connect(this.master);
     osc.start(ahora);
-    osc.stop(ahora + 0.58);
+    oscSub.start(ahora);
+    osc.stop(ahora + 0.62);
+    oscSub.stop(ahora + 0.62);
   }
 
   /**
@@ -386,8 +528,11 @@ export class SistemaSonido {
 
   disponer() {
     try {
-      if (this._oscA) this._oscA.stop();
-      if (this._oscB) this._oscB.stop();
+      if (this._oscSub) this._oscSub.stop();
+      if (this._oscCuerpo) this._oscCuerpo.stop();
+      if (this._oscArm) this._oscArm.stop();
+      if (this._oscPulso) this._oscPulso.stop();
+      if (this._escapeSrc) this._escapeSrc.stop();
       if (this.ctx) this.ctx.close();
     } catch {
       // Ignorar si ya estaba cerrado

@@ -133,6 +133,16 @@ export class AplicacionCasanare {
     this._rafId = 0;
     this._abortCiudad = null;
     this._toastTimer = null;
+
+    // Ciclo automático Día / Noche y pool de luces cálidas para faroles de cuadra
+    this.cicloDiaNoche = false;
+    this._horaSolar = 13.0;
+    this._nivelNocheActual = 0.0;
+    this._dirSolDinamica = [...this.ambiente.dirSol];
+    this._lucesFaroles = [];
+    this._timerFaroles = 0;
+    this._cTmpA = new THREE.Color();
+    this._cTmpB = new THREE.Color();
   }
 
   async iniciar() {
@@ -226,6 +236,15 @@ export class AplicacionCasanare {
     this.luzSol.shadow.normalBias = 0.04;
     this.escena.add(this.luzSol);
     this.escena.add(this.luzSol.target);
+
+    // Pool de 4 luces puntuales cálidas que se colocan en los faroles más cercanos al anochecer
+    this._lucesFaroles = [];
+    for (let i = 0; i < 4; i++) {
+      const luzF = new THREE.PointLight(0xffcb6e, 0, 38, 1.45);
+      luzF.visible = false;
+      this.escena.add(luzF);
+      this._lucesFaroles.push(luzF);
+    }
 
     this._crearRenderizador();
 
@@ -403,10 +422,23 @@ export class AplicacionCasanare {
   }
 
   _aplicarAmbiente(id) {
+    if (id === 'ciclo') {
+      this._activarCicloDiaNoche();
+      return;
+    }
+
+    this.cicloDiaNoche = false;
     const amb = AMBIENTES[id] || AMBIENTES.dia;
     this.ambiente = amb;
 
+    const horasPreset = { dia: 13.0, manana: 7.8, atardecer: 17.8, noche: 22.0 };
+    this._horaSolar = horasPreset[amb.id] ?? 13.0;
+    this._nivelNocheActual = amb.id === 'noche' ? 1.0 : amb.id === 'atardecer' ? 0.48 : 0.0;
+    this._dirSolDinamica = [...amb.dirSol];
+    this._timerFaroles = 0;
+
     if (this.cielo) {
+      gsap.killTweensOf(this.cielo.uniforms.uNoche);
       this.cielo.uniforms.uCenit.value.setHex(amb.cenit);
       this.cielo.uniforms.uHorizonte.value.setHex(amb.horizonte);
       this.cielo.uniforms.uSuelo.value.setHex(amb.sueloCielo);
@@ -422,6 +454,8 @@ export class AplicacionCasanare {
       }
     }
 
+    gsap.killTweensOf(this.luzHemisferio);
+    gsap.killTweensOf(this.luzSol);
     this.luzHemisferio.color.setHex(amb.hemisferioCielo);
     this.luzHemisferio.groundColor.setHex(amb.hemisferioSuelo);
     gsap.to(this.luzHemisferio, {
@@ -457,17 +491,211 @@ export class AplicacionCasanare {
       this.mundo.establecerAmbienteLuz(amb);
     }
     if (this.personajes) {
-      this.personajes.establecerLuces(amb.esNoche ?? 0.0);
+      this.personajes.establecerLuces(this._nivelNocheActual);
     }
     if (this.trafico) {
-      this.trafico.establecerLuces(amb.esNoche ?? 0.0);
+      this.trafico.establecerLuces(this._nivelNocheActual);
     }
     this._actualizarAtmosfera();
+    this._actualizarBotonesAmbiente(amb.id);
+  }
 
+  _actualizarBotonesAmbiente(idActivo) {
     for (const btn of this.dom.botonesAmbiente || []) {
-      const activo = btn.dataset.ambiente === amb.id;
+      const activo = btn.dataset.ambiente === idActivo;
       btn.classList.toggle('activo', activo);
       btn.setAttribute('aria-pressed', String(activo));
+    }
+    if (this.dom.btnAmbienteMovil) {
+      const etiquetas = {
+        dia: 'Día',
+        manana: 'Mañana',
+        atardecer: 'Tarde',
+        noche: 'Noche',
+        ciclo: 'Ciclo',
+      };
+      this.dom.btnAmbienteMovil.textContent = etiquetas[idActivo] || 'Día';
+      this.dom.btnAmbienteMovil.classList.toggle('activo', idActivo === 'noche' || idActivo === 'ciclo');
+    }
+  }
+
+  _activarCicloDiaNoche() {
+    this.cicloDiaNoche = true;
+    gsap.killTweensOf(this.luzHemisferio);
+    gsap.killTweensOf(this.luzSol);
+    if (this.cielo?.uniforms?.uNoche) {
+      gsap.killTweensOf(this.cielo.uniforms.uNoche);
+    }
+    this._actualizarBotonesAmbiente('ciclo');
+    this._mostrarToast('Ciclo automático Día / Noche activado');
+  }
+
+  _actualizarCicloDiaNoche(dt) {
+    if (!this.cicloDiaNoche) return;
+
+    // 24 horas completas cada ~84 segundos (suave y cinematográfico)
+    this._horaSolar = (this._horaSolar + dt * (24 / 84)) % 24;
+    const h = this._horaSolar;
+
+    // Interpolar entre 4 momentos clave (noche -> mañana -> día -> atardecer -> noche)
+    const paradas = [
+      { h: 0.0, amb: AMBIENTES.noche },
+      { h: 5.2, amb: AMBIENTES.noche },
+      { h: 7.2, amb: AMBIENTES.manana },
+      { h: 12.0, amb: AMBIENTES.dia },
+      { h: 16.0, amb: AMBIENTES.dia },
+      { h: 17.9, amb: AMBIENTES.atardecer },
+      { h: 19.6, amb: AMBIENTES.noche },
+      { h: 24.0, amb: AMBIENTES.noche },
+    ];
+    let pA = paradas[0];
+    let pB = paradas[1];
+    for (let i = 0; i < paradas.length - 1; i++) {
+      if (h >= paradas[i].h && h <= paradas[i + 1].h) {
+        pA = paradas[i];
+        pB = paradas[i + 1];
+        break;
+      }
+    }
+    const span = Math.max(0.001, pB.h - pA.h);
+    const tLin = THREE.MathUtils.clamp((h - pA.h) / span, 0, 1);
+    const t = tLin * tLin * (3 - 2 * tLin);
+
+    const a = pA.amb;
+    const b = pB.amb;
+
+    const mezclarColor = (dest, hexA, hexB) => {
+      this._cTmpA.setHex(hexA);
+      this._cTmpB.setHex(hexB);
+      dest.copy(this._cTmpA).lerp(this._cTmpB, t);
+    };
+
+    // Nivel de encendido del alumbrado público y faros: enciende al ocultarse el sol (~17:15 a 19:00) y apaga al amanecer (~5:20 a 6:50)
+    let nivelNoche = 0;
+    if (h >= 19.0 || h <= 5.2) {
+      nivelNoche = 1.0;
+    } else if (h > 17.0 && h < 19.0) {
+      nivelNoche = (h - 17.0) / 2.0;
+    } else if (h > 5.2 && h < 6.9) {
+      nivelNoche = 1.0 - (h - 5.2) / 1.7;
+    }
+    nivelNoche = nivelNoche * nivelNoche * (3 - 2 * nivelNoche);
+    this._nivelNocheActual = nivelNoche;
+
+    // Arco solar real del este (+X) al oeste (-X) y luna en la noche
+    let sx;
+    let sy;
+    let sz;
+    if (h >= 5.6 && h <= 18.6) {
+      const ang = ((h - 5.8) / 12.6) * Math.PI;
+      sx = Math.cos(ang);
+      sy = Math.max(0.05, Math.sin(ang) * 0.88);
+      sz = 0.34;
+    } else {
+      sx = -0.45;
+      sy = 0.72;
+      sz = -0.52;
+    }
+    const lenS = Math.hypot(sx, sy, sz) || 1;
+    this._dirSolDinamica[0] = sx / lenS;
+    this._dirSolDinamica[1] = sy / lenS;
+    this._dirSolDinamica[2] = sz / lenS;
+
+    if (this.cielo) {
+      mezclarColor(this.cielo.uniforms.uCenit.value, a.cenit, b.cenit);
+      mezclarColor(this.cielo.uniforms.uHorizonte.value, a.horizonte, b.horizonte);
+      mezclarColor(this.cielo.uniforms.uSuelo.value, a.sueloCielo, b.sueloCielo);
+      mezclarColor(this.cielo.uniforms.uSolColor.value, a.colorSol, b.colorSol);
+      this.cielo.uniforms.uSolDir.value.set(
+        this._dirSolDinamica[0],
+        this._dirSolDinamica[1],
+        this._dirSolDinamica[2]
+      );
+      if (this.cielo.uniforms.uNoche) {
+        this.cielo.uniforms.uNoche.value = THREE.MathUtils.lerp(a.esNoche ?? 0, b.esNoche ?? 0, t);
+      }
+    }
+
+    mezclarColor(this.luzHemisferio.color, a.hemisferioCielo, b.hemisferioCielo);
+    mezclarColor(this.luzHemisferio.groundColor, a.hemisferioSuelo, b.hemisferioSuelo);
+    this.luzHemisferio.intensity = THREE.MathUtils.lerp(a.intensidadHemi, b.intensidadHemi, t);
+
+    mezclarColor(this.luzSol.color, a.colorSol, b.colorSol);
+    this.luzSol.intensity = THREE.MathUtils.lerp(a.intensidadSol, b.intensidadSol, t);
+    this.luzSol.position.set(
+      this._dirSolDinamica[0] * 420,
+      this._dirSolDinamica[1] * 420,
+      this._dirSolDinamica[2] * 420
+    );
+
+    if (this.escena.background) {
+      mezclarColor(this.escena.background, a.horizonte, b.horizonte);
+    }
+    if (this.escena.fog) {
+      const vistaElevada =
+        this.modo === 'aereo' ||
+        (this.modo === 'explorador' && this.vehiculo === 'avioneta');
+      mezclarColor(
+        this.escena.fog.color,
+        vistaElevada ? a.nieblaAerea : a.nieblaSuelo,
+        vistaElevada ? b.nieblaAerea : b.nieblaSuelo
+      );
+    }
+    if (this.renderizador) {
+      this.renderizador.toneMappingExposure = THREE.MathUtils.lerp(a.exposicion, b.exposicion, t);
+    }
+    if (this.mundo) {
+      this.mundo.establecerNivelNoche(nivelNoche);
+    }
+    if (this.personajes) {
+      this.personajes.establecerLuces(nivelNoche);
+    }
+    if (this.trafico) {
+      this.trafico.establecerLuces(nivelNoche);
+    }
+  }
+
+  _actualizarIluminacionFaroles(foco, dt) {
+    if (!this._lucesFaroles || this._lucesFaroles.length === 0) return;
+    const n = this._nivelNocheActual;
+    if (n < 0.08) {
+      for (let i = 0; i < this._lucesFaroles.length; i++) {
+        this._lucesFaroles[i].visible = false;
+        this._lucesFaroles[i].intensity = 0;
+      }
+      return;
+    }
+
+    this._timerFaroles -= dt;
+    if (this._timerFaroles > 0) {
+      const intAct = n * 28;
+      for (let i = 0; i < this._lucesFaroles.length; i++) {
+        if (this._lucesFaroles[i].visible) {
+          this._lucesFaroles[i].intensity = intAct;
+        }
+      }
+      return;
+    }
+    this._timerFaroles = 0.20;
+
+    const cercanos = this.mundo.buscarFarolesCercanos(
+      foco.x,
+      foco.z,
+      this._lucesFaroles.length,
+      62
+    );
+    const intObj = n * 28;
+    for (let i = 0; i < this._lucesFaroles.length; i++) {
+      const luz = this._lucesFaroles[i];
+      if (i < cercanos.length) {
+        const f = cercanos[i];
+        luz.position.set(f.x, f.y - 0.55, f.z);
+        luz.intensity = intObj;
+        luz.visible = true;
+      } else {
+        luz.visible = false;
+        luz.intensity = 0;
+      }
     }
   }
 
@@ -553,6 +781,16 @@ export class AplicacionCasanare {
         this.dom.btnSonido.setAttribute('aria-pressed', String(nuevoEstado));
         this.dom.btnSonido.textContent = nuevoEstado ? 'Sonido' : 'Silencio';
         this._mostrarToast(nuevoEstado ? 'Sonido activado' : 'Sonido silenciado');
+      });
+    }
+
+    if (this.dom.btnAmbienteMovil) {
+      const ordenMovil = ['dia', 'atardecer', 'noche', 'ciclo'];
+      this.dom.btnAmbienteMovil.addEventListener('click', () => {
+        const actual = this.cicloDiaNoche ? 'ciclo' : this.ambiente.id;
+        const idx = ordenMovil.indexOf(actual);
+        const sig = ordenMovil[(idx + 1) % ordenMovil.length];
+        this._aplicarAmbiente(sig);
       });
     }
 
@@ -1870,7 +2108,7 @@ export class AplicacionCasanare {
   _actualizarLuzYSombras() {
     if (!this.calidad.sombras) return;
     const foco = this._obtenerFoco();
-    const d = this.ambiente.dirSol;
+    const d = this._dirSolDinamica || this.ambiente.dirSol;
     this.luzSol.target.position.set(foco.x, 0, foco.z);
     this.luzSol.position.set(
       foco.x + d[0] * 380,
@@ -1981,6 +2219,9 @@ export class AplicacionCasanare {
       this.cielo.mesh.position.copy(this.camara.position);
     }
 
+    // Ciclo automático Día / Noche si está activo
+    this._actualizarCicloDiaNoche(dt);
+
     // Flujo suave del agua de ríos y caños
     if (this.texturas?.agua) {
       this.texturas.agua.offset.x = (this._tiempoTotal * 0.012) % 1;
@@ -2012,6 +2253,9 @@ export class AplicacionCasanare {
             ? this.jugador.alturaVuelo
             : 10;
 
+      // Actualizar fase real de semáforos (Verde -> Amarillo -> Rojo)
+      this.mundo.actualizarSemaforos(this._tiempoTotal);
+
       if (this.trafico) {
         this.trafico.actualizar(dt, foco.x, foco.z, jugadorSuelo);
       }
@@ -2031,6 +2275,7 @@ export class AplicacionCasanare {
       }
 
       this._actualizarLuzYSombras();
+      this._actualizarIluminacionFaroles(foco, dt);
       this.mundo.actualizarEtiquetas(
         this.camara,
         this.modo === 'aereo' || this.vehiculo === 'avioneta'
@@ -2057,6 +2302,10 @@ export class AplicacionCasanare {
     gsap.killTweensOf(this.luzHemisferio);
     gsap.killTweensOf(this.luzSol);
     gsap.killTweensOf(this.camExplorador);
+    for (const luzF of this._lucesFaroles || []) {
+      this.escena.remove(luzF);
+    }
+    this._lucesFaroles = [];
     if (this.entrada) this.entrada.disponer();
     if (this.trafico) this.trafico.disponer();
     if (this.peatones) this.peatones.disponer();

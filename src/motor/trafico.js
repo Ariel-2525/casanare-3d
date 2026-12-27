@@ -1054,6 +1054,12 @@ export class SistemaTrafico {
         velDeseada *= 0.68 + (restante / 6.5) * 0.32;
       }
 
+      // Respetar semáforos reales en las intersecciones (rojo detiene, amarillo frena si va despacio)
+      const luzSem = this.mundo.estadoSemaforoEn?.(v.x, v.z, fx, fz);
+      if (luzSem === 'rojo' || (luzSem === 'amarillo' && v.vel < 8.5)) {
+        velDeseada = 0;
+      }
+
       for (let j = 0; j < this.vehiculos.length; j++) {
         if (i === j) continue;
         const o = this.vehiculos[j];
