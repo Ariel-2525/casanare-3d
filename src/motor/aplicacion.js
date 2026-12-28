@@ -25,6 +25,7 @@ import {
 } from './estilo.js';
 import { SistemaFauna } from './fauna.js';
 import { Minimapa2D } from './minimapa.js';
+import { CAJA_FLOTA, Colisiones, RADIO_AVATAR, formaVehiculoJugador } from './colisiones.js';
 import { Mundo3D } from './mundo.js';
 import { SistemaPeatones } from './peatones.js';
 import { crearGestorPersonajes, crearNpcExpulsado } from './personajes.js';
@@ -355,6 +356,16 @@ export class AplicacionCasanare {
     this.personajes.autoGrupo.visible = false;
     this.escena.add(this.personajes.raiz);
     this.escena.add(this.personajes.autoGrupo);
+
+    this.colisiones = new Colisiones(this.mundo);
+    this.mundo.colisiones = this.colisiones;
+    this.colisiones.fuentes = {
+      trafico: this.trafico,
+      estacionados: this.estacionados,
+      ciclistas: this.ciclistas,
+      vehiculoPropio: () => this._vehiculoPropioColision(),
+    };
+    this._pasoAvatar = { x: 0, z: 0 };
 
     this.minimapa = new Minimapa2D(this.dom.minimapaCanvas);
 
@@ -1330,7 +1341,13 @@ export class AplicacionCasanare {
     this.trafico.poblarInicial(foco.x, foco.z, Math.ceil(this.trafico.objetivoActivos * 0.75));
     avance(0.94);
     await new Promise((r) => setTimeout(r, 0));
+    this._sincronizarColisiones();
     this.peatones.poblarInicial(foco.x, foco.z, Math.min(14, Math.ceil(this.peatones.objetivoActivos * 0.6)));
+    this._sincronizarColisiones();
+    if (!aereo && this._ubicarAvatarLibre()) {
+      this._actualizarExplorador(0.001);
+      this._colocarCamaraExploradorInmediata();
+    }
     this.peatones.actualizar(0.016, foco.x, foco.z, aereo ? null : this.jugador, aereo ? 320 : 10);
     this.mundo.actualizarSemaforos(this._tiempoTotal);
     this._ajustarPlanoCercano();
@@ -1440,9 +1457,41 @@ export class AplicacionCasanare {
     this.jugador.z = libre.z;
     this.jugador.y = this.mundo.alturaSuperficie(libre.x, libre.z, true);
     this._orientarSegunVia(libre);
+    this._ubicarAvatarLibre();
     if (this.modo === 'explorador') {
       this._colocarCamaraExploradorInmediata();
     }
+  }
+
+  _vehiculoPropioColision() {
+    if (this.vehiculoEstacionado) return this.vehiculoEstacionado;
+    if (this.modo === 'explorador' && this.vehiculo === 'auto') {
+      const o = this._autoCol || (this._autoCol = {});
+      o.x = this.jugador.x; o.y = this.jugador.y; o.z = this.jugador.z; o.yaw = this.jugador.yaw;
+      o.vel = Math.max(0, this.jugador.velocidadActual);
+      o.estilo = this.estiloAutoActual;
+      return o;
+    }
+    return null;
+  }
+
+  _sincronizarColisiones() {
+    if (!this.colisiones) return;
+    const f = this._obtenerFoco();
+    this.colisiones.sincronizar(f.x, f.z);
+  }
+
+  /** Saca al avatar a pie de cualquier obstáculo y lo deja en el punto libre más cercano. */
+  _ubicarAvatarLibre() {
+    if (!this.colisiones || this.vehiculo !== 'a_pie' || this._enAnimacionPuerta || this.mundo.celdas.size === 0) return false;
+    this._sincronizarColisiones();
+    const j = this.jugador;
+    if (!this.colisiones.ocupa(j.x, j.z, RADIO_AVATAR, j.y)) return false;
+    const l = this.colisiones.puntoLibre(j.x, j.z, RADIO_AVATAR, j.y);
+    j.x = l.x;
+    j.z = l.z;
+    j.y = this.mundo.alturaSuperficie(l.x, l.z, true);
+    return true;
   }
 
   _actualizarHudMunicipio() {
@@ -1499,6 +1548,7 @@ export class AplicacionCasanare {
       this._orientarSegunVia(libre);
       this.jugador.velocidadActual = 0;
       this.jugador.anguloDireccion = 0;
+      this._ubicarAvatarLibre();
       this._colocarCamaraExploradorInmediata();
     }
     this._mostrarToast(`Ubicado en ${pt.nombre}`);
@@ -1570,6 +1620,7 @@ export class AplicacionCasanare {
         this.jugador.z = libre.z;
       }
       this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
+      this._ubicarAvatarLibre();
       this._colocarCamaraExploradorInmediata();
       this.mundo.actualizarCentro(this.jugador.x, this.jugador.z, true);
     }
@@ -1839,7 +1890,10 @@ export class AplicacionCasanare {
 
     const izqX = -Math.cos(cyaw);
     const izqZ = Math.sin(cyaw);
-    const salida = this.mundo.resolverColision2D(cx + izqX * 1.98, cz + izqZ * 1.98, 0.72);
+    this._sincronizarColisiones();
+    const ancho = CAJA_FLOTA[formaVehiculoJugador(this.vehiculoEstacionado.estilo)][0];
+    const fuera = Math.max(1.98, ancho + RADIO_AVATAR + 0.4);
+    const salida = this.colisiones.puntoLibre(cx + izqX * fuera, cz + izqZ * fuera, RADIO_AVATAR, cy);
     const yawSalida = Math.atan2(-(salida.x - cx), -(salida.z - cz));
 
     // Paso 1: abrir la puerta del conductor
@@ -1867,6 +1921,7 @@ export class AplicacionCasanare {
       this.jugador.y = this.mundo.alturaSuperficie(salida.x, salida.z, true);
       this.personajes.cerrarPuertaAuto(0.24);
       this._enAnimacionPuerta = false;
+      this._ubicarAvatarLibre();
     };
     this._finalizarPuerta = finalizar;
 
@@ -1958,6 +2013,7 @@ export class AplicacionCasanare {
     if (nuevo !== 'auto' && nuevo !== 'avioneta') {
       this.sonido.actualizarMotor(false, 0, false);
     }
+    if (nuevo === 'a_pie') this._ubicarAvatarLibre();
 
     this._sincronizarBotonesVehiculo();
     this._actualizarControlesMovil();
@@ -2172,6 +2228,7 @@ export class AplicacionCasanare {
     this.jugador.z = libre.z;
     this.jugador.y = yLibre;
     this.jugador.velocidadActual = 0;
+    this._ubicarAvatarLibre();
 
     const dx = xObj - libre.x;
     const dz = zObj - libre.z;
@@ -2380,21 +2437,15 @@ export class AplicacionCasanare {
         this.jugador.giroVisual = THREE.MathUtils.lerp(this.jugador.giroVisual, 0, Math.min(1, dt * 10));
       }
 
-      if (this.jugador.velocidadActual > 0.05) {
-        const dirX = mag > 0.02 ? mx / mag : -Math.sin(this.jugador.yaw);
-        const dirZ = mag > 0.02 ? mz / mag : -Math.cos(this.jugador.yaw);
-        let nuevo = this.mundo.resolverColision2D(
-          this.jugador.x + dirX * this.jugador.velocidadActual * dt,
-          this.jugador.z + dirZ * this.jugador.velocidadActual * dt,
-          0.75
-        );
-        if (this.trafico) {
-          const ev = this.trafico.resolverColisionJugador(nuevo.x, nuevo.z, 0.72);
-          nuevo = this.mundo.resolverColision2D(ev.x, ev.z, 0.75);
-        }
-        this.jugador.x = nuevo.x;
-        this.jugador.z = nuevo.z;
-      }
+      const j = this.jugador;
+      const avanza = j.velocidadActual > 0.05;
+      const dirX = mag > 0.02 ? mx / mag : -Math.sin(j.yaw);
+      const dirZ = mag > 0.02 ? mz / mag : -Math.cos(j.yaw);
+      const paso = avanza ? j.velocidadActual * dt : 0;
+      const destino = this.mundo.limitarAlMapa(j.x + dirX * paso, j.z + dirZ * paso, 14);
+      const nuevo = this.colisiones.mover(j.x, j.z, destino.x, destino.z, RADIO_AVATAR, j.y, false, this._pasoAvatar);
+      j.x = nuevo.x;
+      j.z = nuevo.z;
 
       const ySup = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
       if (Math.abs(ySup - this.jugador.y) > 2.5) {
@@ -2909,14 +2960,15 @@ export class AplicacionCasanare {
       // Actualizar fase real de semáforos (Verde -> Amarillo -> Rojo)
       this.mundo.actualizarSemaforos(this._tiempoTotal);
 
+      if (this.estacionados) this.estacionados.actualizar(foco.x, foco.z);
       if (this.trafico) {
         this.trafico.actualizar(dt, foco.x, foco.z, jugadorSuelo);
       }
+      if (this.ciclistas) this.ciclistas.actualizar(dt, foco.x, foco.z);
+      this._sincronizarColisiones();
       if (this.peatones) {
         this.peatones.actualizar(dt, foco.x, foco.z, jugadorSuelo, altCam);
       }
-      if (this.ciclistas) this.ciclistas.actualizar(dt, foco.x, foco.z);
-      if (this.estacionados) this.estacionados.actualizar(foco.x, foco.z);
       if (this.fauna) {
         this.fauna.actualizar(dt, foco.x, foco.z, jugadorSuelo, altCam);
       }

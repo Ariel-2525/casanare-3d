@@ -6157,6 +6157,7 @@ export function disponerCelda3D(celdaObj) {
     c.geometry.dispose();
   }
   celdaObj.indiceSuelo = null;
+  celdaObj.colisiones = null;
   celdaObj.grupo.traverse((obj) => {
     if (obj.isInstancedMesh) {
       obj.dispose();

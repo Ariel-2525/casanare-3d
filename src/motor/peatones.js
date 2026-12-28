@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
+import { RADIO_PEATON } from './colisiones.js';
 import { fusionarJerarquia } from './fusion.js';
 import { construirSegmentosViales, orientarSegmentos } from './redVial.js';
 import {
@@ -562,6 +563,9 @@ export class SistemaPeatones {
       const d2 = (x - focoX) ** 2 + (z - focoZ) ** 2;
       if (d2 < minD2 || d2 > maxD2) continue;
       if (this.mundo.puntoDentroDeEdificio(x, z, 0.42)) continue;
+      const col = this.mundo.colisiones;
+      if (col && col.enCamino(x, z, x + tramo.ux * 2, z + tramo.uz * 2, RADIO_PEATON + 0.15)) continue;
+      if (this.peatones.some((o) => (o.x - x) ** 2 + (o.z - z) ** 2 < 1.5)) continue;
 
       const rRol = this._rand();
       let rol = 'caminante';
@@ -656,6 +660,11 @@ export class SistemaPeatones {
         tienda: null,
         temporizadorTienda: 2.5 + this._rand() * 5.5,
         pausa: 0,
+        lateral: 0,
+        lateralObj: 0,
+        espera: 0,
+        atasco: 0,
+        desvio: false,
       };
     }
     return null;
@@ -712,6 +721,122 @@ export class SistemaPeatones {
       p.instancia.actualizar(p._acumAnim);
       p._acumAnim = 0;
     }
+  }
+
+  /** Mueve a un comprador sin atravesar obstáculos. Devuelve true si debe desistir. */
+  _pasoTienda(p, nx, nz) {
+    const col = this.mundo.colisiones;
+    if (!col) { p.x = nx; p.z = nz; return false; }
+    if (p.estadoCompra === 'saliendo' && this.mundo.puntoDentroDeEdificio(p.x, p.z, 0)) {
+      if (col.ocupa(nx, nz, RADIO_PEATON, p.y, true)) return this._salirTiendaLibre(p);
+      p.x = nx; p.z = nz;
+      return false;
+    }
+    if (col.ocupa(nx, nz, RADIO_PEATON, p.y, true)) {
+      return p.estadoCompra === 'saliendo' ? this._salirTiendaLibre(p) : true;
+    }
+    p.x = nx; p.z = nz;
+    return false;
+  }
+
+  _salirTiendaLibre(p) {
+    const l = this.mundo.colisiones.puntoLibre(p.tienda.fx, p.tienda.fz, RADIO_PEATON, p.y);
+    p.x = l.x; p.z = l.z;
+    p.y = p._yObj = this.mundo.alturaSuperficie(l.x, l.z, true);
+    return true;
+  }
+
+  /** Reduce la marcha detrás de otro peatón que va en el mismo sentido. */
+  _cederPaso(p) {
+    const t = p.tramo;
+    for (let i = 0; i < this.peatones.length; i++) {
+      const o = this.peatones[i];
+      if (o === p || o.estadoCompra === 'adentro') continue;
+      const dx = o.x - p.x, dz = o.z - p.z;
+      if (Math.abs(dx) > 1.6 || Math.abs(dz) > 1.6) continue;
+      if (o.tramo.ux * t.ux + o.tramo.uz * t.uz < 0.5) continue;
+      const delante = dx * t.ux + dz * t.uz;
+      if (delante <= 0 || delante > 1.5) continue;
+      if (Math.abs(-dx * t.uz + dz * t.ux) > 0.6) continue;
+      // Ceder solo un momento para que no se forme una fila detenida.
+      if (o.velSuave < 0.1 && o.frenar) return 1;
+      return delante < 0.8 ? 0.45 : 0.75;
+    }
+    return 1;
+  }
+
+  _darVuelta(p) {
+    const t = p.tramo;
+    const vuelta = (this.salidasNodo.get(t.nodoFin) || []).find((s) => s.nodoFin === t.nodoIni);
+    if (vuelta) {
+      p.s = Math.max(0, Math.min(vuelta.largo - 0.01, t.largo - p.s));
+      p.tramo = vuelta;
+      p.lateral = -p.lateral;
+    } else {
+      p.s = t.largo;
+    }
+    p.lateralObj = 0;
+    p.espera = 0;
+    p.atasco = 0;
+    p.frenar = false;
+    p.desvio = false;
+    p._plan = undefined;
+  }
+
+  /**
+   * Elige un carril lateral libre por delante del peatón. El desvío elegido se
+   * mantiene hasta rebasar el obstáculo para evitar que tiemble entre dos lados.
+   */
+  _planearPaso(p, col, radio) {
+    p._plan = true;
+    const t = p.tramo;
+    const r = radio + 0.08;
+    const adelante = p.rol === 'vendedor_carreta' ? 1.3 : 0;
+    const mira = 1.4 + p.velBase * 0.7 + adelante;
+    const ox = t.x0 + t.ux * p.s, oz = t.z0 + t.uz * p.s;
+    const lx = -t.uz, lz = t.ux;
+    const libre = (o, hasta = mira) =>
+      !col.enCamino(ox + lx * o - t.ux * 0.2, oz + lz * o - t.uz * 0.2, ox + lx * o + t.ux * hasta, oz + lz * o + t.uz * hasta, r, p.y);
+
+    const fx = p.x + t.ux * (0.8 + adelante), fz = p.z + t.uz * (0.8 + adelante);
+    const peligro = col.amenaza(fx, fz);
+    p.frenar = false;
+    if (peligro && !col.amenaza(p.x, p.z, 0.4)) {
+      p.frenar = true;
+      return;
+    }
+
+    if (p.desvio) {
+      if (libre(0) && !col.enCamino(p.x, p.z, ox, oz, radio, p.y)) {
+        p.desvio = false;
+        p.lateralObj = 0;
+        return;
+      }
+      if (libre(p.lateralObj, 1.0 + adelante)) return;
+    } else if (libre(p.lateral) && (Math.abs(p.lateral) < 0.05 || libre(0))) {
+      p.lateralObj = 0;
+      return;
+    }
+
+    const obs = col.enCamino(ox + lx * p.lateral, oz + lz * p.lateral, ox + lx * p.lateral + t.ux * mira, oz + lz * p.lateral + t.uz * mira, r, p.y);
+    let pref = p._fase % 2 ? 1 : -1;
+    if (obs) {
+      const lado = (obs.x - ox) * lx + (obs.z - oz) * lz;
+      if (Math.abs(lado - p.lateral) > 0.1) pref = lado > p.lateral ? -1 : 1;
+    }
+    for (let d = 0.35; d <= 3.6; d += 0.35) {
+      for (let k = 0; k < 2; k++) {
+        const o = p.desvio ? p.lateral + (k ? -pref : pref) * d : (k ? -pref : pref) * d;
+        if (Math.abs(o) > 4) continue;
+        if (!libre(o, Math.min(mira, 2.4 + adelante))) continue;
+        if (col.enCamino(p.x, p.z, ox + lx * o, oz + lz * o, radio, p.y)) continue;
+        p.lateralObj = o;
+        p.desvio = Math.abs(o) > 0.05;
+        return;
+      }
+    }
+    // Sin rodeo disponible: esperar y, si no se despeja, volver por donde vino.
+    p.frenar = true;
   }
 
   actualizar(dt, focoX, focoZ, jugador = null, camaraY = 10) {
@@ -776,8 +901,12 @@ export class SistemaPeatones {
           } else {
             p.velSuave += (p.velBase - p.velSuave) * suavVel;
             const paso = Math.min(dist, p.velSuave * dt);
-            p.x += (dxT / dist) * paso;
-            p.z += (dzT / dist) * paso;
+            if (this._pasoTienda(p, p.x + (dxT / dist) * paso, p.z + (dzT / dist) * paso)) {
+              p.estadoCompra = 'calle';
+              p.tienda = null;
+              p.temporizadorTienda = 8 + this._rand() * 8;
+              continue;
+            }
             p.y = this.mundo.alturaSuperficie
               ? this.mundo.alturaSuperficie(p.x, p.z, true)
               : this.mundo.alturaTerreno(p.x, p.z) + 0.39;
@@ -809,8 +938,12 @@ export class SistemaPeatones {
           } else {
             p.velSuave += (p.velBase - p.velSuave) * suavVel;
             const paso = Math.min(dist, p.velSuave * dt);
-            p.x += (dxS / dist) * paso;
-            p.z += (dzS / dist) * paso;
+            if (this._pasoTienda(p, p.x + (dxS / dist) * paso, p.z + (dzS / dist) * paso)) {
+              p.estadoCompra = 'calle';
+              p.tienda = null;
+              p.temporizadorTienda = 8 + this._rand() * 8;
+              continue;
+            }
             p.y = this.mundo.alturaSuperficie
               ? this.mundo.alturaSuperficie(p.x, p.z, true)
               : this.mundo.alturaTerreno(p.x, p.z) + 0.39;
@@ -827,7 +960,7 @@ export class SistemaPeatones {
         p.temporizadorTienda -= dt;
         if (p.temporizadorTienda <= 0) {
           const tnd = this._buscarAlmacenCercano(p.x, p.z);
-          if (tnd) {
+          if (tnd && (!this.mundo.colisiones || !this.mundo.colisiones.enCamino(p.x, p.z, tnd.fx, tnd.fz, RADIO_PEATON, p.y, true)) && (!this.mundo.colisiones || !this.mundo.colisiones.ocupa(tnd.fx, tnd.fz, RADIO_PEATON, p.y))) {
             p.tienda = tnd;
             p.estadoCompra = 'entrando';
             continue;
@@ -850,9 +983,30 @@ export class SistemaPeatones {
         if (dJ2 < 2.5 * 2.5) velObj = 0;
       }
 
+      const col = this.mundo.colisiones;
+      const radio = p.rol === 'vendedor_carreta' ? 0.5 : RADIO_PEATON;
+      if (col) {
+        if (p._plan === undefined || (this._cuadro + p._fase) % (dFoco2 < 60 * 60 ? 4 : 8) === 0) {
+          this._planearPaso(p, col, radio);
+        }
+        if (p.frenar) velObj = 0;
+        else if (p.desvio) velObj *= 0.8;
+        velObj *= this._cederPaso(p);
+        if (p.frenar || p.atasco > 0) {
+          if (velObj > 0.05 || p.frenar) p.espera += dt;
+        } else {
+          p.espera = Math.max(0, p.espera - dt);
+        }
+        if (p.espera > 2.2 || p.atasco > 1.4) {
+          this._darVuelta(p);
+          velObj = p.velBase;
+        }
+      }
+
       p.velSuave += (velObj - p.velSuave) * suavVel;
       if (p.velSuave < 0.02 && velObj === 0) p.velSuave = 0;
 
+      const previo = p.tramo;
       p.s += p.velSuave * dt;
       let reciclar = false;
       while (p.s >= p.tramo.largo) {
@@ -871,12 +1025,42 @@ export class SistemaPeatones {
         continue;
       }
 
-      const nx = p.tramo.x0 + p.tramo.ux * p.s;
-      const nz = p.tramo.z0 + p.tramo.uz * p.s;
+      let nx = p.tramo.x0 + p.tramo.ux * p.s;
+      let nz = p.tramo.z0 + p.tramo.uz * p.s;
+      const antesX = p.x, antesZ = p.z;
+      if (col) {
+        if (previo !== p.tramo) {
+          // Conservar el desvío en el nuevo tramo para no dar saltos en las esquinas.
+          p.lateral = (p.x - nx) * -p.tramo.uz + (p.z - nz) * p.tramo.ux;
+          p.lateralObj = Math.abs(p.lateral) > 0.3 && p.desvio ? p.lateral : 0;
+          if (Math.abs(p.lateral) > 4) { p.lateral = Math.sign(p.lateral) * 4; }
+        }
+        const cambio = p.lateralObj - p.lateral;
+        const vLat = Math.max(0.7, p.velBase) * 0.85 * dt;
+        if (p.velSuave > 0.05 || Math.abs(cambio) < 0.05) p.lateral += Math.max(-vLat, Math.min(vLat, cambio));
+        nx -= p.tramo.uz * p.lateral;
+        nz += p.tramo.ux * p.lateral;
+      }
       const suavPos = 1 - Math.exp(-Math.min(0.1, dt) * 12);
       p.x += (nx - p.x) * suavPos;
       p.z += (nz - p.z) * suavPos;
-      if (p._yObj === undefined || ((i + this._cuadro) % 4 === 0 && p.velSuave > 0.05)) {
+      if (col) {
+        const destX = p.x, destZ = p.z;
+        const r = this._salida || (this._salida = { x: 0, z: 0 });
+        col.mover(antesX, antesZ, destX, destZ, radio, p.y, false, r);
+        p.x = r.x; p.z = r.z;
+        const avance = (p.x - antesX) * p.tramo.ux + (p.z - antesZ) * p.tramo.uz;
+        const intento = (destX - antesX) * p.tramo.ux + (destZ - antesZ) * p.tramo.uz;
+        const esperado = p.velSuave * dt;
+        if (intento > 0.001 && avance < intento * 0.35) {
+          p.atasco += dt;
+          // No dejar que la ruta se adelante mientras el peatón rodea un obstáculo.
+          if (p.s > esperado) p.s -= esperado;
+        } else if (p.atasco > 0) {
+          p.atasco = Math.max(0, p.atasco - dt * 2);
+        }
+      }
+      if (p._yObj === undefined || ((i + this._cuadro) % 4 === 0 && (p.velSuave > 0.05 || p.x !== antesX))) {
         p._yObj = this.mundo.alturaSuperficie(p.x, p.z, true);
         if (p._yInit !== true) {
           p.y = p._yObj;
@@ -886,7 +1070,13 @@ export class SistemaPeatones {
       p.y += (p._yObj - p.y) * Math.min(1, dt * 16);
 
       if (p.velSuave > 0.05) {
-        const yawObj = Math.atan2(-p.tramo.ux, -p.tramo.uz);
+        let hx = p.tramo.ux, hz = p.tramo.uz;
+        if (col && Math.hypot(p.x - antesX, p.z - antesZ) > 1e-4) {
+          const largo = Math.hypot(p.x - antesX, p.z - antesZ);
+          hx = hx * 0.4 + ((p.x - antesX) / largo) * 0.6;
+          hz = hz * 0.4 + ((p.z - antesZ) / largo) * 0.6;
+        }
+        const yawObj = Math.atan2(-hx, -hz);
         p.yaw = interpolarAngulo(p.yaw, yawObj, 1 - Math.exp(-Math.min(0.1, dt) * 8.5));
       }
 
