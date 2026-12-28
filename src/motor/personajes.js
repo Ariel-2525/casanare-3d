@@ -73,7 +73,7 @@ function crearLlanero(texSombra, opciones = {}) {
     .then((plantilla) => {
       if (eliminado) return;
       instancia3d = instanciarModeloAnimado(plantilla, {
-        escalaExtra: enBicicleta ? 0.92 : 1.0,
+        escalaExtra: enBicicleta ? 0.96 : 1.0,
         colores: {
           brown: 0xf7f2e7, // camisa llanera blanca marfil
           red: 0xb82424, // acento / pañuelo carmesí
@@ -89,9 +89,9 @@ function crearLlanero(texSombra, opciones = {}) {
       });
 
       if (enBicicleta) {
-        instancia3d.raiz.position.set(0, -0.04, 0.0);
+        instancia3d.raiz.position.set(0, 0, 0);
         instancia3d.raiz.rotation.x = 0;
-        instancia3d.establecerEstado('sit', ['SitDown', 'Idle'], 0.1, 0.6);
+        instancia3d.establecerEstado('sit', ['SitDown', 'Idle'], 0.08, 1.0);
       } else {
         instancia3d.establecerEstado('idle', ['Idle'], 0.1, 1.0);
       }
@@ -114,15 +114,19 @@ function crearLlanero(texSombra, opciones = {}) {
       envMapActual = envMap;
       if (instancia3d) instancia3d.establecerEntorno(envMap);
     },
-    animar(dt, velocidad, tiempo, giro = 0) {
+    animar(dt, velocidad, tiempo, giro = 0, fasePedal = null) {
       if (!instancia3d) return;
       const velAbs = Math.abs(velocidad);
       const suav = 1 - Math.exp(-Math.min(0.1, dt) * 8.5);
       inclinacionSuave += ((giro || 0) - inclinacionSuave) * suav;
 
+      if (typeof instancia3d.establecerParametros === 'function') {
+        instancia3d.establecerParametros(enBicicleta ? fasePedal : null, inclinacionSuave);
+      }
+
       if (enBicicleta) {
-        instancia3d.raiz.rotation.z = inclinacionSuave * 0.08;
-        instancia3d.actualizar(dt * (velAbs > 0.3 ? 1.2 : 0.35));
+        instancia3d.raiz.rotation.z = inclinacionSuave * 0.06;
+        instancia3d.actualizar(dt);
         return;
       }
 
@@ -133,7 +137,7 @@ function crearLlanero(texSombra, opciones = {}) {
         }
         instancia3d.ajustarVelocidad(1.0);
       } else if (velAbs < 8.4) {
-        const escalaPaso = THREE.MathUtils.clamp(velAbs / 4.2, 0.72, 1.75);
+        const escalaPaso = THREE.MathUtils.clamp(velAbs / 4.4, 0.68, 1.65);
         if (estadoAnim !== 'walk') {
           instancia3d.establecerEstado('walk', ['Walk'], 0.22, escalaPaso);
           estadoAnim = 'walk';
@@ -141,7 +145,7 @@ function crearLlanero(texSombra, opciones = {}) {
           instancia3d.ajustarVelocidad(escalaPaso);
         }
       } else {
-        const escalaCarrera = THREE.MathUtils.clamp(velAbs / 9.2, 0.95, 1.65);
+        const escalaCarrera = THREE.MathUtils.clamp(velAbs / 9.2, 0.92, 1.55);
         if (estadoAnim !== 'run') {
           instancia3d.establecerEstado('run', ['Run'], 0.20, escalaCarrera);
           estadoAnim = 'run';
@@ -151,7 +155,7 @@ function crearLlanero(texSombra, opciones = {}) {
       }
 
       // Inclinación dinámica suave al virar (estilo GTA)
-      instancia3d.raiz.rotation.z = THREE.MathUtils.clamp(inclinacionSuave * 0.09, -0.14, 0.14);
+      instancia3d.raiz.rotation.z = THREE.MathUtils.clamp(inclinacionSuave * 0.11, -0.16, 0.16);
       instancia3d.actualizar(dt);
     },
     disponer() {
@@ -171,7 +175,8 @@ function _compatMantener() {
 }
 
 /**
- * Bicicleta deportiva moderna con cuadro estilizado, frenos de disco y luces LED.
+ * Bicicleta deportiva moderna con cuadro estilizado, bielas/pedales giratorios,
+ * manubrio ergonómico y ciclista sentado exactamente sobre el sillín agarrando ambos puños.
  */
 function crearBicicleta(texSombra, opciones = {}) {
   const grupo = new THREE.Group();
@@ -187,6 +192,7 @@ function crearBicicleta(texSombra, opciones = {}) {
   const mRin = matPbr(0xdce2e6, { roughness: 0.25, metalness: 0.82 });
   const mDisco = matPbr(0xb9c2c8, { roughness: 0.22, metalness: 0.9 });
   const mNegro = matPbr(0x24292e, { roughness: 0.52, metalness: 0.3 });
+  const mPuno = matPbr(0x16191d, { roughness: 0.82, metalness: 0.08 });
   const mOro = matPbr(0xe4b242, { roughness: 0.25, metalness: 0.85 });
   const mLedBlanco = matPbr(0xffffff, { emissive: 0xfff3c8, emissiveIntensity: 1.4 });
   const mLedRojo = matPbr(0xe02820, { emissive: 0xd9261e, emissiveIntensity: 1.2 });
@@ -213,21 +219,31 @@ function crearBicicleta(texSombra, opciones = {}) {
   };
 
   const pivoteDel = new THREE.Group();
-  pivoteDel.position.set(0, 0, -0.68);
+  pivoteDel.position.set(0, 0, -0.66);
   const ruedaDel = crearRueda(0);
-  const horquillaI = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.72, 8), mNegro);
-  horquillaI.position.set(-0.065, 0.72, 0.07);
-  horquillaI.rotation.x = -0.22;
+  // Horquilla delantera conectada limpiamente desde el eje (0, 0.41, 0) hacia el tubo de dirección (+Z)
+  const horquillaI = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.017, 0.58, 8), mNegro);
+  horquillaI.position.set(-0.062, 0.68, 0.08);
+  horquillaI.rotation.x = 0.28;
   const horquillaD = horquillaI.clone();
-  horquillaD.position.x = 0.065;
-  const potencia = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.24, 8), mNegro);
-  potencia.position.set(0, 1.07, 0.14);
-  potencia.rotation.x = -0.22;
-  const manubrio = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.64, 10), mNegro);
+  horquillaD.position.x = 0.062;
+  // Potencia ergonómica en línea con la horquilla hasta el manubrio
+  const potencia = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.34, 8), mNegro);
+  potencia.position.set(0, 1.09, 0.20);
+  potencia.rotation.x = 0.28;
+  const manubrio = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.60, 10), mNegro);
   manubrio.rotation.z = Math.PI / 2;
-  manubrio.position.set(0, 1.16, 0.13);
+  manubrio.position.set(0, 1.24, 0.25);
+  // Puños ergonómicos ligeramente barridos hacia atrás (X = ±0.25, Z mundo = -0.38)
+  for (const sx of [-1, 1]) {
+    const puno = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.14, 10), mPuno);
+    puno.rotation.z = Math.PI / 2;
+    puno.rotation.y = sx * 0.22;
+    puno.position.set(sx * 0.25, 1.24, 0.28);
+    pivoteDel.add(puno);
+  }
   const faro = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), mLedBlanco);
-  faro.position.set(0, 1.12, 0.06);
+  faro.position.set(0, 1.18, 0.15);
   pivoteDel.add(ruedaDel, horquillaI, horquillaD, potencia, manubrio, faro);
   grupo.add(pivoteDel);
 
@@ -235,11 +251,11 @@ function crearBicicleta(texSombra, opciones = {}) {
   grupo.add(ruedaTras);
 
   // Cuadro hidroformado
-  const tuboDiag = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.92, 10), mCuadro);
-  tuboDiag.position.set(0, 0.69, -0.17);
-  tuboDiag.rotation.x = 0.98;
-  const tuboSup = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.84, 10), mCuadro);
-  tuboSup.position.set(0, 0.98, -0.10);
+  const tuboDiag = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.90, 10), mCuadro);
+  tuboDiag.position.set(0, 0.68, -0.15);
+  tuboDiag.rotation.x = 0.96;
+  const tuboSup = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.80, 10), mCuadro);
+  tuboSup.position.set(0, 0.96, -0.08);
   tuboSup.rotation.x = 1.44;
   const tuboSillin = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.028, 0.68, 10), mCuadro);
   tuboSillin.position.set(0, 0.78, 0.27);
@@ -247,24 +263,44 @@ function crearBicicleta(texSombra, opciones = {}) {
   const tiranteTras = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.66, 8), mCuadro);
   tiranteTras.position.set(0, 0.68, 0.50);
   tiranteTras.rotation.x = -0.78;
+
+  // Eje de centro con plato, bielas opuestas y pedales horizontales reales
+  const ejePedal = new THREE.Group();
+  ejePedal.position.set(0, 0.44, 0.18);
   const plato = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14), mOro);
   plato.rotation.z = Math.PI / 2;
-  plato.position.set(0.06, 0.44, 0.18);
-  const sillin = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.20, 6, 10), mNegro);
+  plato.position.x = 0.06;
+  ejePedal.add(plato);
+
+  const crearBiela = (ladoX, angIni) => {
+    const piv = new THREE.Group();
+    piv.rotation.x = angIni;
+    const brazo = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.17, 0.032), mNegro);
+    brazo.position.set(ladoX * 0.09, 0.08, 0);
+    const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.024, 0.11), mPuno);
+    pedal.position.set(ladoX * 0.145, 0.16, 0);
+    piv.add(brazo, pedal);
+    ejePedal.add(piv);
+    return { piv, pedal };
+  };
+  const bielaI = crearBiela(-1, 0);
+  const bielaD = crearBiela(1, Math.PI);
+
+  const sillin = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.22, 6, 10), mNegro);
   sillin.rotation.x = Math.PI / 2;
   sillin.scale.set(1.25, 1, 0.55);
   sillin.position.set(0, 1.13, 0.34);
   const stopTras = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.03), mLedRojo);
   stopTras.position.set(0, 1.07, 0.47);
-  grupo.add(tuboDiag, tuboSup, tuboSillin, tiranteTras, plato, sillin, stopTras);
+  grupo.add(tuboDiag, tuboSup, tuboSillin, tiranteTras, ejePedal, sillin, stopTras);
 
+  // Ciclista sentado exactamente sobre el sillín (Z = +0.42 compensa la inclinación delantera del torso)
   const ciclista = crearLlanero(texSombra, {
     enBicicleta: true,
     texTela: opciones.texTela || null,
     texTelaRelieve: opciones.texTelaRelieve || null,
   });
-  ciclista.grupo.position.set(0, 0.30, -0.05);
-  ciclista.grupo.scale.setScalar(0.90);
+  ciclista.grupo.position.set(0, 0.29, 0.42);
   grupo.add(ciclista.grupo);
 
   grupo.traverse((o) => {
@@ -275,22 +311,29 @@ function crearBicicleta(texSombra, opciones = {}) {
   });
 
   let giroRueda = 0;
+  let fasePedal = 0.6;
   return {
     grupo,
     animar(dt, velocidad, tiempo, giro) {
       giroRueda -= velocidad * dt * 2.5;
+      fasePedal += velocidad * dt * 0.92;
       ruedaDel.rotation.x = giroRueda;
       ruedaTras.rotation.x = giroRueda;
-      plato.rotation.x = giroRueda * 0.7;
+      ejePedal.rotation.x = -fasePedal;
+      // Mantener las plataformas de los pedales horizontales mientras giran
+      bielaI.pedal.rotation.x = fasePedal;
+      bielaD.pedal.rotation.x = fasePedal - Math.PI;
+
+      const angManubrio = THREE.MathUtils.clamp((giro || 0) * 0.42, -0.45, 0.45);
       pivoteDel.rotation.y = THREE.MathUtils.lerp(
         pivoteDel.rotation.y,
-        THREE.MathUtils.clamp((giro || 0) * 0.4, -0.45, 0.45),
+        angManubrio,
         Math.min(1, dt * 10)
       );
-      ciclista.animar(dt, velocidad, tiempo, giro);
+      ciclista.animar(dt, velocidad, tiempo, giro, fasePedal);
       grupo.rotation.z = THREE.MathUtils.lerp(
         grupo.rotation.z,
-        (giro || 0) * 0.18,
+        (giro || 0) * Math.min(1, Math.abs(velocidad) / 8) * 0.16,
         Math.min(1, dt * 8)
       );
     },
@@ -975,7 +1018,7 @@ export function crearNpcExpulsado(escena, x, y, z, yawAuto, envMap = null) {
   // Lado izquierdo de la puerta del conductor en coordenadas mundo
   const izqX = -Math.cos(yawAuto);
   const izqZ = Math.sin(yawAuto);
-  grupo.position.set(x + izqX * 1.45, y + 0.37, z + izqZ * 1.45);
+  grupo.position.set(x + izqX * 1.45, y, z + izqZ * 1.45);
   // Corre hacia afuera y ligeramente hacia atrás del auto
   const dirX = izqX * 0.85 + Math.sin(yawAuto) * 0.52;
   const dirZ = izqZ * 0.85 + Math.cos(yawAuto) * 0.52;
@@ -1008,15 +1051,15 @@ export function crearNpcExpulsado(escena, x, y, z, yawAuto, envMap = null) {
     get activo() {
       return activo;
     },
-    actualizar(dt, alturaTerrenoFn) {
+    actualizar(dt, alturaSuperficieFn) {
       if (!activo) return;
       tiempoVida += dt;
       // Pausa breve de sobresalto (0.18s) y luego sale corriendo
       if (tiempoVida > 0.18) {
         grupo.position.x += vx * dt;
         grupo.position.z += vz * dt;
-        if (alturaTerrenoFn) {
-          grupo.position.y = alturaTerrenoFn(grupo.position.x, grupo.position.z) + 0.37;
+        if (alturaSuperficieFn) {
+          grupo.position.y = alturaSuperficieFn(grupo.position.x, grupo.position.z);
         }
       }
       if (instancia) {
@@ -1104,9 +1147,10 @@ export function crearGestorPersonajes(_gradiente, texturas) {
     establecerConductorAutoVisible(visible) {
       modelos.auto.establecerConductorVisible(visible);
     },
-    colocarAutoMundo(x, y, z, yaw, visible = true) {
+    colocarAutoMundo(x, y, z, yaw, visible = true, pitch = 0, roll = 0) {
       autoGrupo.position.set(x, y, z);
-      autoGrupo.rotation.y = yaw;
+      autoGrupo.rotation.order = 'YXZ';
+      autoGrupo.rotation.set(pitch, yaw, roll);
       autoGrupo.visible = visible;
     },
     establecerEntorno(envMap) {

@@ -108,6 +108,9 @@ export class AplicacionCasanare {
       alturaVuelo: 48,
       giroVisual: 0,
       ascensoVisual: 0,
+      anguloDireccion: 0,
+      pitchAuto: 0,
+      rollAuto: 0,
     };
 
     // Cámara en tercera persona (camYaw = 0 => cámara al sur mirando al norte -Z)
@@ -1016,7 +1019,7 @@ export class AplicacionCasanare {
     const libre = this.mundo.buscarViaLibreCercana(this.jugador.x, this.jugador.z, true);
     this.jugador.x = libre.x;
     this.jugador.z = libre.z;
-    this.jugador.y = this.mundo.alturaTerreno(libre.x, libre.z);
+    this.jugador.y = this.mundo.alturaSuperficie(libre.x, libre.z, true);
     if (this.modo === 'explorador') {
       this._colocarCamaraExploradorInmediata();
     }
@@ -1059,8 +1062,9 @@ export class AplicacionCasanare {
       const libre = this.mundo.buscarViaLibreCercana(pt.x, pt.z, true);
       this.jugador.x = libre.x;
       this.jugador.z = libre.z;
-      this.jugador.y = this.mundo.alturaTerreno(libre.x, libre.z);
+      this.jugador.y = this.mundo.alturaSuperficie(libre.x, libre.z, true);
       this.jugador.velocidadActual = 0;
+      this.jugador.anguloDireccion = 0;
       this._colocarCamaraExploradorInmediata();
     }
     this._mostrarToast(`Ubicado en ${pt.nombre}`);
@@ -1108,7 +1112,7 @@ export class AplicacionCasanare {
         this.jugador.x = libre.x;
         this.jugador.z = libre.z;
       }
-      this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
+      this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
       this._colocarCamaraExploradorInmediata();
       this.mundo.actualizarCentro(this.jugador.x, this.jugador.z, true);
     }
@@ -1215,7 +1219,7 @@ export class AplicacionCasanare {
       }
       cx = capturado.x;
       cz = capturado.z;
-      cy = this.mundo.alturaTerreno(cx, cz);
+      cy = this.mundo.alturaSuperficie(cx, cz, true);
       cyaw = capturado.yaw;
       estilo = {
         nombre: capturado.nombre,
@@ -1229,7 +1233,7 @@ export class AplicacionCasanare {
     } else if (objetivo.origen === 'estacionado' && this.vehiculoEstacionado) {
       cx = this.vehiculoEstacionado.x;
       cz = this.vehiculoEstacionado.z;
-      cy = this.mundo.alturaTerreno(cx, cz);
+      cy = this.mundo.alturaSuperficie(cx, cz, true);
       cyaw = this.vehiculoEstacionado.yaw;
       estilo = { ...this.vehiculoEstacionado.estilo };
     } else {
@@ -1243,7 +1247,7 @@ export class AplicacionCasanare {
       );
       cx = libre.x;
       cz = libre.z;
-      cy = this.mundo.alturaTerreno(cx, cz);
+      cy = this.mundo.alturaSuperficie(cx, cz, true);
       cyaw = this.jugador.yaw;
       estilo = { ...ESTILO_SPARK_BASE };
     }
@@ -1251,7 +1255,7 @@ export class AplicacionCasanare {
     // Mostrar al jugador a pie al lado del vehículo mientras abre la puerta
     this.vehiculo = 'a_pie';
     this.personajes.aplicarEstiloAuto(estilo);
-    this.personajes.colocarAutoMundo(cx, cy + 0.29, cz, cyaw, true);
+    this.personajes.colocarAutoMundo(cx, cy, cz, cyaw, true);
     this.personajes.establecerConductorAutoVisible(false);
     this.personajes.seleccionar('a_pie', { animarPop: false, mantenerAutoVisible: true });
     this.personajes.raiz.visible = true;
@@ -1291,7 +1295,7 @@ export class AplicacionCasanare {
       duration: 0.24,
       ease: 'power2.out',
       onUpdate: () => {
-        this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
+        this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
       },
     });
 
@@ -1303,7 +1307,7 @@ export class AplicacionCasanare {
         duration: 0.25,
         ease: 'power2.inOut',
         onUpdate: () => {
-          this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
+          this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
         },
       });
     });
@@ -1315,9 +1319,10 @@ export class AplicacionCasanare {
       this.vehiculo = 'auto';
       this.jugador.x = cx;
       this.jugador.z = cz;
-      this.jugador.y = cy;
+      this.jugador.y = this.mundo.alturaSuperficie(cx, cz, true);
       this.jugador.yaw = cyaw;
       this.jugador.velocidadActual = 0;
+      this.jugador.anguloDireccion = 0;
 
       this.personajes.raiz.visible = false;
       this.personajes.seleccionar('auto', { animarPop: false, mantenerAutoVisible: true });
@@ -1341,14 +1346,15 @@ export class AplicacionCasanare {
     this.sonido.desbloquear();
     this._enAnimacionPuerta = true;
     this.jugador.velocidadActual = 0;
+    this.jugador.anguloDireccion = 0;
     this.sonido.actualizarMotor(false, 0, false);
 
     const cx = this.jugador.x;
-    const cy = this.mundo.alturaTerreno(cx, this.jugador.z);
     const cz = this.jugador.z;
+    const cy = this.mundo.alturaSuperficie(cx, cz, true);
     const cyaw = this.jugador.yaw;
 
-    // Dejar el vehículo estacionado en la calle
+    // Dejar el vehículo estacionado exactamente sobre la superficie
     this.vehiculoEstacionado = {
       x: cx,
       y: cy,
@@ -1356,6 +1362,15 @@ export class AplicacionCasanare {
       yaw: cyaw,
       estilo: { ...this.estiloAutoActual },
     };
+    this.personajes.colocarAutoMundo(
+      cx,
+      cy,
+      cz,
+      cyaw,
+      true,
+      this.jugador.pitchAuto || 0,
+      this.jugador.rollAuto || 0
+    );
 
     const izqX = -Math.cos(cyaw);
     const izqZ = Math.sin(cyaw);
@@ -1374,6 +1389,7 @@ export class AplicacionCasanare {
       this.personajes.raiz.visible = true;
       this.jugador.x = cx + izqX * 1.18;
       this.jugador.z = cz + izqZ * 1.18;
+      this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
       this.jugador.yaw = yawSalida;
       this._sincronizarBotonesVehiculo();
       this._actualizarControlesMovil();
@@ -1384,7 +1400,7 @@ export class AplicacionCasanare {
         duration: 0.28,
         ease: 'power2.out',
         onUpdate: () => {
-          this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
+          this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
         },
       });
     });
@@ -1650,7 +1666,7 @@ export class AplicacionCasanare {
     this._cancelarAnimacionPuerta();
     this.mundo.actualizarCentro(xObj, zObj, true);
     const libre = this.mundo.buscarViaLibreCercana(xObj, zObj, true);
-    const yLibre = this.mundo.alturaTerreno(libre.x, libre.z);
+    const yLibre = this.mundo.alturaSuperficie(libre.x, libre.z, true);
 
     if (forzarAPie) {
       this.vehiculo = 'a_pie';
@@ -1810,13 +1826,14 @@ export class AplicacionCasanare {
       this.dom.velAguja.setAttribute('transform', `rotate(${ang.toFixed(1)} 70 72)`);
     }
 
-    // Rotación visual del timón sincronizada con teclado, joystick o arrastre directo
+    // Rotación visual del timón sincronizada con el ángulo suavizado real de dirección
+    const dirVisual = this.jugador.anguloDireccion ?? inp.derecha;
     if (this.dom.timonSvg) {
-      const angTimon = THREE.MathUtils.clamp(inp.derecha, -1, 1) * 112;
+      const angTimon = THREE.MathUtils.clamp(dirVisual, -1, 1) * 115;
       this.dom.timonSvg.style.transform = `rotate(${angTimon.toFixed(1)}deg)`;
     }
     if (this.dom.timonConduccion) {
-      this.dom.timonConduccion.setAttribute('aria-valuenow', String(Math.round(inp.derecha * 100)));
+      this.dom.timonConduccion.setAttribute('aria-valuenow', String(Math.round(dirVisual * 100)));
     }
     if (this.dom.btnPedalAcelerar) {
       this.dom.btnPedalAcelerar.classList.toggle('activo', Boolean(inp.acelerando));
@@ -1830,9 +1847,8 @@ export class AplicacionCasanare {
     const inp = this.entrada.leerMovimiento();
 
     if (this._enAnimacionPuerta) {
-      // Durante la secuencia GTA de abrir puerta / entrar / salir, animar al llanero caminando suavemente
-      const yActor = this.jugador.y + 0.37;
-      this.personajes.raiz.position.set(this.jugador.x, yActor, this.jugador.z);
+      // Durante la secuencia GTA de abrir puerta / entrar / salir, animar al llanero caminando suavemente sobre la superficie real
+      this.personajes.raiz.position.set(this.jugador.x, this.jugador.y, this.jugador.z);
       this.personajes.raiz.rotation.y = this.jugador.yaw;
       this.personajes.actualizar(dt, 2.8, this._tiempoTotal, 0, 0);
       const pose = this._calcularPoseCamaraExplorador();
@@ -1855,14 +1871,39 @@ export class AplicacionCasanare {
       const mz = this._vDir.z * inp.adelante + this._vDer.z * inp.derecha;
       const mag = Math.hypot(mx, mz);
 
+      const velMax = inp.correr ? VELOCIDADES.a_pie_correr : VELOCIDADES.a_pie;
+      const velObj = mag > 0.02 ? velMax * Math.min(1, mag) : 0;
+      const tasaVel = velObj > 0.1 ? 12.0 : 10.5;
+      this.jugador.velocidadActual = THREE.MathUtils.lerp(
+        this.jugador.velocidadActual,
+        velObj,
+        Math.min(1, dt * tasaVel)
+      );
+      if (this.jugador.velocidadActual < 0.06 && velObj === 0) {
+        this.jugador.velocidadActual = 0;
+      }
+
       if (mag > 0.02) {
-        const velMax = inp.correr ? VELOCIDADES.a_pie_correr : VELOCIDADES.a_pie;
-        const escala = Math.min(1, mag);
-        const vx = (mx / mag) * velMax * escala;
-        const vz = (mz / mag) * velMax * escala;
+        const yawPrev = this.jugador.yaw;
+        const yawObj = Math.atan2(-mx, -mz);
+        this.jugador.yaw = interpolarAngulo(this.jugador.yaw, yawObj, Math.min(1, dt * 10.5));
+        let dYaw = ((this.jugador.yaw - yawPrev + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+        this.jugador.giroVisual = THREE.MathUtils.lerp(
+          this.jugador.giroVisual,
+          THREE.MathUtils.clamp((dYaw / Math.max(0.016, dt)) * 0.28, -1, 1),
+          Math.min(1, dt * 10)
+        );
+      } else {
+        this.jugador.giroVisual = THREE.MathUtils.lerp(this.jugador.giroVisual, 0, Math.min(1, dt * 10));
+      }
+
+      if (this.jugador.velocidadActual > 0.05) {
+        const dirX = mag > 0.02 ? mx / mag : -Math.sin(this.jugador.yaw);
+        const dirZ = mag > 0.02 ? mz / mag : -Math.cos(this.jugador.yaw);
         let nuevo = this.mundo.resolverColision2D(
-          this.jugador.x + vx * dt,
-          this.jugador.z + vz * dt,
+          this.jugador.x + dirX * this.jugador.velocidadActual * dt,
+          this.jugador.z + dirZ * this.jugador.velocidadActual * dt,
           0.75
         );
         if (this.trafico) {
@@ -1871,30 +1912,28 @@ export class AplicacionCasanare {
         }
         this.jugador.x = nuevo.x;
         this.jugador.z = nuevo.z;
-        this.jugador.velocidadActual = velMax * escala;
-
-        const yawObj = Math.atan2(-vx, -vz);
-        this.jugador.yaw = interpolarAngulo(this.jugador.yaw, yawObj, Math.min(1, dt * 11));
-      } else {
-        this.jugador.velocidadActual = 0;
       }
 
-      this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
-      this.jugador.giroVisual = 0;
+      const ySup = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
+      if (Math.abs(ySup - this.jugador.y) > 2.5) {
+        this.jugador.y = ySup;
+      } else {
+        this.jugador.y = THREE.MathUtils.lerp(this.jugador.y, ySup, Math.min(1, dt * 22));
+      }
+      this.jugador.anguloDireccion = 0;
       this.jugador.ascensoVisual = 0;
       this.sonido.actualizarPasos(dt, this.jugador.velocidadActual, inp.correr);
       this.sonido.actualizarMotor(false, 0, false);
     } else if (this.vehiculo === 'bicicleta' || this.vehiculo === 'auto') {
-      const velMax =
-        this.vehiculo === 'auto'
-          ? this.estiloAutoActual?.velMax || VELOCIDADES.auto
-          : VELOCIDADES.bicicleta;
-      const velObj = inp.adelante * velMax;
-      const acel = this.vehiculo === 'auto' ? (inp.frenando ? 11.5 : 7.5) : 8.5;
+      const esAuto = this.vehiculo === 'auto';
+      const velMax = esAuto
+        ? this.estiloAutoActual?.velMax || VELOCIDADES.auto
+        : VELOCIDADES.bicicleta;
+      const velRevMax = esAuto ? -6.5 : -3.2;
 
       // Chirrido breve de frenado fuerte en auto
       if (
-        this.vehiculo === 'auto' &&
+        esAuto &&
         inp.frenando &&
         this.jugador.velocidadActual > 8.5 &&
         this._tiempoTotal - this._ultimoFrenoSonido > 1.1
@@ -1903,24 +1942,58 @@ export class AplicacionCasanare {
         this.sonido.reproducirFreno();
       }
 
-      this.jugador.velocidadActual = THREE.MathUtils.lerp(
-        this.jugador.velocidadActual,
-        velObj,
-        Math.min(1, dt * acel)
+      // Aceleración, frenado e inercia progresivos (sin arranques bruscos ni giros descontrolados)
+      let v = this.jugador.velocidadActual;
+      if (inp.adelante > 0.05) {
+        if (v < -0.25) {
+          v = Math.min(0, v + (esAuto ? 15.0 : 12.0) * dt);
+        } else {
+          const tasaAcel = esAuto ? 6.4 * (velMax / 20) : 6.8;
+          v = Math.min(velMax, v + tasaAcel * inp.adelante * dt);
+        }
+      } else if (inp.frenando || inp.adelante < -0.05) {
+        if (v > 0.25) {
+          v = Math.max(0, v - (esAuto ? 15.5 : 12.5) * dt);
+        } else if (inp.adelante < -0.05) {
+          v = Math.max(velRevMax, v + (esAuto ? 4.8 : 4.0) * inp.adelante * dt);
+        } else {
+          v = 0;
+        }
+      } else {
+        // Rodamiento libre natural al soltar el acelerador
+        const arrastre = esAuto ? 3.8 : 3.4;
+        if (Math.abs(v) <= arrastre * dt) {
+          v = 0;
+        } else {
+          v -= Math.sign(v) * arrastre * dt;
+        }
+      }
+      this.jugador.velocidadActual = v;
+
+      // Dirección suavizada con autocentrado natural y curva dependiente de la velocidad
+      const tasaDir = Math.abs(inp.derecha) > Math.abs(this.jugador.anguloDireccion) ? 4.4 : 6.8;
+      this.jugador.anguloDireccion = THREE.MathUtils.lerp(
+        this.jugador.anguloDireccion,
+        inp.derecha,
+        Math.min(1, dt * tasaDir)
       );
-      if (Math.abs(this.jugador.velocidadActual) < 0.05 && Math.abs(inp.adelante) < 0.01) {
-        this.jugador.velocidadActual = 0;
+      if (Math.abs(this.jugador.anguloDireccion) < 0.004 && Math.abs(inp.derecha) < 0.01) {
+        this.jugador.anguloDireccion = 0;
       }
 
-      const sentido = this.jugador.velocidadActual < -0.5 ? -1 : 1;
-      const velGiro = this.vehiculo === 'auto' ? 1.85 : 2.25;
-      const factorGiro = Math.abs(this.jugador.velocidadActual) > 0.25 ? 1 : 0.45;
-      this.jugador.yaw -= inp.derecha * sentido * velGiro * factorGiro * dt;
-      this.jugador.giroVisual = -inp.derecha;
+      const velAbs = Math.abs(this.jugador.velocidadActual);
+      const sentido = this.jugador.velocidadActual < -0.2 ? -1 : 1;
+      const factorArranque = THREE.MathUtils.smoothstep(velAbs, esAuto ? 0.25 : 0.15, esAuto ? 3.2 : 2.2);
+      const factorAltaVel = esAuto
+        ? 1.0 / (1.0 + Math.pow(velAbs / 12.0, 1.45))
+        : 1.0 / (1.0 + Math.pow(velAbs / 11.0, 1.2));
+      const velGiro = (esAuto ? 1.48 : 1.72) * factorArranque * factorAltaVel;
+      this.jugador.yaw -= this.jugador.anguloDireccion * sentido * velGiro * dt;
+      this.jugador.giroVisual = -this.jugador.anguloDireccion;
 
       const fx = -Math.sin(this.jugador.yaw);
       const fz = -Math.cos(this.jugador.yaw);
-      const radio = this.vehiculo === 'auto' ? 1.35 : 0.85;
+      const radio = esAuto ? 1.35 : 0.85;
       let nuevo = this.mundo.resolverColision2D(
         this.jugador.x + fx * this.jugador.velocidadActual * dt,
         this.jugador.z + fz * this.jugador.velocidadActual * dt,
@@ -1935,10 +2008,52 @@ export class AplicacionCasanare {
       }
       this.jugador.x = nuevo.x;
       this.jugador.z = nuevo.z;
-      this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);
+
+      // Planimetría real sobre la superficie visible (calzada, paso cebra, andén o plaza)
+      const yCentro = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
+      if (esAuto) {
+        const yDel = this.mundo.alturaSuperficie(
+          this.jugador.x + fx * 1.22,
+          this.jugador.z + fz * 1.22,
+          true
+        );
+        const yTras = this.mundo.alturaSuperficie(
+          this.jugador.x - fx * 1.22,
+          this.jugador.z - fz * 1.22,
+          true
+        );
+        const rx = -fz;
+        const rz = fx;
+        const yDer = this.mundo.alturaSuperficie(
+          this.jugador.x + rx * 0.78,
+          this.jugador.z + rz * 0.78,
+          true
+        );
+        const yIzq = this.mundo.alturaSuperficie(
+          this.jugador.x - rx * 0.78,
+          this.jugador.z - rz * 0.78,
+          true
+        );
+        const yObj = Math.max(yCentro, (yDel + yTras) * 0.5);
+        if (Math.abs(yObj - this.jugador.y) > 2.5) {
+          this.jugador.y = yObj;
+        } else {
+          this.jugador.y = THREE.MathUtils.lerp(this.jugador.y, yObj, Math.min(1, dt * 20));
+        }
+        const pitchObj = THREE.MathUtils.clamp(Math.atan2(yDel - yTras, 2.44), -0.26, 0.26);
+        const rollObj = THREE.MathUtils.clamp(Math.atan2(yIzq - yDer, 1.56), -0.20, 0.20);
+        this.jugador.pitchAuto = THREE.MathUtils.lerp(this.jugador.pitchAuto, pitchObj, Math.min(1, dt * 12));
+        this.jugador.rollAuto = THREE.MathUtils.lerp(this.jugador.rollAuto, rollObj, Math.min(1, dt * 12));
+      } else {
+        if (Math.abs(yCentro - this.jugador.y) > 2.5) {
+          this.jugador.y = yCentro;
+        } else {
+          this.jugador.y = THREE.MathUtils.lerp(this.jugador.y, yCentro, Math.min(1, dt * 20));
+        }
+      }
       this.jugador.ascensoVisual = 0;
 
-      if (this.vehiculo === 'auto') {
+      if (esAuto) {
         this.sonido.actualizarMotor(
           true,
           this.jugador.velocidadActual,
@@ -1950,11 +2065,11 @@ export class AplicacionCasanare {
         this.sonido.actualizarMotor(false, 0, false);
       }
 
-      if (Math.abs(this.jugador.velocidadActual) > 0.8) {
+      if (velAbs > 0.6) {
         this.camExplorador.yaw = interpolarAngulo(
           this.camExplorador.yaw,
           this.jugador.yaw,
-          Math.min(1, dt * 3.4)
+          Math.min(1, dt * (esAuto ? 4.2 : 3.6))
         );
       }
     } else if (this.vehiculo === 'avioneta') {
@@ -1999,11 +2114,17 @@ export class AplicacionCasanare {
     const yActor =
       this.vehiculo === 'avioneta'
         ? this.jugador.y + this.jugador.alturaVuelo
-        : this.vehiculo === 'a_pie'
-          ? this.jugador.y + 0.37
-          : this.jugador.y + 0.29;
+        : this.jugador.y;
     if (this.vehiculo === 'auto') {
-      this.personajes.colocarAutoMundo(this.jugador.x, yActor, this.jugador.z, this.jugador.yaw, true);
+      this.personajes.colocarAutoMundo(
+        this.jugador.x,
+        yActor,
+        this.jugador.z,
+        this.jugador.yaw,
+        true,
+        this.jugador.pitchAuto || 0,
+        this.jugador.rollAuto || 0
+      );
     } else {
       this.personajes.raiz.position.set(this.jugador.x, yActor, this.jugador.z);
       this.personajes.raiz.rotation.y = this.jugador.yaw;
@@ -2265,10 +2386,10 @@ export class AplicacionCasanare {
       if (this.fauna) {
         this.fauna.actualizar(dt, foco.x, foco.z, jugadorSuelo, altCam);
       }
-      // Actualizar conductores expulsados corriendo por la calle
+      // Actualizar conductores expulsados corriendo sobre la superficie real
       for (let i = this._npcsExpulsados.length - 1; i >= 0; i--) {
         const npc = this._npcsExpulsados[i];
-        npc.actualizar(dt, (x, z) => this.mundo.alturaTerreno(x, z));
+        npc.actualizar(dt, (x, z) => this.mundo.alturaSuperficie(x, z, true));
         if (!npc.activo) {
           this._npcsExpulsados.splice(i, 1);
         }

@@ -243,8 +243,47 @@ function crearAnimadorEsqueletoHumano(clon) {
   let pesoDrive = 0;
   let fase = Math.random() * Math.PI * 2;
   let tiempo = Math.random() * 10;
+  let fasePedalExt = null;
+  let giroExt = 0;
 
   const baseClonY = clon.position.y;
+  const baseClonX = clon.position.x;
+
+  // Curva biomecánica humana real (choque de talón -> amortiguación -> apoyo medio -> despegue -> flexión de rodilla en balanceo)
+  const curvaPierna = (ph, wWalk, wRun) => {
+    const mov = Math.min(1, wWalk + wRun);
+    if (mov < 0.005) return { muslo: 0, rodilla: 0, pie: 0 };
+    const t = (((ph / (Math.PI * 2)) % 1) + 1) % 1;
+    const c0 = Math.cos(ph);
+    const s2 = Math.sin(ph * 2 - 0.5);
+
+    const ampAdel = 0.54 * wWalk + 1.06 * wRun;
+    const ampAtras = 0.40 * wWalk + 0.70 * wRun;
+    const muslo =
+      -c0 * (c0 > 0 ? ampAdel : ampAtras) -
+      s2 * (0.045 * wWalk + 0.085 * wRun) -
+      (0.05 * wWalk + 0.14 * wRun);
+
+    const gauss = (centro, ancho) => {
+      let d = t - centro;
+      if (d > 0.5) d -= 1;
+      if (d < -0.5) d += 1;
+      return Math.exp(-(d * d) / (2 * ancho * ancho));
+    };
+
+    // Doble pico anatómico de rodilla: amortiguación suave tras choque de talón + flexión amplia en fase de balanceo
+    const picoCarga = gauss(0.14, 0.085) * (0.26 * wWalk + 0.44 * wRun);
+    const picoSwing = gauss(0.73, 0.125) * (1.14 * wWalk + 1.72 * wRun);
+    const rodilla = (0.06 * wWalk + 0.16 * wRun) + picoCarga + picoSwing;
+
+    // Tobillo con dorsiflexión en contacto y empuje plantar al despegar
+    const empuje = gauss(0.52, 0.095) * (0.38 * wWalk + 0.54 * wRun);
+    const talon = gauss(0.02, 0.085) * (-0.18 * wWalk - 0.14 * wRun);
+    const despeje = gauss(0.76, 0.11) * (-0.16 * wWalk - 0.22 * wRun);
+    const pie = empuje + talon + despeje;
+
+    return { muslo, rodilla, pie };
+  };
 
   const actualizarPose = (dt) => {
     const d = Math.min(0.1, dt);
@@ -264,97 +303,139 @@ function crearAnimadorEsqueletoHumano(clon) {
     pesoDrive += (objDrive - pesoDrive) * suav;
 
     const mov = Math.min(1, pesoWalk + pesoRun);
-    const freq = (pesoRun > 0.35 ? 10.6 : 7.2) * Math.max(0.55, timeScale);
-    fase += d * (mov > 0.03 ? freq : 1.8);
+    const idleW = Math.max(0, 1 - mov - pesoSit - pesoDrive);
+    const freq = (pesoRun > 0.35 ? 10.2 : 6.6) * Math.max(0.5, timeScale);
+    fase += d * (mov > 0.03 ? freq : 1.6);
 
-    const s = Math.sin(fase);
     const c = Math.cos(fase);
-    const s2 = Math.sin(fase * 2);
-    const resp = Math.sin(tiempo * 2.1);
+    const s = Math.sin(fase);
+    const c2 = Math.cos(fase * 2);
+    const resp = Math.sin(tiempo * 1.9);
+    const vaivenIdle = Math.sin(tiempo * 0.62);
 
-    // Zancada expresiva y fluida: columna flexible, caderas con balanceo, rodillas y brazos bien marcados
-    const ampMuslo = 0.66 * pesoWalk + 1.08 * pesoRun;
-    const ampRodilla = 1.06 * pesoWalk + 1.56 * pesoRun;
-    const ampBrazo = (0.64 * pesoWalk + 1.14 * pesoRun) * (1 - pesoCarry * 0.8);
-    const inclinacion = 0.14 * pesoWalk + 0.30 * pesoRun + 0.42 * pesoSit;
+    // 1. Cadera / pelvis: desplazamiento lateral real de peso + descenso suave en apoyo doble + contrapposto en reposo
+    const bobY =
+      (-c2 * 0.5 + 0.5) * (0.036 * pesoWalk + 0.082 * pesoRun) -
+      (0.018 * pesoWalk + 0.042 * pesoRun) +
+      resp * 0.006 * idleW;
+    const shiftX =
+      s * (0.036 * pesoWalk + 0.022 * pesoRun) +
+      vaivenIdle * 0.016 * idleW;
 
-    // 1. Cadera: bob vertical real + balanceo pélvico lateral y rotación opuesta al pecho
-    const bobY = Math.abs(s) * (0.044 * pesoWalk + 0.085 * pesoRun) + resp * 0.008 * (1 - mov);
-    clon.position.y = baseClonY + bobY - 0.12 * pesoSit - 0.18 * pesoDrive;
+    clon.position.x = baseClonX + shiftX * (1 - pesoSit) * (1 - pesoDrive);
+    clon.position.y = baseClonY + bobY - 0.02 * pesoSit - 0.18 * pesoDrive;
+
+    const inclColumna =
+      0.11 * pesoWalk +
+      0.27 * pesoRun +
+      0.52 * pesoSit +
+      0.16 * pesoDrive +
+      0.03 * idleW;
+
+    const yawPelvis = -c * (0.14 * pesoWalk + 0.21 * pesoRun) + vaivenIdle * 0.04 * idleW;
+    const tiltPelvis =
+      s * (0.065 * pesoWalk + 0.085 * pesoRun) +
+      (pesoSit > 0.45 && fasePedalExt !== null ? Math.sin(fasePedalExt) * 0.045 : 0) +
+      vaivenIdle * 0.035 * idleW;
+
     if (rig.Hips) {
       aplicar(
         'Hips',
-        0.07 * mov - 0.12 * pesoSit - 0.14 * pesoDrive,
-        -s * (0.14 * pesoWalk + 0.20 * pesoRun),
-        -s * (0.065 * pesoWalk + 0.095 * pesoRun)
+        0.05 * mov - 0.08 * pesoSit - 0.14 * pesoDrive,
+        yawPelvis,
+        tiltPelvis
       );
     }
 
-    // 2. Columna articulada en 3 segmentos (Abdomen, Torso, Chest) con contrarrotación orgánica tipo GTA
-    const torsion = s * (0.15 * pesoWalk + 0.24 * pesoRun);
-    const vaivenCol = s * (0.045 * pesoWalk + 0.065 * pesoRun);
+    // 2. Columna flexible en 3 segmentos (Abdomen, Torso, Chest) con contrarrotación orgánica estilo GTA VI
+    const contraYaw = c * (0.17 * pesoWalk + 0.26 * pesoRun) - vaivenIdle * 0.03 * idleW;
+    const contraTilt = -s * (0.048 * pesoWalk + 0.062 * pesoRun) - vaivenIdle * 0.022 * idleW;
+    const reboteTorso = Math.sin(fase * 2 - 0.4) * (0.022 * pesoWalk + 0.045 * pesoRun);
+
     aplicar(
       'Abdomen',
-      inclinacion * 0.44 + s2 * 0.025 * mov + resp * 0.015 * (1 - mov),
-      torsion * 0.45,
-      vaivenCol
+      inclColumna * 0.42 + reboteTorso + resp * 0.012 * idleW,
+      contraYaw * 0.40,
+      contraTilt * 0.55
     );
     aplicar(
       'Torso',
-      inclinacion * 0.34 + resp * 0.018 * (1 - mov),
-      torsion * 0.60,
-      vaivenCol * 0.65
+      inclColumna * 0.36 + resp * 0.018 * idleW,
+      contraYaw * 0.62,
+      contraTilt * 0.65
     );
     aplicar(
       'Chest',
-      inclinacion * 0.22 - resp * 0.016 * (1 - mov),
-      torsion * 0.45,
-      -vaivenCol * 0.4
+      inclColumna * 0.22 - resp * 0.016 * idleW,
+      contraYaw * 0.48,
+      contraTilt * 0.35
     );
 
-    // 3. Cuello y cabeza: compensan la inclinación de columna para mirar al horizonte + mirada curiosa en reposo
-    const miradaIdle = (Math.sin(tiempo * 0.65) * 0.18 + Math.sin(tiempo * 0.29) * 0.09) * (1 - mov);
-    aplicar('Neck', -inclinacion * 0.52, miradaIdle * 0.4 - torsion * 0.45, 0);
-    aplicar('Head', -inclinacion * 0.36 + Math.sin(tiempo * 0.9) * 0.03 * (1 - mov), miradaIdle * 0.6 - torsion * 0.4, 0);
+    // 3. Cuello y cabeza: estabilización natural de mirada + giro sutil hacia la curva
+    const miradaIdle = (Math.sin(tiempo * 0.55) * 0.16 + Math.sin(tiempo * 0.27) * 0.09) * idleW;
+    const giroMirada = THREE.MathUtils.clamp(giroExt * 0.24, -0.35, 0.35);
+    aplicar(
+      'Neck',
+      -inclColumna * 0.52,
+      miradaIdle * 0.42 - contraYaw * 0.55 + giroMirada * 0.45,
+      -contraTilt * 0.5
+    );
+    aplicar(
+      'Head',
+      -inclColumna * 0.38 + Math.sin(tiempo * 0.85) * 0.025 * idleW,
+      miradaIdle * 0.58 - contraYaw * 0.45 + giroMirada * 0.55,
+      -contraTilt * 0.4
+    );
 
-    // 4. Piernas con flexión real de cadera, rodilla y empuje de tobillo
+    // 4. Piernas: bicicleta sincronizada 1:1 con bielas/pedales o caminata/carrera biomecánica real
     if (pesoSit > 0.45 || pesoDrive > 0.45) {
-      const ped = pesoSit > 0.45 ? Math.sin(fase * 1.15) * 0.52 * Math.min(1.2, timeScale) : 0;
-      aplicar('UpperLegL', -1.18 + ped, 0, -0.07);
-      aplicar('UpperLegR', -1.18 - ped, 0, 0.07);
-      aplicar('LowerLegL', 1.28 - ped * 0.62, 0, 0);
-      aplicar('LowerLegR', 1.28 + ped * 0.62, 0, 0);
-      aplicar('FootL', -0.18 + ped * 0.25, 0, 0);
-      aplicar('FootR', -0.18 - ped * 0.25, 0, 0);
-    } else {
-      const musloL = -s * ampMuslo - 0.05 * mov;
-      const musloR = s * ampMuslo - 0.05 * mov;
-      const rodillaL = Math.max(0, c) * ampRodilla + 0.06 * mov + 0.03 * (1 - mov);
-      const rodillaR = Math.max(0, -c) * ampRodilla + 0.06 * mov + 0.03 * (1 - mov);
-      const pieL = -Math.max(0, -c) * 0.36 * mov + Math.max(0, c) * 0.24 * mov;
-      const pieR = -Math.max(0, c) * 0.36 * mov + Math.max(0, -c) * 0.24 * mov;
+      const phP = fasePedalExt !== null ? fasePedalExt : fase * 1.15;
+      const pedL = pesoSit > 0.45 ? Math.sin(phP) : 0;
+      const pedR = pesoSit > 0.45 ? Math.sin(phP + Math.PI) : 0;
+      const cosL = pesoSit > 0.45 ? Math.cos(phP) : 0;
+      const cosR = pesoSit > 0.45 ? Math.cos(phP + Math.PI) : 0;
 
-      aplicar('UpperLegL', musloL, 0, -0.03);
-      aplicar('UpperLegR', musloR, 0, 0.03);
-      aplicar('LowerLegL', rodillaL, 0, 0);
-      aplicar('LowerLegR', rodillaR, 0, 0);
-      aplicar('FootL', pieL, 0, 0);
-      aplicar('FootR', pieR, 0, 0);
+      // Sentado en el sillín con muslos abiertos ligeramente para librar el cuadro y pies siguiendo los pedales
+      aplicar('UpperLegL', -0.86 - pedL * 0.42 - cosL * 0.10, 0, -0.06);
+      aplicar('UpperLegR', -0.86 - pedR * 0.42 - cosR * 0.10, 0, 0.06);
+      aplicar('LowerLegL', 0.98 + pedL * 0.48 - cosL * 0.14, 0, 0);
+      aplicar('LowerLegR', 0.98 + pedR * 0.48 - cosR * 0.14, 0, 0);
+      aplicar('FootL', -0.14 - pedL * 0.12 + cosL * 0.14, 0, 0);
+      aplicar('FootR', -0.14 - pedR * 0.12 + cosR * 0.14, 0, 0);
+    } else {
+      const pL = curvaPierna(fase, pesoWalk, pesoRun);
+      const pR = curvaPierna(fase + Math.PI, pesoWalk, pesoRun);
+
+      // En reposo (idle): postura contrapposto relajada (una rodilla levemente destrabada, nunca soldado rígido)
+      const idleMusloL = -0.05 * idleW;
+      const idleRodL = 0.09 * idleW;
+      const idleMusloR = 0.03 * idleW;
+      const idleRodR = 0.03 * idleW;
+
+      aplicar('UpperLegL', pL.muslo + idleMusloL, 0, -0.035 - 0.015 * idleW);
+      aplicar('UpperLegR', pR.muslo + idleMusloR, 0, 0.035 + 0.015 * idleW);
+      aplicar('LowerLegL', pL.rodilla + idleRodL, 0, 0);
+      aplicar('LowerLegR', pR.rodilla + idleRodR, 0, 0);
+      aplicar('FootL', pL.pie - 0.03 * idleW, 0, 0);
+      aplicar('FootR', pR.pie, 0, 0);
     }
 
-    // 5. Brazos: agarre real al manubrio en bicicleta / volante en auto, o balanceo fluido en caminata y carrera
+    // 5. Brazos: agarre real al manubrio en bicicleta / volante en auto, o balanceo con desfase natural en caminata
     if (pesoSit > 0.45 || pesoDrive > 0.45) {
-      // Manos proyectadas directamente hacia adelante (+Z en GLB) tomando ambos puños del manubrio/volante
       const esBici = pesoSit >= pesoDrive;
-      const angY = esBici ? 1.32 : 1.26;
-      const angX = esBici ? 0.18 : 0.26;
-      const angZ = esBici ? 0.14 : 0.22;
-      aplicar('ShoulderL', 0.08, -0.12, -0.06);
-      aplicar('ShoulderR', 0.08, 0.12, 0.06);
-      aplicar('UpperArmL', angX, -angY, -angZ);
-      aplicar('UpperArmR', angX, angY, angZ);
-      aplicar('LowerArmL', esBici ? 0.08 : -0.18, -0.16, 0);
-      aplicar('LowerArmR', esBici ? 0.08 : -0.18, 0.16, 0);
+      const giroB = THREE.MathUtils.clamp(giroExt, -0.5, 0.5);
+      // Punto exacto calibrado: brazos inclinados abajo-adelante apoyando ambas manos sobre los puños del manubrio
+      const angY = esBici ? 1.34 : 1.24;
+      const angX = esBici ? 0.16 : 0.14;
+      const angZ = esBici ? 0.18 : 0.22;
+      aplicar('ShoulderL', 0.04, -0.16 - giroB * 0.14, -0.06);
+      aplicar('ShoulderR', 0.04, 0.16 - giroB * 0.14, 0.06);
+      aplicar('UpperArmL', angX + giroB * 0.12, -angY - giroB * 0.16, -angZ);
+      aplicar('UpperArmR', angX - giroB * 0.12, angY - giroB * 0.16, angZ);
+      aplicar('LowerArmL', esBici ? 0.06 - giroB * 0.10 : -0.30, -0.12, 0);
+      aplicar('LowerArmR', esBici ? 0.06 + giroB * 0.10 : -0.30, 0.12, 0);
+      aplicar('HandL', 0.16, 0, 0);
+      aplicar('HandR', 0.16, 0, 0);
     } else if (pesoCarry > 0.45) {
       // Vendedor empujando carreta con ambas manos al frente sobre las manijas
       aplicar('ShoulderL', 0.06, -0.08, -0.08);
@@ -364,18 +445,33 @@ function crearAnimadorEsqueletoHumano(clon) {
       aplicar('LowerArmL', -0.22, -0.14, 0);
       aplicar('LowerArmR', -0.22, 0.14, 0);
     } else {
-      const bajarBrazo = 1.40 - 0.16 * pesoRun;
-      const brazoL = s * ampBrazo;
-      const brazoR = -s * ampBrazo;
-      const codoL = -(0.22 + 0.34 * pesoWalk + 1.12 * pesoRun + Math.max(0, -s) * 0.42 * mov);
-      const codoR = -(0.22 + 0.34 * pesoWalk + 1.12 * pesoRun + Math.max(0, s) * 0.42 * mov);
+      const ampBrazo = (0.56 * pesoWalk + 1.06 * pesoRun) * (1 - pesoCarry * 0.8);
+      const bajarBrazo = 1.35 - 0.14 * pesoRun - 0.03 * idleW;
+      // Oposición natural a las piernas (cuando pierna L avanza c>0, brazo R avanza rx<0 y brazo L retrocede rx>0)
+      const cArm = Math.cos(fase - 0.12);
+      const cCodo = Math.cos(fase - 0.52); // Desfase de antebrazo (látigo orgánico humano)
+      const brazoL = cArm * ampBrazo + Math.sin(tiempo * 1.15) * 0.03 * idleW;
+      const brazoR = -cArm * ampBrazo - Math.sin(tiempo * 1.15 + 1.1) * 0.03 * idleW;
 
-      aplicar('ShoulderL', s * 0.06 * mov, 0, -0.07 + resp * 0.015 * (1 - mov));
-      aplicar('ShoulderR', -s * 0.06 * mov, 0, 0.07 - resp * 0.015 * (1 - mov));
-      aplicar('UpperArmL', brazoL, 0, -bajarBrazo);
-      aplicar('UpperArmR', brazoR, 0, bajarBrazo);
-      aplicar('LowerArmL', codoL, 0, 0);
-      aplicar('LowerArmR', codoR, 0, 0);
+      const codoL = -(
+        0.18 * idleW +
+        (0.24 + Math.max(0, -cCodo) * 0.46) * pesoWalk +
+        (1.08 + Math.max(0, -cCodo) * 0.54) * pesoRun
+      );
+      const codoR = -(
+        0.18 * idleW +
+        (0.24 + Math.max(0, cCodo) * 0.46) * pesoWalk +
+        (1.08 + Math.max(0, cCodo) * 0.54) * pesoRun
+      );
+
+      aplicar('ShoulderL', -cArm * 0.09 * mov, c * 0.06 * mov, -0.08 + resp * 0.018 * idleW);
+      aplicar('ShoulderR', cArm * 0.09 * mov, c * 0.06 * mov, 0.08 - resp * 0.018 * idleW);
+      aplicar('UpperArmL', brazoL, 0.06 * mov, -bajarBrazo);
+      aplicar('UpperArmR', brazoR, -0.06 * mov, bajarBrazo);
+      aplicar('LowerArmL', codoL, -0.08 * mov, 0);
+      aplicar('LowerArmR', codoR, 0.08 * mov, 0);
+      aplicar('HandL', -0.08 * mov, 0, -0.06 * idleW);
+      aplicar('HandR', -0.08 * mov, 0, 0.06 * idleW);
     }
   };
 
@@ -389,6 +485,10 @@ function crearAnimadorEsqueletoHumano(clon) {
     },
     ajustarVelocidad(ts) {
       timeScale = ts;
+    },
+    establecerParametros(fasePedal = null, giro = 0) {
+      fasePedalExt = fasePedal;
+      giroExt = giro;
     },
     actualizar(dt) {
       actualizarPose(dt);
@@ -529,6 +629,7 @@ export function instanciarModeloAnimado(plantilla, opciones = {}) {
     materialesPropios,
     establecerEstado: controladorAnim.establecerEstado,
     ajustarVelocidad: controladorAnim.ajustarVelocidad,
+    establecerParametros: controladorAnim.establecerParametros || null,
     actualizar: controladorAnim.actualizar,
     establecerEntorno(nuevoEnv) {
       for (const m of materialesPropios) {

@@ -199,8 +199,14 @@ export class ControladorEntrada {
 
     if (timonEl) {
       const actualizarTimon = (clientX) => {
-        const dx = clientX - this._timonCentroX;
-        this.timonValor = Math.max(-1, Math.min(1, dx / this._timonRadio));
+        const crudo = Math.max(-1, Math.min(1, (clientX - this._timonCentroX) / this._timonRadio));
+        const abs = Math.abs(crudo);
+        if (abs < 0.08) {
+          this.timonValor = 0;
+        } else {
+          const norm = (abs - 0.08) / 0.92;
+          this.timonValor = Math.sign(crudo) * Math.pow(norm, 1.45);
+        }
       };
       const soltarTimon = () => {
         this._timonPointerId = null;
@@ -219,7 +225,7 @@ export class ControladorEntrada {
         }
         const r = timonEl.getBoundingClientRect();
         this._timonCentroX = r.left + r.width * 0.5;
-        this._timonRadio = Math.max(32, r.width * 0.44);
+        this._timonRadio = Math.max(46, r.width * 0.58);
         timonEl.classList.add('activo');
         actualizarTimon(e.clientX);
       });

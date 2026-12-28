@@ -62,6 +62,12 @@ export class Mundo3D {
     this.estadoSemaforoEO = 'rojo';
     this._faseSemaforoActual = '';
     this._nivelNocheActual = 0;
+
+    // Raycaster vertical reutilizable para planimetría exacta contra mallas reales de suelo/vía/andén
+    this._raySuelo = new THREE.Raycaster();
+    this._raySueloOrigen = new THREE.Vector3();
+    this._raySueloDir = new THREE.Vector3(0, -1, 0);
+    this._raySuelo.far = 36;
   }
 
   establecerEntorno(envMap) {
@@ -437,6 +443,66 @@ export class Mundo3D {
       );
     }
     return 0;
+  }
+
+  /**
+   * Devuelve la cota Y exacta de la superficie visible más alta en (x, z)
+   * mediante raycast vertical contra las mallas renderizadas (terreno, vías,
+   * pasos cebra, plazas, parques y andenes), garantizando que autos, bicicletas,
+   * peatones y fauna jamás se hundan ni floten sobre ninguna capa.
+   */
+  alturaSuperficie(x, z, incluirAceras = true) {
+    const yBase = this.alturaTerreno(x, z);
+    if (!this.manifest || !this.proyeccion || this.celdas.size === 0) {
+      return yBase + (incluirAceras ? 0.385 : 0.32);
+    }
+
+    const celdaM = this.manifest.proyeccion.celda;
+    const { cx, cz } = this.proyeccion.celdaDe(x, z);
+    const lx = x - cx * celdaM;
+    const lz = z - cz * celdaM;
+
+    // Incluir la celda actual y solo las vecinas inmediatas si (x, z) está en el margen de borde (<= 30 m)
+    const margen = 30;
+    const dxs = [0];
+    if (lx < margen) dxs.push(-1);
+    else if (lx > celdaM - margen) dxs.push(1);
+    const dzs = [0];
+    if (lz < margen) dzs.push(-1);
+    else if (lz > celdaM - margen) dzs.push(1);
+
+    const objetivos = [];
+    for (let i = 0; i < dxs.length; i++) {
+      for (let j = 0; j < dzs.length; j++) {
+        const c = this.celdas.get(`${cx + dxs[i]}_${cz + dzs[j]}`);
+        if (!c) continue;
+        const lista = incluirAceras ? c.superficiesSuelo : c.superficiesCalzada;
+        if (lista) {
+          for (let k = 0; k < lista.length; k++) objetivos.push(lista[k]);
+        }
+      }
+    }
+
+    if (objetivos.length === 0) {
+      return yBase + (incluirAceras ? 0.385 : 0.32);
+    }
+
+    this._raySueloOrigen.set(x, yBase + 16, z);
+    this._raySuelo.set(this._raySueloOrigen, this._raySueloDir);
+    const hits = this._raySuelo.intersectObjects(objetivos, false);
+    if (hits.length > 0) {
+      // Tomar la superficie más alta real dentro de una banda plausible (evitar artefactos extremos)
+      let yMax = -Infinity;
+      for (let i = 0; i < hits.length; i++) {
+        const hy = hits[i].point.y;
+        if (hy <= yBase + 4.5 && hy > yMax) {
+          yMax = hy;
+        }
+      }
+      if (yMax > -Infinity) return yMax;
+    }
+
+    return yBase + (incluirAceras ? 0.385 : 0.32);
   }
 
   limitarAlMapa(x, z, margen = 14) {

@@ -1128,12 +1128,26 @@ export class SistemaTrafico {
       const yawObj = Math.atan2(-v.carril.ux, -v.carril.uz);
       v.yaw = interpolarAngulo(v.yaw, yawObj, Math.min(1, dt * 7.5));
 
-      const yCentro = this.mundo.alturaTerreno(v.x, v.z);
-      const yAdel = this.mundo.alturaTerreno(v.x - Math.sin(v.yaw) * 1.6, v.z - Math.cos(v.yaw) * 1.6);
-      v.y = yCentro + 0.30;
-      const pitchObj = Math.atan2(yAdel - yCentro, 1.6);
-      v.pitch = THREE.MathUtils.lerp(v.pitch, pitchObj, Math.min(1, dt * 8));
+      // Planimetría exacta sobre la calzada renderizada (refresco escalonado cada 3 cuadros por vehículo)
+      if (v._yObj === undefined || ((i + this._cuadroTrafico) % 3 === 0)) {
+        const yCentro = this.mundo.alturaSuperficie
+          ? this.mundo.alturaSuperficie(v.x, v.z, false)
+          : this.mundo.alturaTerreno(v.x, v.z) + 0.32;
+        const yAdel = this.mundo.alturaSuperficie
+          ? this.mundo.alturaSuperficie(v.x - Math.sin(v.yaw) * 1.65, v.z - Math.cos(v.yaw) * 1.65, false)
+          : this.mundo.alturaTerreno(v.x - Math.sin(v.yaw) * 1.65, v.z - Math.cos(v.yaw) * 1.65) + 0.32;
+        v._yObj = yCentro;
+        v._pitchObj = Math.atan2(yAdel - yCentro, 1.65);
+        if (v._yInit !== true) {
+          v.y = yCentro;
+          v.pitch = v._pitchObj;
+          v._yInit = true;
+        }
+      }
+      v.y = THREE.MathUtils.lerp(v.y, v._yObj, Math.min(1, dt * 16));
+      v.pitch = THREE.MathUtils.lerp(v.pitch, v._pitchObj, Math.min(1, dt * 10));
     }
+    this._cuadroTrafico = (this._cuadroTrafico || 0) + 1;
 
     const nModelos = this.mallas.length;
     const conteos = new Int32Array(nModelos);

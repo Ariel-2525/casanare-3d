@@ -625,7 +625,16 @@ export class SistemaFauna {
           const nz = a.tramo.z0 + a.tramo.uz * a.s;
           a.x = THREE.MathUtils.lerp(a.x, nx, Math.min(1, dt * 9));
           a.z = THREE.MathUtils.lerp(a.z, nz, Math.min(1, dt * 9));
-          a.y = this.mundo.alturaTerreno(a.x, a.z) + a.yOff;
+          if (a._yObj === undefined || ((i + this._cuadro) % 3 === 0)) {
+            a._yObj = this.mundo.alturaSuperficie
+              ? this.mundo.alturaSuperficie(a.x, a.z, true)
+              : this.mundo.alturaTerreno(a.x, a.z) + a.yOff;
+            if (a._yInit !== true) {
+              a.y = a._yObj;
+              a._yInit = true;
+            }
+          }
+          a.y += (a._yObj - a.y) * Math.min(1, dt * 15);
           a.yaw = interpolarAngulo(a.yaw, Math.atan2(-(a.tramo.ux * a.dir), -(a.tramo.uz * a.dir)), Math.min(1, dt * 9));
           a.fase += velActual * dt * 5.2;
         } else {
@@ -662,7 +671,16 @@ export class SistemaFauna {
               a.metaX = nuevo.x;
               a.metaZ = nuevo.z;
             }
-            a.y = this.mundo.alturaTerreno(a.x, a.z) + a.yOff;
+            if (a._yObj === undefined || ((i + this._cuadro) % 3 === 0)) {
+              a._yObj = this.mundo.alturaSuperficie
+                ? this.mundo.alturaSuperficie(a.x, a.z, true)
+                : this.mundo.alturaTerreno(a.x, a.z) + a.yOff;
+              if (a._yInit !== true) {
+                a.y = a._yObj;
+                a._yInit = true;
+              }
+            }
+            a.y += (a._yObj - a.y) * Math.min(1, dt * 15);
             a.yaw = interpolarAngulo(a.yaw, Math.atan2(-dx, -dz), Math.min(1, dt * 8));
             a.fase += Math.max(0.2, vel) * dt * 5.2;
           }

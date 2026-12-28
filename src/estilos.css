@@ -261,18 +261,18 @@ body {
   left: 14px;
   right: 14px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 10px;
+  gap: 8px;
 }
 
 .hud-grupo-izq,
 .hud-grupo-der {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .btn-hud {
@@ -293,7 +293,9 @@ body {
 
 @media (max-width: 1180px) and (min-width: 820px) {
   .hud-barra-superior {
-    gap: 5px;
+    left: 10px;
+    right: 10px;
+    gap: 4px;
   }
   .hud-grupo-izq,
   .hud-grupo-der {
@@ -301,12 +303,18 @@ body {
   }
   .btn-hud,
   .badge-ciudad {
-    font-size: 0.74rem;
-    padding: 5px 8px;
+    font-size: 0.70rem;
+    padding: 5px 7px;
+    border-radius: 9px;
+  }
+  .selector-calidad {
+    padding: 2px;
+    border-radius: 9px;
   }
   .btn-seg {
-    font-size: 0.71rem;
-    padding: 4px 6px;
+    font-size: 0.68rem;
+    padding: 4px 5px;
+    border-radius: 7px;
   }
 }
 

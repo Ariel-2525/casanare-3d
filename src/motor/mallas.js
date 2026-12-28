@@ -2249,12 +2249,14 @@ export function muestrearAlturaCelda(datos, celdaM, muestras, x, z) {
   if (!h || h.length < muestras * muestras) return 0;
   const x0 = datos.cx * celdaM;
   const z0 = datos.cz * celdaM;
-  const u = Math.max(0, Math.min(1, (x - x0) / celdaM)) * (muestras - 1);
-  const v = Math.max(0, Math.min(1, (z - z0) / celdaM)) * (muestras - 1);
-  const ix = Math.min(muestras - 2, Math.floor(u));
-  const iz = Math.min(muestras - 2, Math.floor(v));
-  const fx = u - ix;
-  const fz = v - iz;
+  const uRaw = ((x - x0) / celdaM) * (muestras - 1);
+  const vRaw = ((z - z0) / celdaM) * (muestras - 1);
+  const uCl = Math.max(0, Math.min(muestras - 1, uRaw));
+  const vCl = Math.max(0, Math.min(muestras - 1, vRaw));
+  const ix = Math.min(muestras - 2, Math.floor(uCl));
+  const iz = Math.min(muestras - 2, Math.floor(vCl));
+  const fx = Math.max(-2.2, Math.min(3.2, uRaw - ix));
+  const fz = Math.max(-2.2, Math.min(3.2, vRaw - iz));
   const i00 = iz * muestras + ix;
   const h00 = h[i00];
   const h10 = h[i00 + 1];
@@ -3063,38 +3065,54 @@ export function construirCelda3D(
   // Pasos peatonales (cebras colombianas) bien demarcados en intersecciones urbanas
   for (const item of datos.x || []) {
     const [px, pz, ang, anchoV] = item;
-    agregarPasoCebra(accPasoCebra, px, pz, ang, anchoV, alturaFn, 0.355);
+    agregarPasoCebra(accPasoCebra, px, pz, ang, anchoV, alturaFn, 0.335);
   }
 
-  // Andenes continuos con losetas de 60 cm y sardinel elevado que separa calzada y zona verde
+  // Andenes continuos con losetas de 60 cm y sardinel elevado (6.5–8 cm reales sobre la calzada)
   for (const anillo of datos.k || []) {
-    agregarPoligonoPlano(accAcera, anillo, alturaFn, 0.44, 0.21, 11);
-    agregarBordeAcera(accSardinel, anillo, alturaFn, 0.44, 0.16);
+    agregarPoligonoPlano(accAcera, anillo, alturaFn, 0.385, 0.21, 11);
+    agregarBordeAcera(accSardinel, anillo, alturaFn, 0.385, 0.16);
   }
 
-  const montarCapa = (acc, mat, recibeSombra = false, proyectaSombra = false, destino = grupo) => {
+  const superficiesSuelo = [terrenoMesh];
+  const superficiesCalzada = [terrenoMesh];
+
+  const montarCapa = (
+    acc,
+    mat,
+    recibeSombra = false,
+    proyectaSombra = false,
+    destino = grupo,
+    tipoSuperficie = null
+  ) => {
     const geo = acc.construir();
     if (!geo) return;
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = calidad.sombras && recibeSombra;
     mesh.castShadow = calidad.sombras && proyectaSombra;
     destino.add(mesh);
+    if (tipoSuperficie === 'suelo' || tipoSuperficie === 'calzada') {
+      superficiesSuelo.push(mesh);
+    }
+    if (tipoSuperficie === 'calzada') {
+      superficiesCalzada.push(mesh);
+    }
   };
 
   montarCapa(accAgua, materiales.agua, false);
-  montarCapa(accManzana, materiales.manzana, true);
-  montarCapa(accVerde, materiales.verde, true);
-  montarCapa(accParque, materiales.parque, true);
-  montarCapa(accCancha, materiales.cancha, true);
-  montarCapa(accPlaza, materiales.plaza, true);
-  montarCapa(accMicrofutbol, materiales.canchaMicrofutbol, true);
-  montarCapa(accBaloncesto, materiales.canchaBaloncesto, true);
-  montarCapa(accViaPeatonal, materiales.viaPeatonal, true);
-  montarCapa(accViaJunta, materiales.viaJunta, true);
-  montarCapa(accViaLocal, materiales.viaLocal, true);
-  montarCapa(accViaPrincipal, materiales.viaPrincipal, true);
-  montarCapa(accPasoCebra, materiales.pasoCebra, true);
-  montarCapa(accAcera, materiales.acera, true);
+  montarCapa(accManzana, materiales.manzana, true, false, grupo, 'calzada');
+  montarCapa(accVerde, materiales.verde, true, false, grupo, 'suelo');
+  montarCapa(accParque, materiales.parque, true, false, grupo, 'suelo');
+  montarCapa(accCancha, materiales.cancha, true, false, grupo, 'suelo');
+  montarCapa(accPlaza, materiales.plaza, true, false, grupo, 'calzada');
+  montarCapa(accMicrofutbol, materiales.canchaMicrofutbol, true, false, grupo, 'suelo');
+  montarCapa(accBaloncesto, materiales.canchaBaloncesto, true, false, grupo, 'suelo');
+  montarCapa(accViaPeatonal, materiales.viaPeatonal, true, false, grupo, 'suelo');
+  montarCapa(accViaJunta, materiales.viaJunta, true, false, grupo, 'calzada');
+  montarCapa(accViaLocal, materiales.viaLocal, true, false, grupo, 'calzada');
+  montarCapa(accViaPrincipal, materiales.viaPrincipal, true, false, grupo, 'calzada');
+  montarCapa(accPasoCebra, materiales.pasoCebra, true, false, grupo, 'calzada');
+  montarCapa(accAcera, materiales.acera, true, false, grupo, 'suelo');
   montarCapa(accSardinel, materiales.sardinel, true);
 
   // Preprocesar huellas de edificios de la celda para detectar muros medianeros colindantes
@@ -4652,6 +4670,8 @@ export function construirCelda3D(
     grupo,
     grupoDetalle,
     terrenoMesh,
+    superficiesSuelo,
+    superficiesCalzada,
     edificios: edificiosMeta,
     vias: datos.v || [],
     parques: datos.a || [],

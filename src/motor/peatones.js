@@ -770,7 +770,9 @@ export class SistemaPeatones {
             const paso = Math.min(dist, p.velSuave * dt);
             p.x += (dxT / dist) * paso;
             p.z += (dzT / dist) * paso;
-            p.y = this.mundo.alturaTerreno(p.x, p.z) + 0.41;
+            p.y = this.mundo.alturaSuperficie
+              ? this.mundo.alturaSuperficie(p.x, p.z, true)
+              : this.mundo.alturaTerreno(p.x, p.z) + 0.39;
             p.yaw = interpolarAngulo(p.yaw, Math.atan2(-dxT, -dzT), Math.min(1, dt * 9));
             p.instancia.raiz.position.set(p.x, p.y, p.z);
             p.instancia.raiz.rotation.y = p.yaw;
@@ -801,7 +803,9 @@ export class SistemaPeatones {
             const paso = Math.min(dist, p.velSuave * dt);
             p.x += (dxS / dist) * paso;
             p.z += (dzS / dist) * paso;
-            p.y = this.mundo.alturaTerreno(p.x, p.z) + 0.41;
+            p.y = this.mundo.alturaSuperficie
+              ? this.mundo.alturaSuperficie(p.x, p.z, true)
+              : this.mundo.alturaTerreno(p.x, p.z) + 0.39;
             p.yaw = interpolarAngulo(p.yaw, Math.atan2(-dxS, -dzS), Math.min(1, dt * 9));
             p.instancia.raiz.position.set(p.x, p.y, p.z);
             p.instancia.raiz.rotation.y = p.yaw;
@@ -864,7 +868,16 @@ export class SistemaPeatones {
       const suavPos = 1 - Math.exp(-Math.min(0.1, dt) * 12);
       p.x += (nx - p.x) * suavPos;
       p.z += (nz - p.z) * suavPos;
-      p.y = this.mundo.alturaTerreno(p.x, p.z) + p.tramo.yOff;
+      if (p._yObj === undefined || ((i + this._cuadro) % 3 === 0)) {
+        p._yObj = this.mundo.alturaSuperficie
+          ? this.mundo.alturaSuperficie(p.x, p.z, true)
+          : this.mundo.alturaTerreno(p.x, p.z) + p.tramo.yOff;
+        if (p._yInit !== true) {
+          p.y = p._yObj;
+          p._yInit = true;
+        }
+      }
+      p.y += (p._yObj - p.y) * Math.min(1, dt * 16);
 
       if (p.velSuave > 0.05) {
         const yawObj = Math.atan2(-p.tramo.ux, -p.tramo.uz);
