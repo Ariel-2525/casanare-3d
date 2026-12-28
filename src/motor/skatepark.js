@@ -8,8 +8,8 @@ export const SKATEPARK = {
   ciudad: 'aguazul',
   cx: 3,
   cz: -6,
-  x: 884,
-  z: -1438,
+  x: 899,
+  z: -1431,
   // Eje largo (u) hacia el norte; v queda a su derecha, mirando al edificio.
   ux: 0.12 / Math.hypot(0.12, 0.993),
   uz: -0.993 / Math.hypot(0.12, 0.993),

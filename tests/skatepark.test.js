@@ -50,8 +50,8 @@ test('el skate park queda sobre la zona verde, lejos de vías, canchas y edifici
       assert.ok(puntoMasCercanoEnSegmento(SKATEPARK.x, SKATEPARK.z, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]).dist2 > 40 * 40);
     }
   }
-  // Punto señalado en la captura de referencia.
-  assert.ok(dentroDeSkatepark(877, -1410));
+  // Centro de la marca "1" en la captura de referencia.
+  assert.ok(dentroDeSkatepark(896.5, -1426.9, -2));
 });
 
 for (const [nombre, q] of [['móvil bajo', resolverCalidad('bajo', true)], ['móvil alto', resolverCalidad('alto', true)], ['medio', resolverCalidad('medio')], ['alto', resolverCalidad('alto')]]) {
