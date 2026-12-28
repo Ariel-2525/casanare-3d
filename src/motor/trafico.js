@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
-import { cargarGeometriaTraficoGLB } from './modelos3d.js';
+import { cargarPartesVehiculoHeroe } from './modelos3d.js';
 import { construirSegmentosViales } from './redVial.js';
 
 // Paletas automotrices tropicales y urbanas inspiradas en GTA VI / Casanare
@@ -233,7 +233,7 @@ function crearGeometriaSedan() {
     luz.push({
       geo: new THREE.BoxGeometry(0.38, 0.11, 0.10),
       matriz: new THREE.Matrix4().makeTranslation(sx, 0.68, -2.16),
-      color: 0xfff8e2,
+      color: 0xf4f8ff,
     });
   }
   // Barra trasera LED continua estilo auto moderno
@@ -330,7 +330,7 @@ function crearGeometriaCamioneta() {
     luz.push({
       geo: new THREE.BoxGeometry(0.36, 0.16, 0.10),
       matriz: new THREE.Matrix4().makeTranslation(sx, 0.88, -2.55),
-      color: 0xfff8e2,
+      color: 0xf4f8ff,
     });
     luz.push({
       geo: new THREE.BoxGeometry(0.22, 0.36, 0.10),
@@ -528,7 +528,7 @@ function crearGeometriaMotoDelivery() {
     {
       geo: new THREE.BoxGeometry(0.18, 0.14, 0.10),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.94, -0.60),
-      color: 0xfff8e2,
+      color: 0xf4f8ff,
     },
     {
       geo: new THREE.BoxGeometry(0.22, 0.09, 0.08),
@@ -623,7 +623,7 @@ function crearGeometriaFurgon() {
     luz.push({
       geo: new THREE.BoxGeometry(0.34, 0.18, 0.10),
       matriz: new THREE.Matrix4().makeTranslation(sx, 0.84, -2.65),
-      color: 0xfff8e2,
+      color: 0xf4f8ff,
     });
     luz.push({
       geo: new THREE.BoxGeometry(0.24, 0.44, 0.10),
@@ -665,21 +665,21 @@ export class SistemaTrafico {
 
     this.matPintura = new THREE.MeshPhysicalMaterial({
       color: 0xffffff,
-      roughness: 0.2,
-      metalness: 0.3,
-      clearcoat: 0.95,
-      clearcoatRoughness: 0.07,
-      envMap,
-      envMapIntensity: 1.45,
-    });
-    this.matTraficoGLB = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      roughness: 0.22,
-      metalness: 0.24,
+      roughness: 0.27,
+      metalness: 0.48,
       clearcoat: 0.92,
       clearcoatRoughness: 0.08,
       envMap,
-      envMapIntensity: 1.45,
+      envMapIntensity: 1.18,
+    });
+    this.matTraficoGLB = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      roughness: 0.27,
+      metalness: 0.48,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.08,
+      envMap,
+      envMapIntensity: 1.18,
     });
     this._uNocheTrafico = { value: 0 };
     this.matTraficoGLB.customProgramCacheKey = () => 'casanare_trafico_glb_v1';
@@ -703,7 +703,7 @@ export class SistemaTrafico {
             diffuseColor.rgb = vPintura * brillo;
           }`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          if (vMascara > 1.5) totalEmissiveRadiance += vec3(1.0, 0.86, 0.6) * (0.15 + uNocheTrafico * 2.2);`);
+          if (vMascara > 1.5) totalEmissiveRadiance += vec3(0.94, 0.97, 1.0) * (0.18 + uNocheTrafico * 2.4);`);
     };
     this.matDetalle = new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -716,7 +716,23 @@ export class SistemaTrafico {
     this.matLuces = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       vertexColors: true,
+      toneMapped: false,
     });
+    this._uFrenoTrafico = { value: 0 };
+    this.matLuces.customProgramCacheKey = () => 'casanare_luces_proc_v1';
+    this.matLuces.onBeforeCompile = (shader) => {
+      shader.uniforms.uNocheProc = this._uNocheTrafico;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aFreno;\nvarying float vFreno;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFreno = aFreno;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uNocheProc;\nvarying float vFreno;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float esFreno = step(diffuseColor.g, 0.42) * step(0.55, diffuseColor.r);
+          float rojo = mix(0.86 + uNocheProc * 0.36, 1.72, vFreno);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(rojo, rojo * 0.018, rojo * 0.012), esFreno);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.985, 1.0) * (0.9 + uNocheProc * 0.7), 1.0 - esFreno);`);
+    };
 
     this.modelos = [
       crearGeometriaSedan(),
@@ -726,9 +742,31 @@ export class SistemaTrafico {
       crearGeometriaFurgon(),
     ];
 
+    // Sombra de contacto bajo cada vehículo para que ninguno parezca flotar
+    const geoSombra = new THREE.PlaneGeometry(1, 1);
+    geoSombra.rotateX(-Math.PI / 2);
+    const lienzoSombra = document.createElement('canvas');
+    lienzoSombra.width = 64;
+    lienzoSombra.height = 64;
+    const ctxSombra = lienzoSombra.getContext('2d');
+    const gradSombra = ctxSombra.createRadialGradient(32, 32, 4, 32, 32, 30);
+    gradSombra.addColorStop(0, 'rgba(0,0,0,0.88)');
+    gradSombra.addColorStop(0.48, 'rgba(0,0,0,0.46)');
+    gradSombra.addColorStop(1, 'rgba(0,0,0,0)');
+    ctxSombra.fillStyle = gradSombra;
+    ctxSombra.fillRect(0, 0, 64, 64);
+    const texSombra = new THREE.CanvasTexture(lienzoSombra);
+    this.matSombra = new THREE.MeshBasicMaterial({ map: texSombra, color: 0x000000, transparent: true, opacity: 0.96, depthWrite: false });
+    this.mallaSombra = new THREE.InstancedMesh(geoSombra, this.matSombra, this.capacidadMax * 5);
+    this.mallaSombra.frustumCulled = false;
+    this.mallaSombra.renderOrder = 3;
+    this.mallaSombra.count = 0;
+    this.grupo.add(this.mallaSombra);
+
     this.mallas = this.modelos.map((m) => {
       const iPint = new THREE.InstancedMesh(m.carroceria, this.matPintura, this.capacidadMax);
       const iDet = new THREE.InstancedMesh(m.detalle, this.matDetalle, this.capacidadMax);
+      m.luces.setAttribute('aFreno', new THREE.InstancedBufferAttribute(new Float32Array(this.capacidadMax), 1));
       const iLuz = new THREE.InstancedMesh(m.luces, this.matLuces, this.capacidadMax);
       iPint.frustumCulled = false;
       iDet.frustumCulled = false;
@@ -769,39 +807,36 @@ export class SistemaTrafico {
   }
 
   _cargarFlotaGLB() {
+    // Los autos de la calle usan el mismo GLB detallado que el vehículo conducido.
     const mapaClaves = [
-      [0, 'trafico_sedan'],
-      [1, 'trafico_suv'],
-      [2, 'trafico_deportivo'],
-      [4, 'trafico_furgon'],
+      [0, 'auto_deportivo'],
+      [1, 'auto_camioneta'],
+      [2, 'auto_deportivo'],
     ];
     for (const [idx, clave] of mapaClaves) {
-      cargarGeometriaTraficoGLB(clave)
+      cargarPartesVehiculoHeroe(clave, this.envMap || null)
         .then((res) => {
-          if (this._dispuesto || !res || !res.geometria) return;
-          if (res.texturaMapa && !this.matTraficoGLB.map) {
-            this.matTraficoGLB.map = res.texturaMapa;
-            this.matTraficoGLB.needsUpdate = true;
-          }
+          if (this._dispuesto || !res) return;
           const batch = this.mallas[idx];
-          if (!batch || batch.iGlb) return;
-          const iGlb = new THREE.InstancedMesh(res.geometria, this.matTraficoGLB, this.capacidadMax);
-          iGlb.frustumCulled = false;
-          iGlb.castShadow = Boolean(this.calidad.sombras);
-          iGlb.receiveShadow = Boolean(this.calidad.sombras);
-          iGlb.count = 0;
-          _cTmp.setHex(0xffffff);
-          for (let k = 0; k < this.capacidadMax; k++) iGlb.setColorAt(k, _cTmp);
-          batch.colores.fill(0xffffffff);
-          this.grupo.add(iGlb);
-          batch.iGlb = iGlb;
+          if (!batch || batch.partes) return;
+          batch.partes = res.partes.map((p) => {
+            if (p.mat.userData?.freno) {
+              p.geo.setAttribute('aFreno', new THREE.InstancedBufferAttribute(new Float32Array(this.capacidadMax), 1));
+            }
+            const m = new THREE.InstancedMesh(p.geo, p.mat, this.capacidadMax);
+            m.frustumCulled = false;
+            m.castShadow = Boolean(this.calidad.sombras);
+            m.receiveShadow = Boolean(this.calidad.sombras);
+            m.count = 0;
+            if (p.pintura) {
+              _cTmp.setHex(0xffffff);
+              for (let k = 0; k < this.capacidadMax; k++) m.setColorAt(k, _cTmp);
+            }
+            this.grupo.add(m);
+            return { malla: m, pintura: p.pintura, mat: p.mat };
+          });
           batch.usaGLB = true;
-          batch.iPint.count = 0;
-          batch.iDet.count = 0;
-          batch.iLuz.count = 0;
-          batch.iPint.visible = false;
-          batch.iDet.visible = false;
-          batch.iLuz.visible = false;
+          batch.iPint.visible = batch.iDet.visible = batch.iLuz.visible = false;
         })
         .catch(() => {
           // Mantener geometría procedural de respaldo
@@ -821,13 +856,33 @@ export class SistemaTrafico {
     this.matPintura.needsUpdate = true;
     this.matTraficoGLB.needsUpdate = true;
     this.matDetalle.needsUpdate = true;
+    for (const batch of this.mallas) {
+      for (const p of batch.partes || []) {
+        if (p.mat.isMeshStandardMaterial || p.mat.isMeshPhysicalMaterial) {
+          p.mat.envMap = envMap;
+          p.mat.needsUpdate = true;
+        }
+      }
+    }
   }
 
   establecerLuces(nivelNoche) {
+    const n = Math.min(1, nivelNoche || 0);
     // Luces siempre nítidas de día y brillantes de noche
-    const brillo = 0.92 + Math.min(1, nivelNoche || 0) * 0.45;
+    const brillo = 0.92 + n * 0.45;
     this.matLuces.color.setRGB(brillo, brillo, brillo);
-    this._uNocheTrafico.value = Math.min(1, nivelNoche || 0);
+    this._uNocheTrafico.value = n;
+    for (const batch of this.mallas) {
+      for (const p of batch.partes || []) {
+        if (p.mat.userData.freno) {
+          const rojo = 0.86 + n * 0.36;
+          p.mat.color.setRGB(rojo, rojo * 0.018, rojo * 0.012);
+        } else if (p.mat.userData.faro) {
+          const blanco = 0.84 + n * 0.52;
+          p.mat.color.setRGB(blanco, blanco * 0.995, blanco * 1.03);
+        }
+      }
+    }
   }
 
   cambiarCalidad(nuevaCalidad) {
@@ -836,6 +891,10 @@ export class SistemaTrafico {
     for (const m of this.mallas) {
       m.iPint.castShadow = Boolean(nuevaCalidad.sombras);
       m.iPint.receiveShadow = Boolean(nuevaCalidad.sombras);
+      for (const p of m.partes || []) {
+        p.malla.castShadow = Boolean(nuevaCalidad.sombras);
+        p.malla.receiveShadow = Boolean(nuevaCalidad.sombras);
+      }
       if (m.iGlb) {
         m.iGlb.castShadow = Boolean(nuevaCalidad.sombras);
         m.iGlb.receiveShadow = Boolean(nuevaCalidad.sombras);
@@ -860,6 +919,7 @@ export class SistemaTrafico {
       m.iDet.count = 0;
       m.iLuz.count = 0;
       if (m.iGlb) m.iGlb.count = 0;
+      for (const p of m.partes || []) p.malla.count = 0;
     }
   }
 
@@ -1120,6 +1180,7 @@ export class SistemaTrafico {
         m.iDet.count = 0;
         m.iLuz.count = 0;
         if (m.iGlb) m.iGlb.count = 0;
+        for (const p of m.partes || []) p.malla.count = 0;
       }
       return;
     }
@@ -1201,6 +1262,7 @@ export class SistemaTrafico {
       }
 
       const tasa = velDeseada < v.vel ? 7.5 : 3.4;
+      v.frenando = velDeseada < v.vel - 0.12 || (velDeseada === 0 && v.vel < 2.4);
       v.vel = THREE.MathUtils.lerp(v.vel, velDeseada, Math.min(1, dt * tasa));
       if (v.vel < 0.04 && velDeseada === 0) v.vel = 0;
 
@@ -1264,18 +1326,33 @@ export class SistemaTrafico {
       _mat4.compose(_pos, _quat, _esc);
 
       const batch = this.mallas[idxM];
-      if (batch.usaGLB && batch.iGlb) {
-        batch.iGlb.setMatrixAt(slot, _mat4);
+      if (batch.usaGLB && batch.partes) {
+        for (const p of batch.partes) {
+          p.malla.setMatrixAt(slot, _mat4);
+          const frenos = p.malla.geometry.attributes.aFreno;
+          if (frenos) {
+            frenos.setX(slot, v.frenando ? 1 : 0);
+            frenos.needsUpdate = true;
+          }
+        }
         if (batch.colores[slot] !== v.color) {
           batch.colores[slot] = v.color;
           _cTmp.setHex(v.color);
-          batch.iGlb.setColorAt(slot, _cTmp);
-          batch.iGlb.instanceColor.needsUpdate = true;
+          for (const p of batch.partes) {
+            if (!p.pintura) continue;
+            p.malla.setColorAt(slot, _cTmp);
+            p.malla.instanceColor.needsUpdate = true;
+          }
         }
       } else {
         batch.iPint.setMatrixAt(slot, _mat4);
         batch.iDet.setMatrixAt(slot, _mat4);
         batch.iLuz.setMatrixAt(slot, _mat4);
+        const frenosProc = batch.iLuz.geometry.attributes.aFreno;
+        if (frenosProc) {
+          frenosProc.setX(slot, v.frenando ? 1 : 0);
+          frenosProc.needsUpdate = true;
+        }
         if (batch.colores[slot] !== v.color) {
           batch.colores[slot] = v.color;
           _cTmp.setHex(v.color);
@@ -1285,13 +1362,31 @@ export class SistemaTrafico {
       }
     }
 
+    let nSombra = 0;
+    for (let i = 0; i < this.vehiculos.length && nSombra < this.capacidadMax * 5; i++) {
+      const v = this.vehiculos[i];
+      const largo = v.tipo === 3 ? 1.1 : v.tipo === 4 ? 2.7 : 2.25;
+      const ancho = v.tipo === 3 ? 0.5 : 1.0;
+      _pos.set(v.x, v.y + 0.028, v.z);
+      _euler.set(0, v.yaw, 0);
+      _quat.setFromEuler(_euler);
+      _esc.set(ancho * 2.15, 1, largo * 2.2);
+      _mat4.compose(_pos, _quat, _esc);
+      this.mallaSombra.setMatrixAt(nSombra++, _mat4);
+    }
+    this.mallaSombra.count = nSombra;
+    this.mallaSombra.visible = nSombra > 0;
+    if (nSombra > 0) this.mallaSombra.instanceMatrix.needsUpdate = true;
+
     for (let m = 0; m < nModelos; m++) {
       const batch = this.mallas[m];
       const c = conteos[m];
-      if (batch.usaGLB && batch.iGlb) {
-        batch.iGlb.count = c;
-        batch.iGlb.visible = c > 0;
-        if (c > 0) batch.iGlb.instanceMatrix.needsUpdate = true;
+      if (batch.usaGLB && batch.partes) {
+        for (const p of batch.partes) {
+          p.malla.count = c;
+          p.malla.visible = c > 0;
+          if (c > 0) p.malla.instanceMatrix.needsUpdate = true;
+        }
       } else {
         batch.iPint.visible = batch.iDet.visible = batch.iLuz.visible = c > 0;
         batch.iPint.count = c;
@@ -1319,6 +1414,7 @@ export class SistemaTrafico {
       m.iDet.dispose();
       m.iLuz.dispose();
       if (m.iGlb) m.iGlb.dispose();
+      for (const p of m.partes || []) p.malla.dispose();
     }
     this.matPintura.dispose();
     this.matTraficoGLB.dispose();

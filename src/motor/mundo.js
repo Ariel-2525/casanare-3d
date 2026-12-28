@@ -8,6 +8,7 @@ import {
   crearGeometriasFloraYMobiliario,
   crearMaterialesMundo,
   disponerCelda3D,
+  recortarGeometriaPlaza,
   disponerGeometriasFloraYMobiliario,
   disponerMaterialesMundo,
   muestrearAlturaCelda,
@@ -87,6 +88,27 @@ export class Mundo3D {
     this.bloques.agregar(celda);
     this._bloquesPendientes = true;
     this._ultimaCelda = null;
+    this._recortarPlazasVecinas(celda);
+  }
+
+  _recortarPlazasVecinas(_celda) {
+    // Todas las canchas cargadas: una plaza vecina puede llegar después de la celda de la cancha.
+    const exclusiones = [];
+    for (const otra of this.celdas.values()) {
+      for (const rect of otra.exclusionesCancha || []) exclusiones.push(rect);
+    }
+    if (exclusiones.length === 0) return;
+    for (const otra of this.celdas.values()) {
+      for (const malla of otra.capas || []) {
+        if (malla.material !== this.materiales.plaza) continue;
+        if (!malla.userData.geoPlazaBase) malla.userData.geoPlazaBase = malla.geometry;
+        const recortada = recortarGeometriaPlaza(malla.userData.geoPlazaBase, exclusiones);
+        if (malla.geometry !== malla.userData.geoPlazaBase) malla.geometry.dispose();
+        malla.geometry = recortada;
+      }
+      this.bloques.agregar(otra);
+    }
+    this._bloquesPendientes = true;
   }
 
   _celdaEn(cx, cz) {

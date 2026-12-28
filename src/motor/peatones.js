@@ -678,8 +678,15 @@ export class SistemaPeatones {
       }
     }
 
-    // Optimización inteligente: los peatones lejanos (>55 m) actualizan esqueleto cada 2 cuadros
-    const paso = dist2 < 30 * 30 ? 1 : dist2 < 70 * 70 ? 2 : 4;
+    // Los peatones lejanos actualizan el esqueleto con menos frecuencia, con histéresis
+    // para que el cambio de nivel de detalle no parpadee al acercarse la cámara.
+    const d = Math.sqrt(dist2);
+    let paso = p._pasoLod || 1;
+    if (paso === 1 && d > 34) paso = 2;
+    else if (paso === 2 && d < 28) paso = 1;
+    else if (paso === 2 && d > 74) paso = 4;
+    else if (paso === 4 && d < 66) paso = 2;
+    p._pasoLod = paso;
     p._acumAnim = (p._acumAnim || 0) + dt;
     if ((this._cuadro + (p._fase || 0)) % paso === 0) {
       p.instancia.actualizar(p._acumAnim);

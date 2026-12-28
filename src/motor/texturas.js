@@ -293,7 +293,7 @@ function texturaLoteUrbano(anisotropia) {
 
 function crearAsfaltoBase(ctx, w, h, oscuro, seed) {
   const rand = prng(seed);
-  ctx.fillStyle = oscuro ? '#2d3239' : '#3a4048';
+  ctx.fillStyle = oscuro ? '#23272c' : '#2c3137';
   ctx.fillRect(0, 0, w, h);
 
   // Rodadura realista en carriles izquierdo y derecho
@@ -388,6 +388,18 @@ function texturaAsfaltoPrincipal(anisotropia) {
   );
 
   return { mapa, relieve };
+}
+
+/** Asfalto granular oscuro sin demarcación, para los parches de intersección. */
+function texturaAsfaltoParche(anisotropia) {
+  return crearCanvasTex(
+    512,
+    512,
+    (ctx, w, h) => {
+      crearAsfaltoBase(ctx, w, h, true, 233);
+    },
+    { anisotropia }
+  );
 }
 
 function texturaAsfaltoLocal(anisotropia) {
@@ -1351,8 +1363,8 @@ function texturaTotemNeon(anisotropia) {
  */
 function texturaCanchaMicrofutbol(anisotropia) {
   return crearCanvasTex(
+    2048,
     1024,
-    512,
     (ctx, w, h) => {
       const rand = prng(801);
       // Borde exterior de concreto/terracota deportiva
@@ -1360,15 +1372,15 @@ function texturaCanchaMicrofutbol(anisotropia) {
       ctx.fillRect(0, 0, w, h);
 
       // Piso acrílico interior verde deportivo
-      const mx = 52;
-      const my = 42;
+      const mx = Math.round(w * 0.051);
+      const my = Math.round(h * 0.082);
       const cw = w - mx * 2;
       const ch = h - my * 2;
       ctx.fillStyle = '#1f7a52';
       ctx.fillRect(mx, my, cw, ch);
 
       // Grano acrílico sutil antideslizante
-      for (let i = 0; i < 6500; i++) {
+      for (let i = 0; i < 18000; i++) {
         ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.045)';
         ctx.fillRect(rand() * w, rand() * h, 2, 2);
       }
@@ -1385,8 +1397,8 @@ function texturaCanchaMicrofutbol(anisotropia) {
       ctx.fill();
 
       // Líneas blancas reglamentarias
-      ctx.strokeStyle = '#f5f4ee';
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#f7f6f1';
+      ctx.lineWidth = Math.max(8, Math.round(w * 0.006));
       ctx.strokeRect(mx, my, cw, ch);
 
       // Línea media y círculo central
@@ -1401,7 +1413,7 @@ function texturaCanchaMicrofutbol(anisotropia) {
 
       ctx.fillStyle = '#f5f4ee';
       ctx.beginPath();
-      ctx.arc(w * 0.5, h * 0.5, 8, 0, Math.PI * 2);
+      ctx.arc(w * 0.5, h * 0.5, Math.max(6, w * 0.004), 0, Math.PI * 2);
       ctx.fill();
 
       // Arcos de área penal y puntos de penalti (ambos extremos)
@@ -1414,7 +1426,7 @@ function texturaCanchaMicrofutbol(anisotropia) {
 
       for (const px of [mx + cw * 0.14, mx + cw * 0.86, mx + cw * 0.22, mx + cw * 0.78]) {
         ctx.beginPath();
-        ctx.arc(px, h * 0.5, 6, 0, Math.PI * 2);
+        ctx.arc(px, h * 0.5, Math.max(5, w * 0.003), 0, Math.PI * 2);
         ctx.fill();
       }
     },
@@ -1431,16 +1443,16 @@ function texturaCanchaMicrofutbol(anisotropia) {
  */
 function texturaCanchaBaloncesto(anisotropia) {
   return crearCanvasTex(
+    2048,
     1024,
-    512,
     (ctx, w, h) => {
       const rand = prng(802);
       // Zona exterior terracota cálida
       ctx.fillStyle = '#a8533b';
       ctx.fillRect(0, 0, w, h);
 
-      const mx = 54;
-      const my = 44;
+      const mx = Math.round(w * 0.053);
+      const my = Math.round(h * 0.086);
       const cw = w - mx * 2;
       const ch = h - my * 2;
 
@@ -1449,7 +1461,7 @@ function texturaCanchaBaloncesto(anisotropia) {
       ctx.fillRect(mx, my, cw, ch);
 
       // Grano acrílico fino
-      for (let i = 0; i < 6500; i++) {
+      for (let i = 0; i < 18000; i++) {
         ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.045)';
         ctx.fillRect(rand() * w, rand() * h, 2, 2);
       }
@@ -1465,8 +1477,8 @@ function texturaCanchaBaloncesto(anisotropia) {
       ctx.fill();
 
       // Líneas reglamentarias blancas
-      ctx.strokeStyle = '#f6f5f0';
-      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#f8f7f2';
+      ctx.lineWidth = Math.max(8, Math.round(w * 0.006));
       ctx.strokeRect(mx, my, cw, ch);
 
       // Línea central y círculo
@@ -1490,10 +1502,10 @@ function texturaCanchaBaloncesto(anisotropia) {
 
       // Arcos de 3 puntos
       ctx.beginPath();
-      ctx.arc(mx + 44, h * 0.5, ch * 0.41, -Math.PI * 0.44, Math.PI * 0.44);
+      ctx.arc(mx + w * 0.043, h * 0.5, ch * 0.41, -Math.PI * 0.44, Math.PI * 0.44);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(mx + cw - 44, h * 0.5, ch * 0.41, Math.PI * 0.56, Math.PI * 1.44);
+      ctx.arc(mx + cw - w * 0.043, h * 0.5, ch * 0.41, Math.PI * 0.56, Math.PI * 1.44);
       ctx.stroke();
     },
     {
@@ -1723,10 +1735,10 @@ function texturaSombraContacto() {
     128,
     128,
     (ctx, w, h) => {
-      const g = ctx.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w / 2);
-      g.addColorStop(0, 'rgba(10, 18, 14, 0.48)');
-      g.addColorStop(0.55, 'rgba(10, 18, 14, 0.22)');
-      g.addColorStop(1, 'rgba(10, 18, 14, 0.0)');
+      const g = ctx.createRadialGradient(w / 2, h / 2, 6, w / 2, h / 2, w / 2);
+      g.addColorStop(0, 'rgba(4, 6, 5, 0.92)');
+      g.addColorStop(0.48, 'rgba(4, 6, 5, 0.52)');
+      g.addColorStop(1, 'rgba(8, 12, 10, 0.0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
     },
@@ -2048,6 +2060,7 @@ export function crearBancoTexturas(anisotropia = 8, escala = 1) {
     asfaltoPrincipal: asfP.mapa,
     asfaltoRelieve: asfP.relieve,
     asfaltoLocal: texturaAsfaltoLocal(anisotropia),
+    asfaltoParche: texturaAsfaltoParche(anisotropia),
     pasoCebra: texturaPasoCebra(anisotropia),
     peatonal: texturaPlaza(anisotropia),
     acera: acera.mapa,

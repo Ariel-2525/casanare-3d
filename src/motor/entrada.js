@@ -209,7 +209,7 @@ export class ControladorEntrada {
           this.timonValor = 0;
         } else {
           const norm = (abs - 0.08) / 0.92;
-          this.timonValor = Math.sign(crudo) * Math.pow(norm, 1.45);
+          this.timonValor = Math.sign(crudo) * Math.pow(norm, 1.12);
         }
       };
       const soltarTimon = () => {

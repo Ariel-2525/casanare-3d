@@ -279,7 +279,7 @@ export class AplicacionCasanare {
     // Pool de 4 luces puntuales cálidas que se colocan en los faroles más cercanos al anochecer
     this._lucesFaroles = [];
     for (let i = 0; i < 4; i++) {
-      const luzF = new THREE.PointLight(0xffcb6e, 0, 38, 1.45);
+      const luzF = new THREE.PointLight(0xe3eeff, 0, 34, 1.8);
       luzF.visible = this.calidad.id !== 'bajo';
       this.escena.add(luzF);
       this._lucesFaroles.push(luzF);
@@ -2145,11 +2145,11 @@ export class AplicacionCasanare {
       this.jugador.velocidadActual = v;
 
       // Dirección suavizada con autocentrado natural y curva dependiente de la velocidad
-      const tasaDir = Math.abs(inp.derecha) > Math.abs(this.jugador.anguloDireccion) ? 4.4 : 6.8;
+      const tasaDir = Math.abs(inp.derecha) > Math.abs(this.jugador.anguloDireccion) ? 13.5 : 24;
       this.jugador.anguloDireccion = THREE.MathUtils.lerp(
         this.jugador.anguloDireccion,
         inp.derecha,
-        Math.min(1, dt * tasaDir)
+        Math.min(1, 1 - Math.exp(-dt * tasaDir))
       );
       if (Math.abs(this.jugador.anguloDireccion) < 0.004 && Math.abs(inp.derecha) < 0.01) {
         this.jugador.anguloDireccion = 0;
@@ -2158,10 +2158,11 @@ export class AplicacionCasanare {
       const velAbs = Math.abs(this.jugador.velocidadActual);
       const sentido = this.jugador.velocidadActual < -0.2 ? -1 : 1;
       const factorArranque = THREE.MathUtils.smoothstep(velAbs, esAuto ? 0.25 : 0.15, esAuto ? 3.2 : 2.2);
+      // A alta velocidad el giro se reduce poco, para conservar control sin perder estabilidad
       const factorAltaVel = esAuto
-        ? 1.0 / (1.0 + Math.pow(velAbs / 12.0, 1.45))
-        : 1.0 / (1.0 + Math.pow(velAbs / 11.0, 1.2));
-      const velGiro = (esAuto ? 1.48 : 1.72) * factorArranque * factorAltaVel;
+        ? 1.0 / (1.0 + Math.pow(velAbs / 22.0, 1.25))
+        : 1.0 / (1.0 + Math.pow(velAbs / 16.0, 1.15));
+      const velGiro = (esAuto ? 1.85 : 1.95) * factorArranque * factorAltaVel;
       this.jugador.yaw -= this.jugador.anguloDireccion * sentido * velGiro * dt;
       this.jugador.giroVisual = -this.jugador.anguloDireccion;
 
@@ -2308,7 +2309,8 @@ export class AplicacionCasanare {
       this.jugador.velocidadActual,
       this._tiempoTotal,
       this.jugador.giroVisual,
-      this.jugador.ascensoVisual
+      this.jugador.ascensoVisual,
+      this.vehiculo === 'auto' && Boolean(this.entrada.leerMovimiento().frenando)
     );
 
     // Efecto sutil de FOV dinámico según velocidad para mayor sensación de videojuego 3D
@@ -2368,6 +2370,7 @@ export class AplicacionCasanare {
     }
 
     this.controls.update();
+    this._ajustarPlanoCercano();
 
     const lim = this.mundo.limitarAlMapa(
       this.controls.target.x,
@@ -2391,6 +2394,25 @@ export class AplicacionCasanare {
     }
 
     this.mundo.actualizarCentro(this.controls.target.x, this.controls.target.z);
+  }
+
+  /**
+   * Plano cercano dinámico: en vista aérea crece con la altitud para ganar precisión
+   * de profundidad (menos z-fighting); a nivel de calle vuelve a un valor pequeño
+   * para no recortar el auto ni los edificios cercanos.
+   */
+  _ajustarPlanoCercano() {
+    let objetivo = 0.65;
+    if (this.modo === 'aereo' && this.mundo) {
+      const alt = this.camara.position.y - this.mundo.alturaTerreno(this.camara.position.x, this.camara.position.z);
+      objetivo = THREE.MathUtils.clamp(alt * 0.035, 0.65, 24);
+    } else if (this.vehiculo === 'avioneta') {
+      objetivo = THREE.MathUtils.clamp(this.jugador.alturaVuelo * 0.03, 0.65, 6);
+    }
+    if (Math.abs(this.camara.near - objetivo) > objetivo * 0.08) {
+      this.camara.near = objetivo;
+      this.camara.updateProjectionMatrix();
+    }
   }
 
   _obtenerFoco() {
@@ -2450,7 +2472,9 @@ export class AplicacionCasanare {
       const obj = !this._enAnimacionPuerta ? this._buscarObjetivoVehiculoCercano() : null;
       this._vehiculoCercano = obj;
       if (obj) {
-        const nombre = obj.origen === 'trafico' ? obj.datos.nombre : obj.datos.estilo.nombre;
+        const nombre = obj.origen === 'trafico'
+          ? (obj.datos.nombre || 'vehículo')
+          : (obj.datos.estilo?.nombre || this.estiloAutoActual?.nombre || 'auto');
         const verbo = obj.origen === 'trafico' ? 'Tomar' : 'Entrar a';
         const sufijo = this.esMovil ? '' : ' [F]';
         this.dom.btnAccionVehiculo.textContent = `${verbo} ${nombre}${sufijo}`;
@@ -2575,6 +2599,7 @@ export class AplicacionCasanare {
         }
       }
 
+      this._ajustarPlanoCercano();
       this._actualizarLuzYSombras();
       this._actualizarIluminacionFaroles(foco, dt);
       this.mundo.actualizarEtiquetas(

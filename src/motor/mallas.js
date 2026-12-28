@@ -59,7 +59,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
       metalness: 0.14,
     });
 
-  return {
+  const mats = {
     terreno: conRelieve
       ? mkStd({
           color: 0xffffff,
@@ -141,27 +141,58 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
           metalness: 0.03,
           envMap,
           envMapIntensity: 0.24,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
         })
       : new THREE.MeshLambertMaterial({
           color: 0xffffff,
           map: texturas.peatonal,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
         }),
     cancha: new THREE.MeshLambertMaterial({
       color: PALETA.cancha,
     }),
-    canchaMicrofutbol: new THREE.MeshLambertMaterial({
+    canchaMicrofutbol: mkStd({
       color: 0xffffff,
       map: texturas.canchaMicrofutbol,
+      roughness: 0.28,
+      metalness: 0.02,
+      envMap,
+      envMapIntensity: 0.42,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
     }),
-    canchaBaloncesto: new THREE.MeshLambertMaterial({
+    canchaBaloncesto: mkStd({
       color: 0xffffff,
       map: texturas.canchaBaloncesto,
+      roughness: 0.28,
+      metalness: 0.02,
+      envMap,
+      envMapIntensity: 0.42,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
+    bordeCancha: mkStd({
+      color: 0xcfc6b4,
+      roughness: 0.86,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
+    pastoCancha: mkStd({
+      color: 0x6aa34c,
+      map: texturas.pastoParque,
+      roughness: 0.94,
+      metalness: 0.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     }),
     verde: conRelieve
       ? mkStd({
@@ -226,25 +257,45 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
         }),
     viaJunta: conRelieve
       ? mkStd({
-          color: PALETA.asfaltoLocal,
-          roughness: 0.82,
-          metalness: 0.03,
+          color: 0x2b2e33,
+          roughness: 0.9,
+          metalness: 0.02,
           polygonOffset: true,
           polygonOffsetFactor: -1,
           polygonOffsetUnits: -1,
         })
       : new THREE.MeshLambertMaterial({
-          color: PALETA.asfaltoLocal,
+          color: 0x2b2e33,
           polygonOffset: true,
           polygonOffsetFactor: -1,
           polygonOffsetUnits: -1,
+        }),
+    // Asfalto del parche de cruce: mismo grano que la calzada pero sin demarcación
+    viaParche: conRelieve
+      ? mkStd({
+          color: 0xd8d8d8,
+          map: texturas.asfaltoParche,
+          bumpMap: texturas.asfaltoRelieve,
+          bumpScale: 0.06,
+          roughness: 0.92,
+          metalness: 0.02,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xd8d8d8,
+          map: texturas.asfaltoParche,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3,
         }),
     pasoCebra: new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: texturas.pasoCebra,
       polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
+      polygonOffsetFactor: -5,
+      polygonOffsetUnits: -5,
     }),
     viaPeatonal: conRelieve
       ? mkStd({
@@ -263,12 +314,10 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
       ? mkStd({
           color: 0xffffff,
           map: texturas.acera,
-          bumpMap: texturas.asfaltoRelieve,
-          bumpScale: 0.032,
-          roughness: 0.87,
-          metalness: 0.02,
-          envMap,
-          envMapIntensity: 0.16,
+          bumpMap: texturas.aceraRelieve || texturas.asfaltoRelieve,
+          bumpScale: 0.05,
+          roughness: 0.9,
+          metalness: 0.0,
         })
       : new THREE.MeshLambertMaterial({
           color: 0xffffff,
@@ -276,12 +325,12 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
         }),
     sardinel: conRelieve
       ? mkStd({
-          color: PALETA.sardinel,
-          roughness: 0.86,
-          metalness: 0.02,
+          color: 0xe6e1d6,
+          roughness: 0.78,
+          metalness: 0.0,
         })
       : new THREE.MeshLambertMaterial({
-          color: PALETA.sardinel,
+          color: 0xe6e1d6,
         }),
     zocalo: conRelieve
       ? mkStd({
@@ -450,7 +499,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
     }),
     luzFarolaSuelo: new THREE.MeshBasicMaterial({
       map: texturas.luzFarolaSuelo,
-      color: 0xffd27a,
+      color: 0xdfeaff,
       transparent: true,
       opacity: 0.0,
       depthWrite: false,
@@ -551,6 +600,14 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
       metalness: 0.08,
     }),
   };
+  // Orden de dibujo de las capas coplanares: cada capa superior se dibuja después
+  const orden = {
+    terreno: 0, agua: 1, manzana: 2, verde: 3, parque: 3, plaza: 4, cancha: 4,
+    viaPeatonal: 4, viaJunta: 5, viaLocal: 6, viaPrincipal: 6, pastoCancha: 6, viaParche: 7, pasoCebra: 8,
+    canchaMicrofutbol: 10, canchaBaloncesto: 10, bordeCancha: 10, acera: 9, sardinel: 9,
+  };
+  for (const [k, o] of Object.entries(orden)) if (mats[k]) mats[k].userData.orden = o;
+  return mats;
 }
 
 export function disponerMaterialesMundo(mats) {
@@ -1890,6 +1947,25 @@ export function crearGeometriasFloraYMobiliario() {
   const escenarioConcha = combinarGeometriasSimples(conchaPartes, true);
   conchaPartes.forEach((p) => p.geo.dispose());
 
+  const gradaPartes = [];
+  for (let i = 0; i < 3; i++) {
+    gradaPartes.push({
+      geo: new THREE.BoxGeometry(6.4, 0.16, 0.42),
+      matriz: new THREE.Matrix4().makeTranslation(0, 0.08 + i * 0.22, -i * 0.42),
+      color: 0xcfc6b6,
+    });
+  }
+  const gradaCancha = combinarGeometriasSimples(gradaPartes, true);
+  gradaPartes.forEach((p) => p.geo.dispose());
+
+  const posteCanchaPartes = [
+    { geo: new THREE.CylinderGeometry(0.07, 0.09, 6.4, 6), matriz: new THREE.Matrix4().makeTranslation(0, 3.2, 0), color: 0x3c444c },
+    { geo: new THREE.BoxGeometry(0.42, 0.12, 0.28), matriz: new THREE.Matrix4().makeTranslation(0, 6.35, 0.12), color: 0xe8eef4 },
+    { geo: new THREE.BoxGeometry(0.28, 0.04, 0.16), matriz: new THREE.Matrix4().makeTranslation(0, 6.26, 0.12), color: 0xf4f8ff },
+  ];
+  const posteLuzCancha = combinarGeometriasSimples(posteCanchaPartes, true);
+  posteCanchaPartes.forEach((p) => p.geo.dispose());
+
   // 20. Valla publicitaria urbana de gran formato (monoposte metálico + pasarela + reflectores LED)
   const vallaEstPartes = [
     // Pedestal y monoposte metálico
@@ -2418,6 +2494,8 @@ export function crearGeometriasFloraYMobiliario() {
     arcoMicrofutbol,
     aroBaloncesto,
     escenarioConcha,
+    gradaCancha,
+    posteLuzCancha,
     vallaEstructura,
     vallaPanel,
     equipoTecho,
@@ -2634,7 +2712,8 @@ function emitirTrianguloConRelieve(
   offsetY,
   escalaUv,
   maxArista2,
-  nivel = 0
+  nivel = 0,
+  exclusiones = null
 ) {
   if (nivel < 4) {
     const dab = (bx - ax) ** 2 + (bz - az) ** 2;
@@ -2645,39 +2724,247 @@ function emitirTrianguloConRelieve(
       const mx = (ax + bx) * 0.5;
       const mz = (az + bz) * 0.5;
       const my = alturaFn(mx, mz) + offsetY;
-      emitirTrianguloConRelieve(acc, ax, ay, az, mx, my, mz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
-      emitirTrianguloConRelieve(acc, mx, my, mz, bx, by, bz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
+      emitirTrianguloConRelieve(acc, ax, ay, az, mx, my, mz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1, exclusiones);
+      emitirTrianguloConRelieve(acc, mx, my, mz, bx, by, bz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1, exclusiones);
       return;
     }
     if (dbc >= dab && dbc >= dca && dbc > maxArista2) {
       const mx = (bx + cx) * 0.5;
       const mz = (bz + cz) * 0.5;
       const my = alturaFn(mx, mz) + offsetY;
-      emitirTrianguloConRelieve(acc, ax, ay, az, bx, by, bz, mx, my, mz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
-      emitirTrianguloConRelieve(acc, ax, ay, az, mx, my, mz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
+      emitirTrianguloConRelieve(acc, ax, ay, az, bx, by, bz, mx, my, mz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1, exclusiones);
+      emitirTrianguloConRelieve(acc, ax, ay, az, mx, my, mz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1, exclusiones);
       return;
     }
     if (dca > maxArista2) {
       const mx = (cx + ax) * 0.5;
       const mz = (cz + az) * 0.5;
       const my = alturaFn(mx, mz) + offsetY;
-      emitirTrianguloConRelieve(acc, ax, ay, az, bx, by, bz, mx, my, mz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
-      emitirTrianguloConRelieve(acc, mx, my, mz, bx, by, bz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1);
+      emitirTrianguloConRelieve(acc, ax, ay, az, bx, by, bz, mx, my, mz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1, exclusiones);
+      emitirTrianguloConRelieve(acc, mx, my, mz, bx, by, bz, cx, cy, cz, alturaFn, offsetY, escalaUv, maxArista2, nivel + 1, exclusiones);
       return;
     }
   }
 
-  acc.trianguloArriba(
-    ax, ay, az,
-    bx, by, bz,
-    cx, cy, cz,
-    ax * escalaUv, az * escalaUv,
-    bx * escalaUv, bz * escalaUv,
-    cx * escalaUv, cz * escalaUv
-  );
+  emitirHojaPlaza(acc, ax, ay, az, bx, by, bz, cx, cy, cz, alturaFn, offsetY, escalaUv, exclusiones);
 }
 
-function agregarPoligonoPlano(acc, anillo, alturaFn, offsetY, escalaUv = 0.12, maxArista = 14) {
+function uvRect(p, rect) {
+  const dx = p.x - rect.cx;
+  const dz = p.z - rect.cz;
+  return { u: dx * rect.tx + dz * rect.tz, v: dx * rect.nx + dz * rect.nz };
+}
+
+function recortarSemiplanoCancha(poly, dentro, corte) {
+  if (poly.length === 0) return [];
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const da = dentro(a);
+    const db = dentro(b);
+    if (da && db) out.push(b);
+    else if (da && !db) out.push(corte(a, b));
+    else if (!da && db) {
+      out.push(corte(a, b));
+      out.push(b);
+    }
+  }
+  return out;
+}
+
+function cortePorEje(a, b, rect, eje, limite) {
+  const ua = uvRect(a, rect);
+  const ub = uvRect(b, rect);
+  const va = eje === 'u' ? ua.u : ua.v;
+  const vb = eje === 'u' ? ub.u : ub.v;
+  const t = Math.abs(vb - va) < 1e-8 ? 0 : (limite - va) / (vb - va);
+  const k = Math.max(0, Math.min(1, t));
+  return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k };
+}
+
+function recortarBanda(poly, pruebas) {
+  let cortado = poly;
+  for (const [dentro, corte] of pruebas) {
+    cortado = recortarSemiplanoCancha(cortado, dentro, corte);
+    if (cortado.length < 3) return [];
+  }
+  return cortado;
+}
+
+/** Parte de un polígono que queda fuera de un rectángulo orientado. */
+function poligonoFueraDeRect(poly, rect) {
+  const uMin = (lim) => [(p) => uvRect(p, rect).u >= lim, (a, b) => cortePorEje(a, b, rect, 'u', lim)];
+  const uMax = (lim) => [(p) => uvRect(p, rect).u <= lim, (a, b) => cortePorEje(a, b, rect, 'u', lim)];
+  const vMin = (lim) => [(p) => uvRect(p, rect).v >= lim, (a, b) => cortePorEje(a, b, rect, 'v', lim)];
+  const vMax = (lim) => [(p) => uvRect(p, rect).v <= lim, (a, b) => cortePorEje(a, b, rect, 'v', lim)];
+  const piezas = [];
+  for (const banda of [
+    recortarBanda(poly, [uMin(rect.hl)]),
+    recortarBanda(poly, [uMax(-rect.hl)]),
+    recortarBanda(poly, [uMin(-rect.hl), uMax(rect.hl), vMin(rect.hw)]),
+    recortarBanda(poly, [uMin(-rect.hl), uMax(rect.hl), vMax(-rect.hw)]),
+  ]) {
+    if (banda.length >= 3) piezas.push(banda);
+  }
+  return piezas;
+}
+
+function interpPlaza(a, b, t) {
+  return {
+    x: a.x + (b.x - a.x) * t,
+    y: a.y + (b.y - a.y) * t,
+    z: a.z + (b.z - a.z) * t,
+    u: a.u + (b.u - a.u) * t,
+    v: a.v + (b.v - a.v) * t,
+  };
+}
+
+function recortarSemiplanoPlaza(poly, dentro, corte) {
+  if (poly.length === 0) return [];
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const da = dentro(a);
+    const db = dentro(b);
+    if (da && db) out.push(b);
+    else if (da && !db) out.push(corte(a, b));
+    else if (!da && db) {
+      out.push(corte(a, b));
+      out.push(b);
+    }
+  }
+  return out;
+}
+
+function cortePlazaEje(a, b, rect, eje, limite) {
+  const ua = uvRect(a, rect);
+  const ub = uvRect(b, rect);
+  const va = eje === 'u' ? ua.u : ua.v;
+  const vb = eje === 'u' ? ub.u : ub.v;
+  const t = Math.abs(vb - va) < 1e-8 ? 0 : (limite - va) / (vb - va);
+  return interpPlaza(a, b, Math.max(0, Math.min(1, t)));
+}
+
+function recortarBandaPlaza(poly, pruebas) {
+  let cortado = poly;
+  for (const [dentro, corte] of pruebas) {
+    cortado = recortarSemiplanoPlaza(cortado, dentro, corte);
+    if (cortado.length < 3) return [];
+  }
+  return cortado;
+}
+
+function poligonoPlazaFueraDeRect(poly, rect) {
+  const uMin = (lim) => [(p) => uvRect(p, rect).u >= lim, (a, b) => cortePlazaEje(a, b, rect, 'u', lim)];
+  const uMax = (lim) => [(p) => uvRect(p, rect).u <= lim, (a, b) => cortePlazaEje(a, b, rect, 'u', lim)];
+  const vMin = (lim) => [(p) => uvRect(p, rect).v >= lim, (a, b) => cortePlazaEje(a, b, rect, 'v', lim)];
+  const vMax = (lim) => [(p) => uvRect(p, rect).v <= lim, (a, b) => cortePlazaEje(a, b, rect, 'v', lim)];
+  const piezas = [];
+  for (const banda of [
+    recortarBandaPlaza(poly, [uMin(rect.hl)]),
+    recortarBandaPlaza(poly, [uMax(-rect.hl)]),
+    recortarBandaPlaza(poly, [uMin(-rect.hl), uMax(rect.hl), vMin(rect.hw)]),
+    recortarBandaPlaza(poly, [uMin(-rect.hl), uMax(rect.hl), vMax(-rect.hw)]),
+  ]) {
+    if (banda.length >= 3) piezas.push(banda);
+  }
+  return piezas;
+}
+
+/** Recorta una malla de plaza ya construida para que no invada huellas de cancha vecinas. */
+export function recortarGeometriaPlaza(geo, exclusiones) {
+  if (!geo || !exclusiones || exclusiones.length === 0) return geo;
+  const pos = geo.attributes.position;
+  const uv = geo.attributes.uv;
+  const idx = geo.index;
+  const triCount = idx ? idx.count / 3 : pos.count / 3;
+  const outP = [];
+  const outN = [];
+  const outU = [];
+  const leer = (i) => ({
+    x: pos.getX(i),
+    y: pos.getY(i),
+    z: pos.getZ(i),
+    u: uv ? uv.getX(i) : 0,
+    v: uv ? uv.getY(i) : 0,
+  });
+  for (let t = 0; t < triCount; t++) {
+    const ia = idx ? idx.getX(t * 3) : t * 3;
+    const ib = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+    const ic = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+    let piezas = [[leer(ia), leer(ib), leer(ic)]];
+    for (const rect of exclusiones) {
+      const siguientes = [];
+      for (const poly of piezas) siguientes.push(...poligonoPlazaFueraDeRect(poly, rect));
+      piezas = siguientes;
+      if (piezas.length === 0) break;
+    }
+    for (const poly of piezas) {
+      if (poly.length < 3) continue;
+      // Abanico simple solo si el recorte dejó un polígono convexo; si no, triangular de verdad
+      // para que un hueco de cancha no quede tapado por una diagonal.
+      const contour = poly.map((p) => new THREE.Vector2(p.x, p.z));
+      let tris = null;
+      try {
+        tris = THREE.ShapeUtils.triangulateShape(contour, []);
+      } catch {
+        tris = null;
+      }
+      if (!tris || tris.length === 0) {
+        for (let i = 1; i < poly.length - 1; i++) tris = (tris || []).concat([[0, i, i + 1]]);
+      }
+      for (const [ia, ib, ic] of tris) {
+        for (const p of [poly[ia], poly[ib], poly[ic]]) {
+          if (!p) continue;
+          outP.push(p.x, p.y, p.z);
+          outN.push(0, 1, 0);
+          outU.push(p.u, p.v);
+        }
+      }
+    }
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(outP, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(outN, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(outU, 2));
+  out.computeBoundingSphere();
+  return out;
+}
+
+function emitirHojaPlaza(acc, ax, ay, az, bx, by, bz, cx, cy, cz, alturaFn, offsetY, escalaUv, exclusiones) {
+  if (!exclusiones || exclusiones.length === 0) {
+    acc.trianguloArriba(
+      ax, ay, az, bx, by, bz, cx, cy, cz,
+      ax * escalaUv, az * escalaUv, bx * escalaUv, bz * escalaUv, cx * escalaUv, cz * escalaUv
+    );
+    return;
+  }
+  let piezas = [[{ x: ax, z: az }, { x: bx, z: bz }, { x: cx, z: cz }]];
+  for (const rect of exclusiones) {
+    const siguientes = [];
+    for (const poly of piezas) siguientes.push(...poligonoFueraDeRect(poly, rect));
+    piezas = siguientes;
+    if (piezas.length === 0) return;
+  }
+  for (const poly of piezas) {
+    for (let i = 1; i < poly.length - 1; i++) {
+      const a = poly[0];
+      const b = poly[i];
+      const c = poly[i + 1];
+      const ya = alturaFn(a.x, a.z) + offsetY;
+      const yb = alturaFn(b.x, b.z) + offsetY;
+      const yc = alturaFn(c.x, c.z) + offsetY;
+      acc.trianguloArriba(
+        a.x, ya, a.z, b.x, yb, b.z, c.x, yc, c.z,
+        a.x * escalaUv, a.z * escalaUv, b.x * escalaUv, b.z * escalaUv, c.x * escalaUv, c.z * escalaUv
+      );
+    }
+  }
+}
+
+function agregarPoligonoPlano(acc, anillo, alturaFn, offsetY, escalaUv = 0.12, maxArista = 14, exclusiones = null) {
   if (!anillo || anillo.length < 3) return;
   const contour = anillo.map((p) => new THREE.Vector2(p[0], p[1]));
   const tris = THREE.ShapeUtils.triangulateShape(contour, []);
@@ -2703,7 +2990,8 @@ function agregarPoligonoPlano(acc, anillo, alturaFn, offsetY, escalaUv = 0.12, m
       offsetY,
       escalaUv,
       maxArista2,
-      0
+      0,
+      exclusiones
     );
   }
 }
@@ -2745,6 +3033,31 @@ export function esCorteDeCelda(a, b, corte) {
     (cerca(a[1], z0) && cerca(b[1], z0)) ||
     (cerca(a[1], z1) && cerca(b[1], z1))
   );
+}
+
+/** Bisel superior del sardinel: una franja inclinada de 5 cm hacia el interior del andén. */
+function agregarBiselSardinel(accSardinel, anillo, alturaFn, yTopOff, ancho, corte = null) {
+  if (!anillo || anillo.length < 3) return;
+  const ord = orientarAnilloExterior(anillo);
+  const n = ord.length;
+  for (let i = 0; i < n; i++) {
+    const a = ord[i];
+    const b = ord[(i + 1) % n];
+    if (esCorteDeCelda(a, b, corte)) continue;
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const l = Math.hypot(dx, dz);
+    if (l < 0.05) continue;
+    // Normal interior para un anillo orientado en sentido antihorario en XZ
+    const nx = dz / l;
+    const nz = -dx / l;
+    const ya = alturaFn(a[0], a[1]);
+    const yb = alturaFn(b[0], b[1]);
+    const ax = a[0] + nx * ancho, az = a[1] + nz * ancho;
+    const bx = b[0] + nx * ancho, bz = b[1] + nz * ancho;
+    accSardinel.triangulo(a[0], ya + yTopOff, a[1], b[0], yb + yTopOff, b[1], bx, yb + yTopOff - 0.035, bz, 0, 0, 1, 0, 1, 1);
+    accSardinel.triangulo(a[0], ya + yTopOff, a[1], bx, yb + yTopOff - 0.035, bz, ax, ya + yTopOff - 0.035, az, 0, 0, 1, 1, 0, 1);
+  }
 }
 
 function agregarBordeAcera(accSardinel, anillo, alturaFn, yTopOff, yBotOff, corte = null) {
@@ -2803,7 +3116,7 @@ function agregarDiscoJunta(accJunta, cx, cz, radio, alturaFn, offsetY) {
  * Construye una cinta vial continua con uniones en inglete suave entre tramos
  * y sellos de intersección para evitar brechas triangulares en curvas y esquinas.
  */
-function agregarCintaVia(acc, accJunta, pts, ancho, alturaFn, offsetY) {
+function agregarCintaVia(acc, accJunta, pts, ancho, alturaFn, offsetY, conMarcas = false) {
   if (!pts || pts.length < 2) return;
   const limpios = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
@@ -2898,44 +3211,159 @@ function agregarCintaVia(acc, accJunta, pts, ancho, alturaFn, offsetY) {
     distAcum += largo;
   }
 
-  // Sellos redondos de asfalto en extremos de intersección (ligeramente debajo de las marcas de carril)
+  // Sellos redondos de asfalto en los extremos de cada vía: quedan bajo el parche de cruce,
+  // que se dibuja después sin demarcación y tapa las líneas que se cruzarían en diagonal.
   if (accJunta) {
-    agregarDiscoJunta(accJunta, limpios[0][0], limpios[0][1], hw * 0.98, alturaFn, offsetY - 0.008);
+    agregarDiscoJunta(accJunta, limpios[0][0], limpios[0][1], hw * 0.98, alturaFn, offsetY - 0.004);
     agregarDiscoJunta(
       accJunta,
       limpios[nPts - 1][0],
       limpios[nPts - 1][1],
       hw * 0.98,
       alturaFn,
-      offsetY - 0.008
+      offsetY - 0.004
+    );
+  }
+  void conMarcas;
+}
+
+/** Parche circular de asfalto sin demarcación que cubre una intersección nivelada. */
+function agregarParcheCruce(acc, cx, cz, radio, y) {
+  const lados = 24;
+  for (let i = 0; i < lados; i++) {
+    const a0 = (i / lados) * Math.PI * 2;
+    const a1 = ((i + 1) / lados) * Math.PI * 2;
+    acc.trianguloArriba(
+      cx, y, cz,
+      cx + Math.cos(a0) * radio, y, cz + Math.sin(a0) * radio,
+      cx + Math.cos(a1) * radio, y, cz + Math.sin(a1) * radio,
+      0.5, 0.5, 0.5, 0.5, 0.5, 0.5
     );
   }
 }
 
-function agregarPasoCebra(accCebra, px, pz, ang, anchoVia, alturaFn, offsetY) {
+/**
+ * Detecta los cruces donde se encuentran extremos de vía y calcula para cada uno
+ * una altura compartida. Devuelve una función de altura que aplana el terreno de
+ * cada cruce en un mismo plano, de modo que ninguna calzada sube sobre la otra.
+ */
+function nivelarCruces(datos, alturaFn) {
+  const extremos = [];
+  for (const [tipo, , pts] of datos.v || []) {
+    if (tipo === 'peatonal' || !pts || pts.length < 2) continue;
+    const ancho = ANCHO_VIA_3D[tipo] || 6.2;
+    extremos.push({ x: pts[0][0], z: pts[0][1], ancho });
+    extremos.push({ x: pts[pts.length - 1][0], z: pts[pts.length - 1][1], ancho });
+  }
+  const padre = extremos.map((_, i) => i);
+  const raiz = (i) => { while (padre[i] !== i) { padre[i] = padre[padre[i]]; i = padre[i]; } return i; };
+  for (let i = 0; i < extremos.length; i++) {
+    for (let j = i + 1; j < extremos.length; j++) {
+      const dx = extremos[i].x - extremos[j].x;
+      const dz = extremos[i].z - extremos[j].z;
+      if (dx * dx + dz * dz < 16) padre[raiz(i)] = raiz(j);
+    }
+  }
+  const grupos = new Map();
+  extremos.forEach((e, i) => {
+    const r = raiz(i);
+    if (!grupos.has(r)) grupos.set(r, []);
+    grupos.get(r).push(e);
+  });
+  const cruces = [];
+  for (const g of grupos.values()) {
+    if (g.length < 3) continue;
+    const x = g.reduce((s, e) => s + e.x, 0) / g.length;
+    const z = g.reduce((s, e) => s + e.z, 0) / g.length;
+    const anchoMax = Math.max(...g.map((e) => e.ancho));
+    const radio = anchoMax * 0.5 + 2.4;
+    let y = 0;
+    for (const [dx, dz] of [[0, 0], [radio, 0], [-radio, 0], [0, radio], [0, -radio]]) y += alturaFn(x + dx, z + dz);
+    cruces.push({ x, z, radio, plano: radio * 0.82, y: y / 5, anchoMax, ramas: g.length });
+  }
+  const alturaVia = (x, z) => {
+    let mejor = null;
+    let mejorD = Infinity;
+    for (const c of cruces) {
+      const d = Math.hypot(x - c.x, z - c.z);
+      if (d < c.radio + 6 && d < mejorD) { mejorD = d; mejor = c; }
+    }
+    const base = alturaFn(x, z);
+    if (!mejor) return base;
+    if (mejorD <= mejor.plano) return mejor.y;
+    if (mejorD >= mejor.radio + 6) return base;
+    const t = (mejorD - mejor.plano) / (mejor.radio + 6 - mejor.plano);
+    const s = t * t * (3 - 2 * t);
+    return mejor.y + (base - mejor.y) * s;
+  };
+  return { cruces, alturaVia };
+}
+
+/**
+ * Recorta un polígono (lista de [x, z]) contra un semiplano; dentro = lado con signo <= 0.
+ */
+function recortarSemiplano(poly, dentro) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const da = dentro(a);
+    const db = dentro(b);
+    if (da <= 0) out.push(a);
+    if ((da <= 0) !== (db <= 0)) {
+      const t = da / (da - db);
+      out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+  }
+  return out;
+}
+
+function agregarPasoCebra(accCebra, px, pz, ang, anchoVia, alturaFn, offsetY, cruces = []) {
   const tx = Math.cos(ang);
   const tz = Math.sin(ang);
   const nx = -tz;
   const nz = tx;
-  const hw = Math.max(2.2, anchoVia * 0.44);
-  const hl = 1.65;
+  // La cebra cubre solo el ancho de la calzada y queda fuera del parche del cruce
+  const hw = Math.max(2.0, anchoVia * 0.5 - 0.35);
+  const hl = 1.5;
 
-  const ax = px - tx * hl - nx * hw;
-  const az = pz - tz * hl - nz * hw;
-  const bx = px - tx * hl + nx * hw;
-  const bz = pz - tz * hl + nz * hw;
-  const cx = px + tx * hl + nx * hw;
-  const cz = pz + tz * hl + nz * hw;
-  const ex = px + tx * hl - nx * hw;
-  const ez = pz + tz * hl - nz * hw;
-
-  const ya = alturaFn(ax, az) + offsetY;
-  const yb = alturaFn(bx, bz) + offsetY;
-  const yc = alturaFn(cx, cz) + offsetY;
-  const ye = alturaFn(ex, ez) + offsetY;
-
-  accCebra.trianguloArriba(ax, ya, az, bx, yb, bz, cx, yc, cz, 0, 1, 1, 1, 1, 0);
-  accCebra.trianguloArriba(ax, ya, az, cx, yc, cz, ex, ye, ez, 0, 1, 1, 0, 0, 0);
+  let poly = [
+    [px - tx * hl - nx * hw, pz - tz * hl - nz * hw, 0, 1],
+    [px - tx * hl + nx * hw, pz - tz * hl + nz * hw, 1, 1],
+    [px + tx * hl + nx * hw, pz + tz * hl + nz * hw, 1, 0],
+    [px + tx * hl - nx * hw, pz + tz * hl - nz * hw, 0, 0],
+  ];
+  const cruce = cruces.find((c) => Math.hypot(px - c.x, pz - c.z) < c.radio + 4);
+  if (cruce) {
+    // Recorte contra el círculo del parche, aproximado por su tangente hacia el cruce
+    const dx = px - cruce.x;
+    const dz = pz - cruce.z;
+    const dl = Math.hypot(dx, dz) || 1;
+    const ux = dx / dl;
+    const uz = dz / dl;
+    const lim = cruce.plano + 0.15;
+    const antes = poly;
+    poly = [];
+    for (let i = 0; i < antes.length; i++) {
+      const a = antes[i];
+      const b = antes[(i + 1) % antes.length];
+      const da = (a[0] - cruce.x) * ux + (a[1] - cruce.z) * uz - lim;
+      const db = (b[0] - cruce.x) * ux + (b[1] - cruce.z) * uz - lim;
+      if (da >= 0) poly.push(a);
+      if ((da >= 0) !== (db >= 0)) {
+        const t = da / (da - db);
+        poly.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t]);
+      }
+    }
+    if (poly.length < 3) return;
+  }
+  const y = alturaFn(px, pz) + offsetY;
+  for (let i = 1; i < poly.length - 1; i++) {
+    const a = poly[0];
+    const b = poly[i];
+    const c = poly[i + 1];
+    accCebra.trianguloArriba(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1], a[2], a[3], b[2], b[3], c[2], c[3]);
+  }
 }
 
 function construirMallaTerreno(datos, celdaM, muestras, segmentos, material, recibirSombras) {
@@ -3081,7 +3509,9 @@ function agregarPistaCancha(
   offsetY,
   tipoDeporte,
   posArcos,
-  posAros
+  posAros,
+  accBorde = null,
+  accPasto = null
 ) {
   const tx = Math.cos(ang);
   const tz = Math.sin(ang);
@@ -3090,48 +3520,151 @@ function agregarPistaCancha(
   const hl = largo * 0.5;
   const hw = ancho * 0.5;
 
+  // Losa plana: la altura es la mayor del terreno bajo la huella completa, así la
+  // plaza nunca atraviesa la cancha aunque el terreno tenga pendiente.
+  let yBase = -Infinity;
+  for (let iu = 0; iu <= 4; iu++) {
+    for (let iv = 0; iv <= 2; iv++) {
+      const lu = -hl + (iu / 4) * largo;
+      const lv = -hw + (iv / 2) * ancho;
+      yBase = Math.max(yBase, alturaFn(cx + tx * lu + nx * lv, cz + tz * lu + nz * lv));
+    }
+  }
+  // La plaza sigue el terreno fuera del recorte y puede quedar por encima de la
+  // losa si solo se mira la huella. Se muestrea el borde y se sube todo el conjunto.
+  let yTerrenoBorde = yBase;
+  const margenBorde = 0.32 + 2.95 + 0.45;
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8;
+    const muestras = [
+      [-hl - margenBorde + t * (largo + margenBorde * 2), -hw - margenBorde],
+      [-hl - margenBorde + t * (largo + margenBorde * 2), hw + margenBorde],
+      [-hl - margenBorde, -hw - margenBorde + t * (ancho + margenBorde * 2)],
+      [hl + margenBorde, -hw - margenBorde + t * (ancho + margenBorde * 2)],
+    ];
+    for (const [lu, lv] of muestras) {
+      yTerrenoBorde = Math.max(
+        yTerrenoBorde,
+        alturaFn(cx + tx * lu + nx * lv, cz + tz * lu + nz * lv)
+      );
+    }
+  }
+  const yPlazaBorde = yTerrenoBorde + 0.17;
+  const yPasto = Math.max(yBase + 0.24, yPlazaBorde + 0.04);
+  const y = Math.max(yBase + Math.max(offsetY, 0.42), yPasto + 0.16, yPlazaBorde + 0.10);
+  const esquina = (lu, lv) => [cx + tx * lu + nx * lv, cz + tz * lu + nz * lv];
   const pasosU = 4;
   const pasosV = 2;
   for (let iu = 0; iu < pasosU; iu++) {
     const u0 = iu / pasosU;
     const u1 = (iu + 1) / pasosU;
-    const lu0 = -hl + u0 * largo;
-    const lu1 = -hl + u1 * largo;
     for (let iv = 0; iv < pasosV; iv++) {
       const v0 = iv / pasosV;
       const v1 = (iv + 1) / pasosV;
-      const lv0 = -hw + v0 * ancho;
-      const lv1 = -hw + v1 * ancho;
+      const [ax, az] = esquina(-hl + u0 * largo, -hw + v0 * ancho);
+      const [bx, bz] = esquina(-hl + u1 * largo, -hw + v0 * ancho);
+      const [ex, ez] = esquina(-hl + u1 * largo, -hw + v1 * ancho);
+      const [fx, fz] = esquina(-hl + u0 * largo, -hw + v1 * ancho);
+      acc.trianguloArriba(ax, y, az, bx, y, bz, ex, y, ez, u0, v0, u1, v0, u1, v1);
+      acc.trianguloArriba(ax, y, az, ex, y, ez, fx, y, fz, u0, v0, u1, v1, u0, v1);
+      // Cara inferior de la losa para que el canto se lea aunque la cámara mire de lado
+      acc.triangulo(ax, y - 0.08, az, ex, y - 0.08, ez, bx, y - 0.08, bz, 0, 0, 1, 1, 1, 0);
+      acc.triangulo(ax, y - 0.08, az, fx, y - 0.08, fz, ex, y - 0.08, ez, 0, 0, 0, 1, 1, 1);
+    }
+  }
 
-      const ax = cx + tx * lu0 + nx * lv0;
-      const az = cz + tz * lu0 + nz * lv0;
-      const bx = cx + tx * lu1 + nx * lv0;
-      const bz = cz + tz * lu1 + nz * lv0;
-      const ex = cx + tx * lu1 + nx * lv1;
-      const ez = cz + tz * lu1 + nz * lv1;
-      const fx = cx + tx * lu0 + nx * lv1;
-      const fz = cz + tz * lu0 + nz * lv1;
+  const g = 0.32;
+  const gp = g + 2.95;
+  if (accPasto) {
+    const anilloPasto = [esquina(-hl - gp, -hw - gp), esquina(hl + gp, -hw - gp), esquina(hl + gp, hw + gp), esquina(-hl - gp, hw + gp)];
+    const anilloHueco = [esquina(-hl - g, -hw - g), esquina(hl + g, -hw - g), esquina(hl + g, hw + g), esquina(-hl - g, hw + g)];
+    for (let i = 0; i < 4; i++) {
+      const a = anilloPasto[i], b = anilloPasto[(i + 1) % 4];
+      const c = anilloHueco[i], d = anilloHueco[(i + 1) % 4];
+      accPasto.trianguloArriba(a[0], yPasto, a[1], b[0], yPasto, b[1], d[0], yPasto, d[1], 0, 0, 1, 0, 1, 1);
+      accPasto.trianguloArriba(a[0], yPasto, a[1], d[0], yPasto, d[1], c[0], yPasto, c[1], 0, 0, 0, 1, 1, 1);
+    }
+    // Faldón exterior: el pasto queda por encima de la plaza y el canto cierra el desnivel.
+    const yFalda = Math.min(yPasto - 0.22, yPlazaBorde - 0.04);
+    for (let i = 0; i < 4; i++) {
+      const a = anilloPasto[i], b = anilloPasto[(i + 1) % 4];
+      accPasto.triangulo(a[0], yFalda, a[1], b[0], yPasto, b[1], b[0], yFalda, b[1], 0, 0, 1, 1, 1, 0);
+      accPasto.triangulo(a[0], yFalda, a[1], a[0], yPasto, a[1], b[0], yPasto, b[1], 0, 0, 0, 1, 1, 1);
+    }
+  }
 
-      const ya = alturaFn(ax, az) + offsetY;
-      const yb = alturaFn(bx, bz) + offsetY;
-      const ye = alturaFn(ex, ez) + offsetY;
-      const yf = alturaFn(fx, fz) + offsetY;
-
-      acc.trianguloArriba(ax, ya, az, bx, yb, bz, ex, ye, ez, u0, v0, u1, v0, u1, v1);
-      acc.trianguloArriba(ax, ya, az, ex, ye, ez, fx, yf, fz, u0, v0, u1, v1, u0, v1);
+  // Bordillo perimetral con espesor: cara exterior, cara interior y corona
+  if (accBorde) {
+    const yb = yPasto - 0.02;
+    const yTop = y + 0.12;
+    const anilloExt = [esquina(-hl - g, -hw - g), esquina(hl + g, -hw - g), esquina(hl + g, hw + g), esquina(-hl - g, hw + g)];
+    const anilloInt = [esquina(-hl, -hw), esquina(hl, -hw), esquina(hl, hw), esquina(-hl, hw)];
+    for (let i = 0; i < 4; i++) {
+      const a = anilloExt[i], b = anilloExt[(i + 1) % 4];
+      const c = anilloInt[i], d = anilloInt[(i + 1) % 4];
+      accBorde.triangulo(a[0], yb, a[1], b[0], yb, b[1], b[0], yTop, b[1], 0, 0, 1, 0, 1, 1);
+      accBorde.triangulo(a[0], yb, a[1], b[0], yTop, b[1], a[0], yTop, a[1], 0, 0, 1, 1, 0, 1);
+      accBorde.triangulo(c[0], y, c[1], d[0], yTop, d[1], d[0], y, d[1], 0, 0, 1, 1, 1, 0);
+      accBorde.triangulo(c[0], y, c[1], c[0], yTop, c[1], d[0], yTop, d[1], 0, 0, 0, 1, 1, 1);
+      accBorde.trianguloArriba(a[0], yTop, a[1], b[0], yTop, b[1], d[0], yTop, d[1], 0, 0, 1, 0, 1, 1);
+      accBorde.trianguloArriba(a[0], yTop, a[1], d[0], yTop, d[1], c[0], yTop, c[1], 0, 0, 0, 1, 1, 1);
     }
   }
 
   const distExtremo = largo * (tipoDeporte === 'microfutbol' ? 0.44 : 0.435);
   const listaDest = tipoDeporte === 'microfutbol' ? posArcos : posAros;
-  const x0 = cx - tx * distExtremo;
-  const z0 = cz - tz * distExtremo;
-  const x1 = cx + tx * distExtremo;
-  const z1 = cz + tz * distExtremo;
+  const [x0, z0] = esquina(-distExtremo, 0);
+  const [x1, z1] = esquina(distExtremo, 0);
   listaDest.push(
-    { x: x0, y: alturaFn(x0, z0) + offsetY, z: z0, rot: Math.atan2(tx, tz), esc: 1 },
-    { x: x1, y: alturaFn(x1, z1) + offsetY, z: z1, rot: Math.atan2(-tx, -tz), esc: 1 }
+    { x: x0, y, z: z0, rot: Math.atan2(tx, tz), esc: 1 },
+    { x: x1, y, z: z1, rot: Math.atan2(-tx, -tz), esc: 1 }
   );
+  return { cx, cz, y, yPasto, ang, largo, ancho, tx, tz, nx, nz };
+}
+
+function exclusionDeCancha(cancha) {
+  const margen = 0.32 + 2.95 + 0.28;
+  return {
+    cx: cancha.cx,
+    cz: cancha.cz,
+    tx: cancha.tx,
+    tz: cancha.tz,
+    nx: cancha.nx,
+    nz: cancha.nz,
+    hl: cancha.largo * 0.5 + margen,
+    hw: cancha.ancho * 0.5 + margen,
+  };
+}
+
+function sentarMobiliarioCancha(cancha, pos) {
+  const lado = cancha.ancho * 0.5 - 1.15;
+  const banca = (lu, lv, rot) => {
+    const x = cancha.cx + cancha.tx * lu + cancha.nx * lv;
+    const z = cancha.cz + cancha.tz * lu + cancha.nz * lv;
+    pos.bancas.push({ x, y: cancha.y, z, rot, esc: 1 });
+  };
+  banca(-cancha.largo * 0.22, lado, Math.atan2(cancha.nx, cancha.nz));
+  banca(cancha.largo * 0.22, lado, Math.atan2(cancha.nx, cancha.nz));
+  pos.gradas.push({
+    x: cancha.cx + cancha.nx * -(lado + 0.15),
+    y: cancha.y,
+    z: cancha.cz + cancha.nz * -(lado + 0.15),
+    rot: Math.atan2(-cancha.nx, -cancha.nz),
+    esc: 1,
+  });
+  for (const su of [-1, 1]) {
+    for (const sv of [-1, 1]) {
+      const lu = su * (cancha.largo * 0.5 - 0.7);
+      const lv = sv * (cancha.ancho * 0.5 - 0.7);
+      pos.postes.push({
+        x: cancha.cx + cancha.tx * lu + cancha.nx * lv,
+        y: cancha.y,
+        z: cancha.cz + cancha.tz * lu + cancha.nz * lv,
+        rot: cancha.ang,
+        esc: 1,
+      });
+    }
+  }
 }
 
 function canchaCabeEnAnillo(cx, cz, largo, ancho, ang, anillo) {
@@ -3266,11 +3799,24 @@ export function construirCelda3D(
   const accPasoCebra = new AcumuladorMalla(false, true);
   const accAcera = new AcumuladorMalla(false, true);
   const accSardinel = new AcumuladorMalla(false, false);
+  const accBordeCancha = new AcumuladorMalla(false, false);
+  const accPastoCancha = new AcumuladorMalla(false, true);
 
   const posArcosMicro = [];
   const posArosBalon = [];
   const posConchas = [];
   const posMobiliarioDeporte = { bancas: [], canecas: [], bebederos: [] };
+  const posGradasCancha = [];
+  const posPostesCancha = [];
+  const exclusionesConcha = [];
+
+  // Cada cruce queda en un solo plano: todas las vías que llegan comparten la misma altura
+  const { cruces, alturaVia } = nivelarCruces(datos, alturaFn);
+  // Separación vertical real entre capas: calzada < zona verde < plaza < andén
+  const Y_VIA = 0.10;
+  const Y_CEBRA = 0.125;
+  const accParcheCruce = new AcumuladorMalla(false, true);
+  for (const c of cruces) agregarParcheCruce(accParcheCruce, c.x, c.z, c.plano + 0.3, c.y + Y_VIA + 0.012);
 
   // Precalcular segmentos viales y anchos para alinear pasto/zonas verdes fuera de la calzada
   const segVias = [];
@@ -3278,11 +3824,11 @@ export function construirCelda3D(
   for (const [tipo, , pts] of datos.v || []) {
     const ancho = ANCHO_VIA_3D[tipo] || 6.2;
     if (tipo === 'primaria' || tipo === 'secundaria' || tipo === 'terciaria') {
-      agregarCintaVia(accViaPrincipal, accViaJunta, pts, ancho, alturaFn, 0.335);
+      agregarCintaVia(accViaPrincipal, accViaJunta, pts, ancho, alturaVia, Y_VIA);
     } else if (tipo === 'peatonal') {
-      agregarCintaVia(accViaPeatonal, null, pts, ancho, alturaFn, 0.29);
+      agregarCintaVia(accViaPeatonal, null, pts, ancho, alturaFn, 0.2);
     } else {
-      agregarCintaVia(accViaLocal, accViaJunta, pts, ancho, alturaFn, 0.315);
+      agregarCintaVia(accViaLocal, accViaJunta, pts, ancho, alturaVia, Y_VIA - 0.006);
     }
     if (tipo !== 'peatonal') {
       for (let s = 0; s < pts.length - 1; s++) {
@@ -3296,7 +3842,7 @@ export function construirCelda3D(
     agregarPoligonoPlano(accAgua, anillo, alturaFn, 0.06, 0.035, 16);
   }
   for (const anillo of datos.m || []) {
-    agregarPoligonoPlano(accManzana, anillo, alturaFn, 0.14, 0.11, 14);
+    agregarPoligonoPlano(accManzana, anillo, alturaFn, 0.05, 0.11, 14);
   }
   const corteArea = {
     x0: datos.cx * celdaM - 2, z0: datos.cz * celdaM - 2,
@@ -3308,75 +3854,67 @@ export function construirCelda3D(
     x1: (datos.cx + 1) * celdaM + 1, z1: (datos.cz + 1) * celdaM + 1,
     internos: contarCortesInternos(datos.k || []),
   };
+  const mueblesCancha = { bancas: posMobiliarioDeporte.bancas, gradas: posGradasCancha, postes: posPostesCancha };
+  for (const [tipoPlan, anilloPlan] of datos.a || []) {
+    if (tipoPlan !== 'concha_canchas' || areaAnillo(anilloPlan) < 4000) continue;
+    const centroP = centroideAnillo(anilloPlan);
+    const ejeP = calcularEjePrincipalAnillo(anilloPlan);
+    const nxP = -ejeP.uz;
+    const nzP = ejeP.ux;
+    const disenoPlan = [
+      { du: -16.5, dv: -14.0, largo: 26.0, ancho: 15.0, dep: 'microfutbol' },
+      { du: 16.5, dv: -14.0, largo: 25.0, ancho: 14.5, dep: 'baloncesto' },
+      { du: -16.5, dv: 14.0, largo: 25.0, ancho: 14.5, dep: 'baloncesto' },
+      { du: 16.5, dv: 14.0, largo: 26.0, ancho: 15.0, dep: 'microfutbol' },
+    ];
+    let puestas = 0;
+    for (const dc of disenoPlan) {
+      const px = centroP.x + ejeP.ux * dc.du + nxP * dc.dv;
+      const pz = centroP.z + ejeP.uz * dc.du + nzP * dc.dv;
+      if (!canchaCabeEnAnillo(px, pz, dc.largo, dc.ancho, ejeP.ang, anilloPlan)) continue;
+      const cancha = agregarPistaCancha(
+        dc.dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
+        px, pz, dc.largo, dc.ancho, ejeP.ang, alturaFn, 0.34, dc.dep,
+        posArcosMicro, posArosBalon, accBordeCancha, accPastoCancha
+      );
+      exclusionesConcha.push(exclusionDeCancha(cancha));
+      sentarMobiliarioCancha(cancha, mueblesCancha);
+      puestas++;
+    }
+    if (puestas === 0) {
+      for (const [dv, dep] of [[-9.5, 'microfutbol'], [9.5, 'baloncesto']]) {
+        const px = centroP.x + nxP * dv;
+        const pz = centroP.z + nzP * dv;
+        if (!canchaCabeEnAnillo(px, pz, 24, 13.5, ejeP.ang, anilloPlan)) continue;
+        const cancha = agregarPistaCancha(
+          dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
+          px, pz, 24, 13.5, ejeP.ang, alturaFn, 0.34, dep,
+          posArcosMicro, posArosBalon, accBordeCancha, accPastoCancha
+        );
+        exclusionesConcha.push(exclusionDeCancha(cancha));
+        sentarMobiliarioCancha(cancha, mueblesCancha);
+      }
+    }
+  }
   for (const [tipo, anillo] of datos.a || []) {
     if (tipo === 'plaza') {
-      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.24, 0.18, 13);
-      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.24, 0.06, corteArea);
+      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.17, 0.18, 13, exclusionesConcha);
+      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.17, 0.02, corteArea);
     } else if (tipo === 'concha_canchas' && areaAnillo(anillo) < 4000) {
       // Fragmentos menores del recinto recortado entre celdas: solo plazoleta
-      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.23, 0.16, 13);
-      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.23, 0.06, corteArea);
+      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.17, 0.16, 13, exclusionesConcha);
+      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.17, 0.02, corteArea);
     } else if (tipo === 'concha_canchas') {
       // Complejo Concha Acústica: plazoleta pavimentada con canchas reales de microfútbol y baloncesto
-      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.23, 0.16, 13);
-      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.23, 0.06, corteArea);
+      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.17, 0.16, 13, exclusionesConcha);
+      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.17, 0.02, corteArea);
 
       const centroC = centroideAnillo(anillo);
       const { ux, uz, ang } = calcularEjePrincipalAnillo(anillo);
       const nx = -uz;
       const nz = ux;
 
-      // 4 pistas deportivas reglamentarias (2 de microfútbol + 2 de baloncesto) dentro del recinto real
-      const disenoCanchas = [
-        { du: -16.5, dv: -14.0, largo: 26.0, ancho: 15.0, dep: 'microfutbol' },
-        { du: 16.5, dv: -14.0, largo: 25.0, ancho: 14.5, dep: 'baloncesto' },
-        { du: -16.5, dv: 14.0, largo: 25.0, ancho: 14.5, dep: 'baloncesto' },
-        { du: 16.5, dv: 14.0, largo: 26.0, ancho: 15.0, dep: 'microfutbol' },
-      ];
-      let colocadas = 0;
-      for (const dc of disenoCanchas) {
-        const px = centroC.x + ux * dc.du + nx * dc.dv;
-        const pz = centroC.z + uz * dc.du + nz * dc.dv;
-        if (canchaCabeEnAnillo(px, pz, dc.largo, dc.ancho, ang, anillo)) {
-          agregarPistaCancha(
-            dc.dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
-            px,
-            pz,
-            dc.largo,
-            dc.ancho,
-            ang,
-            alturaFn,
-            0.30,
-            dc.dep,
-            posArcosMicro,
-            posArosBalon
-          );
-          colocadas++;
-        }
-      }
-      // Respaldo si el polígono fuera más angosto: 2 canchas centrales lado a lado
-      if (colocadas === 0) {
-        for (const [dv, dep] of [[-9.5, 'microfutbol'], [9.5, 'baloncesto']]) {
-          const px = centroC.x + nx * dv;
-          const pz = centroC.z + nz * dv;
-          if (canchaCabeEnAnillo(px, pz, 24, 13.5, ang, anillo)) {
-            agregarPistaCancha(
-              dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
-              px,
-              pz,
-              24,
-              13.5,
-              ang,
-              alturaFn,
-              0.30,
-              dep,
-              posArcosMicro,
-              posArosBalon
-            );
-          }
-        }
-      }
-
+      // Las pistas ya quedaron niveladas antes de pavimentar, con la plaza recortada a su alrededor.
       // Escenario abierto de la Concha Acústica en un extremo libre mirando hacia las canchas
       for (const [duE, dvE, dirU, dirV] of [
         [0, -34, 0, 1],
@@ -3425,7 +3963,7 @@ export function construirCelda3D(
         }
       }
     } else if (tipo === 'cancha') {
-      agregarPoligonoPlano(accCancha, anillo, alturaFn, 0.22, 0.1, 14);
+      agregarPoligonoPlano(accPastoCancha, anillo, alturaFn, 0.15, 0.1, 14);
       const areaC = areaAnillo(anillo);
       if (areaC >= 220 && areaC <= 6500) {
         const cC = centroideAnillo(anillo);
@@ -3447,7 +3985,7 @@ export function construirCelda3D(
         const anchoC = Math.min(20, Math.max(11, (maxV - minV) * 0.84));
         if (canchaCabeEnAnillo(cC.x, cC.z, largoC, anchoC, ang, anillo)) {
           const dep = hashCoordenada(cC.x, cC.z) < 0.52 ? 'microfutbol' : 'baloncesto';
-          agregarPistaCancha(
+          const cancha = agregarPistaCancha(
             dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
             cC.x,
             cC.z,
@@ -3455,34 +3993,39 @@ export function construirCelda3D(
             anchoC,
             ang,
             alturaFn,
-            0.255,
+            0.34,
             dep,
             posArcosMicro,
-            posArosBalon
+            posArosBalon,
+            accBordeCancha,
+            accPastoCancha
           );
+          exclusionesConcha.push(exclusionDeCancha(cancha));
+          sentarMobiliarioCancha(cancha, mueblesCancha);
         }
       }
     } else if (tipo === 'parque') {
       const anilloLimpio = contraerAnilloLejosDeVias(anillo, segViasAncho);
-      agregarPoligonoPlano(accParque, anilloLimpio, alturaFn, 0.21, 0.048, 12);
-      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.23, 0.04, corteArea);
+      agregarPoligonoPlano(accParque, anilloLimpio, alturaFn, 0.15, 0.048, 12);
+      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.15, 0.02, corteArea);
     } else {
       const anilloLimpio = contraerAnilloLejosDeVias(anillo, segViasAncho);
-      agregarPoligonoPlano(accVerde, anilloLimpio, alturaFn, 0.18, 0.042, 13);
-      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.20, 0.04, corteArea);
+      agregarPoligonoPlano(accVerde, anilloLimpio, alturaFn, 0.14, 0.042, 13);
+      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.14, 0.02, corteArea);
     }
   }
 
   // Pasos peatonales (cebras colombianas) bien demarcados en intersecciones urbanas
   for (const item of datos.x || []) {
     const [px, pz, ang, anchoV] = item;
-    agregarPasoCebra(accPasoCebra, px, pz, ang, anchoV, alturaFn, 0.335);
+    agregarPasoCebra(accPasoCebra, px, pz, ang, anchoV, alturaVia, Y_CEBRA, cruces);
   }
 
-  // Andenes continuos con losetas de 60 cm y sardinel elevado (6.5–8 cm reales sobre la calzada)
+  // Andenes continuos con losetas y sardinel de concreto con borde biselado, 14 cm sobre la calzada
   for (const anillo of datos.k || []) {
-    agregarPoligonoPlano(accAcera, anillo, alturaFn, 0.385, 0.21, 11);
-    agregarBordeAcera(accSardinel, anillo, alturaFn, 0.385, 0.16, corteAcera);
+    agregarPoligonoPlano(accAcera, anillo, alturaFn, 0.24, 0.21, 11);
+    agregarBordeAcera(accSardinel, anillo, alturaFn, 0.24, 0.02, corteAcera);
+    agregarBiselSardinel(accSardinel, anillo, alturaFn, 0.24, 0.05, corteAcera);
   }
 
   const superficiesSuelo = [terrenoMesh];
@@ -3503,6 +4046,7 @@ export function construirCelda3D(
     mesh.castShadow = calidad.sombras && proyectaSombra;
     if (destino === grupo) capas.push(mesh);
     else destino.add(mesh);
+    mesh.renderOrder = mat.userData.orden ?? 0;
     if (tipoSuperficie === 'suelo' || tipoSuperficie === 'calzada') {
       superficiesSuelo.push(mesh);
     }
@@ -3515,14 +4059,17 @@ export function construirCelda3D(
   montarCapa(accManzana, materiales.manzana, true, false, grupo, 'calzada');
   montarCapa(accVerde, materiales.verde, true, false, grupo, 'suelo');
   montarCapa(accParque, materiales.parque, true, false, grupo, 'suelo');
-  montarCapa(accCancha, materiales.cancha, true, false, grupo, 'suelo');
   montarCapa(accPlaza, materiales.plaza, true, false, grupo, 'calzada');
+  montarCapa(accPastoCancha, materiales.pastoCancha, true, false, grupo, 'suelo');
+  montarCapa(accBordeCancha, materiales.bordeCancha, true, true, grupo);
   montarCapa(accMicrofutbol, materiales.canchaMicrofutbol, true, false, grupo, 'suelo');
   montarCapa(accBaloncesto, materiales.canchaBaloncesto, true, false, grupo, 'suelo');
   montarCapa(accViaPeatonal, materiales.viaPeatonal, true, false, grupo, 'suelo');
   montarCapa(accViaJunta, materiales.viaJunta, true, false, grupo, 'calzada');
   montarCapa(accViaLocal, materiales.viaLocal, true, false, grupo, 'calzada');
   montarCapa(accViaPrincipal, materiales.viaPrincipal, true, false, grupo, 'calzada');
+  // Orden de dibujo: asfalto base, parche de cruce sin demarcación, luego cebras
+  montarCapa(accParcheCruce, materiales.viaParche, true, false, grupo, 'calzada');
   montarCapa(accPasoCebra, materiales.pasoCebra, true, false, grupo, 'calzada');
   montarCapa(accAcera, materiales.acera, true, false, grupo, 'suelo');
   montarCapa(accSardinel, materiales.sardinel, true);
@@ -5048,6 +5595,8 @@ export function construirCelda3D(
     montarInstanciado(grupo, geoFlora.escenarioConcha, materiales.mobiliarioColor, posConchas, calidad.sombras, calidad.sombras);
     montarInstanciado(grupo, geoFlora.arcoMicrofutbol, materiales.mobiliarioColor, posArcosMicro, calidad.sombras, false);
     montarInstanciado(grupo, geoFlora.aroBaloncesto, materiales.mobiliarioColor, posArosBalon, calidad.sombras, false);
+    montarInstanciado(grupo, geoFlora.gradaCancha, materiales.mobiliarioColor, posGradasCancha, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupo, geoFlora.posteLuzCancha, materiales.mobiliarioColor, posPostesCancha, calidad.sombras, false);
     montarInstanciado(grupo, geoFlora.vallaEstructura, materiales.mobiliarioColor, posVallasTodas, calidad.sombras, false);
     montarInstanciado(grupo, geoFlora.vallaPanel, materiales.valla0, posVallas[0], false, false);
     montarInstanciado(grupo, geoFlora.vallaPanel, materiales.valla1, posVallas[1], false, false);
@@ -5148,12 +5697,16 @@ export function construirCelda3D(
     semaforos: semaforosMeta,
     faroles: farolesMeta,
     etiquetas,
+    exclusionesCancha: exclusionesConcha,
   };
 }
 
 export function disponerCelda3D(celdaObj) {
   if (!celdaObj || !celdaObj.grupo) return;
-  for (const c of celdaObj.capas || []) c.geometry.dispose();
+  for (const c of celdaObj.capas || []) {
+    if (c.userData?.geoPlazaBase && c.userData.geoPlazaBase !== c.geometry) c.userData.geoPlazaBase.dispose();
+    c.geometry.dispose();
+  }
   celdaObj.indiceSuelo = null;
   celdaObj.grupo.traverse((obj) => {
     if (obj.isInstancedMesh) {

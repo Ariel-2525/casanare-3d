@@ -251,6 +251,7 @@ export class BloquesEstaticos {
       const malla = new THREE.Mesh(fusionarGeometrias(lista.map((m) => m.geometry)), mat);
       malla.castShadow = lista[0].castShadow;
       malla.receiveShadow = lista[0].receiveShadow;
+      malla.renderOrder = lista[0].renderOrder || mat.userData.orden || 0;
       malla.matrixAutoUpdate = false;
       g.add(malla);
     }

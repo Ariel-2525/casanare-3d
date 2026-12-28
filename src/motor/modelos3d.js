@@ -171,6 +171,16 @@ export function fusionarMallasEsqueleto(escena) {
   const v = new THREE.Vector3();
   let ov = 0;
   let oi = 0;
+  const huesosMano = new Set();
+  base.skeleton.bones.forEach((h, i) => {
+    if (/^(hand|index|middle|ring|pinky|thumb)/i.test(h.name.replace(/[._]/g, ''))) huesosMano.add(i);
+  });
+  let ranuraPiel = porNombre.get('skin');
+  if (ranuraPiel === undefined) {
+    ranuraPiel = ranuras.length;
+    porNombre.set('skin', ranuraPiel);
+    ranuras.push({ nombre: 'skin', color: new THREE.Color(0xd69b72) });
+  }
   for (const pz of piezas) {
     const g = pz.geometry;
     const mat = pz.material;
@@ -193,7 +203,14 @@ export function fusionarMallasEsqueleto(escena) {
         sIdx[k * 4 + c] = remap[SI.getComponent(i, c)] ?? 0;
         sW[k * 4 + c] = SW.getComponent(i, c);
       }
-      ranura[k] = r;
+      // Las manos del llanero vienen con el material de la camisa: se pasan a piel
+      let ranuraVert = r;
+      if (nombre === 'brown' && ranuraPiel >= 0) {
+        let mejor = 0;
+        for (let c = 1; c < 4; c++) if (sW[k * 4 + c] > sW[k * 4 + mejor]) mejor = c;
+        if (huesosMano.has(sIdx[k * 4 + mejor])) ranuraVert = ranuraPiel;
+      }
+      ranura[k] = ranuraVert;
     }
     if (g.index) {
       for (let i = 0; i < g.index.count; i++) idx[oi++] = g.index.getX(i) + ov;
@@ -429,9 +446,9 @@ function crearAnimadorEsqueletoHumano(clon) {
     };
 
     // Doble pico anatómico de rodilla: amortiguación suave tras choque de talón + flexión amplia en fase de balanceo
-    const picoCarga = gauss(0.14, 0.085) * (0.26 * wWalk + 0.44 * wRun);
-    const picoSwing = gauss(0.73, 0.125) * (1.14 * wWalk + 1.72 * wRun);
-    const rodilla = (0.06 * wWalk + 0.16 * wRun) + picoCarga + picoSwing;
+    const picoCarga = gauss(0.14, 0.095) * (0.2 * wWalk + 0.36 * wRun);
+    const picoSwing = gauss(0.73, 0.14) * (0.86 * wWalk + 1.4 * wRun);
+    const rodilla = (0.05 * wWalk + 0.12 * wRun) + picoCarga + picoSwing;
 
     // Tobillo con dorsiflexión en contacto y empuje plantar al despegar
     const empuje = gauss(0.52, 0.095) * (0.38 * wWalk + 0.54 * wRun);
@@ -445,7 +462,8 @@ function crearAnimadorEsqueletoHumano(clon) {
   const actualizarPose = (dt) => {
     const d = Math.min(0.1, dt);
     tiempo += d;
-    const suav = 1 - Math.exp(-d * 9.5);
+    // Transición más lenta entre reposo, caminata y carrera para que el cambio no salte
+    const suav = 1 - Math.exp(-d * 5.2);
 
     const objWalk = estado === 'walk' || estado === 'walk_carry' ? 1 : 0;
     const objRun = estado === 'run' ? 1 : 0;
@@ -489,9 +507,9 @@ function crearAnimadorEsqueletoHumano(clon) {
       0.16 * pesoDrive +
       0.03 * idleW;
 
-    const yawPelvis = -c * (0.14 * pesoWalk + 0.21 * pesoRun) + vaivenIdle * 0.04 * idleW;
+    const yawPelvis = -c * (0.1 * pesoWalk + 0.16 * pesoRun) + vaivenIdle * 0.04 * idleW;
     const tiltPelvis =
-      s * (0.065 * pesoWalk + 0.085 * pesoRun) +
+      s * (0.048 * pesoWalk + 0.064 * pesoRun) +
       (pesoSit > 0.45 && fasePedalExt !== null ? Math.sin(fasePedalExt) * 0.045 : 0) +
       vaivenIdle * 0.035 * idleW;
 
@@ -505,8 +523,8 @@ function crearAnimadorEsqueletoHumano(clon) {
     }
 
     // 2. Columna flexible en 3 segmentos (Abdomen, Torso, Chest) con contrarrotación orgánica estilo GTA VI
-    const contraYaw = c * (0.17 * pesoWalk + 0.26 * pesoRun) - vaivenIdle * 0.03 * idleW;
-    const contraTilt = -s * (0.048 * pesoWalk + 0.062 * pesoRun) - vaivenIdle * 0.022 * idleW;
+    const contraYaw = c * (0.12 * pesoWalk + 0.19 * pesoRun) - vaivenIdle * 0.03 * idleW;
+    const contraTilt = -s * (0.036 * pesoWalk + 0.046 * pesoRun) - vaivenIdle * 0.022 * idleW;
     const reboteTorso = Math.sin(fase * 2 - 0.4) * (0.022 * pesoWalk + 0.045 * pesoRun);
 
     aplicar(
@@ -580,19 +598,20 @@ function crearAnimadorEsqueletoHumano(clon) {
     // 5. Brazos: agarre real al manubrio en bicicleta / volante en auto, o balanceo con desfase natural en caminata
     if (pesoSit > 0.45 || pesoDrive > 0.45) {
       const esBici = pesoSit >= pesoDrive;
-      const giroB = THREE.MathUtils.clamp(giroExt, -0.5, 0.5);
-      // Punto exacto calibrado: brazos inclinados abajo-adelante apoyando ambas manos sobre los puños del manubrio
-      const angY = esBici ? 1.34 : 1.24;
-      const angX = esBici ? 0.16 : 0.14;
-      const angZ = esBici ? 0.18 : 0.22;
-      aplicar('ShoulderL', 0.04, -0.16 - giroB * 0.14, -0.06);
-      aplicar('ShoulderR', 0.04, 0.16 - giroB * 0.14, 0.06);
-      aplicar('UpperArmL', angX + giroB * 0.12, -angY - giroB * 0.16, -angZ);
-      aplicar('UpperArmR', angX - giroB * 0.12, angY - giroB * 0.16, angZ);
-      aplicar('LowerArmL', esBici ? 0.06 - giroB * 0.10 : -0.30, -0.12, 0);
-      aplicar('LowerArmR', esBici ? 0.06 + giroB * 0.10 : -0.30, 0.12, 0);
-      aplicar('HandL', 0.16, 0, 0);
-      aplicar('HandR', 0.16, 0, 0);
+      const giroB = THREE.MathUtils.clamp(giroExt, -0.6, 0.6);
+      // Brazos al frente: en bicicleta ambas manos siguen los puños del manubrio al girar
+      // (el brazo interior se flexiona y el exterior se estira) con los codos algo abiertos.
+      const angY = esBici ? 1.22 : 1.24;
+      const angX = esBici ? 0.34 : 0.14;
+      const angZ = esBici ? 0.26 : 0.22;
+      aplicar('ShoulderL', 0.04, -0.16 - giroB * 0.22, -0.06);
+      aplicar('ShoulderR', 0.04, 0.16 - giroB * 0.22, 0.06);
+      aplicar('UpperArmL', angX + giroB * 0.2, -angY - giroB * 0.24, -angZ);
+      aplicar('UpperArmR', angX - giroB * 0.2, angY - giroB * 0.24, angZ);
+      aplicar('LowerArmL', esBici ? -0.34 - giroB * 0.22 : -0.30, -0.12, 0);
+      aplicar('LowerArmR', esBici ? -0.34 + giroB * 0.22 : -0.30, 0.12, 0);
+      aplicar('HandL', esBici ? 0.42 : 0.16, esBici ? giroB * 0.3 : 0, 0);
+      aplicar('HandR', esBici ? 0.42 : 0.16, esBici ? giroB * 0.3 : 0, 0);
     } else if (pesoCarry > 0.45) {
       // Vendedor empujando carreta con ambas manos al frente sobre las manijas
       aplicar('ShoulderL', 0.06, -0.08, -0.08);
@@ -602,7 +621,7 @@ function crearAnimadorEsqueletoHumano(clon) {
       aplicar('LowerArmL', -0.22, -0.14, 0);
       aplicar('LowerArmR', -0.22, 0.14, 0);
     } else {
-      const ampBrazo = (0.56 * pesoWalk + 1.06 * pesoRun) * (1 - pesoCarry * 0.8);
+      const ampBrazo = (0.42 * pesoWalk + 0.82 * pesoRun) * (1 - pesoCarry * 0.8);
       const bajarBrazo = 1.35 - 0.14 * pesoRun - 0.03 * idleW;
       // Oposición natural a las piernas (cuando pierna L avanza c>0, brazo R avanza rx<0 y brazo L retrocede rx>0)
       const cArm = Math.cos(fase - 0.12);
@@ -612,13 +631,13 @@ function crearAnimadorEsqueletoHumano(clon) {
 
       const codoL = -(
         0.18 * idleW +
-        (0.24 + Math.max(0, -cCodo) * 0.46) * pesoWalk +
-        (1.08 + Math.max(0, -cCodo) * 0.54) * pesoRun
+        (0.2 + Math.max(0, -cCodo) * 0.34) * pesoWalk +
+        (0.9 + Math.max(0, -cCodo) * 0.42) * pesoRun
       );
       const codoR = -(
         0.18 * idleW +
-        (0.24 + Math.max(0, cCodo) * 0.46) * pesoWalk +
-        (1.08 + Math.max(0, cCodo) * 0.54) * pesoRun
+        (0.2 + Math.max(0, cCodo) * 0.34) * pesoWalk +
+        (0.9 + Math.max(0, cCodo) * 0.42) * pesoRun
       );
 
       aplicar('ShoulderL', -cArm * 0.09 * mov, c * 0.06 * mov, -0.08 + resp * 0.018 * idleW);
@@ -692,17 +711,13 @@ export function instanciarModeloAnimado(plantilla, opciones = {}) {
     if (!obj.isMesh) return;
     obj.castShadow = Boolean(sombras);
     obj.receiveShadow = Boolean(sombras);
-    if (obj.isSkinnedMesh) {
-      esqueletos.add(obj.skeleton);
-      // Esfera fija y holgada en espacio local para poder descartar lo que queda fuera de cámara
-      const esfera = obj.geometry.userData.esfera;
-      if (esfera) {
-        obj.boundingSphere = esfera.clone();
+      if (obj.isSkinnedMesh) {
+        esqueletos.add(obj.skeleton);
+        // Esfera amplia centrada en la cadera: la pose animada nunca la desborda, así el
+        // peatón no desaparece al acercarse la cámara ni parpadea en el borde de la vista.
+        obj.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 / Math.max(0.01, esc), 0), 2.4 / Math.max(0.01, esc));
         obj.frustumCulled = true;
-      } else {
-        obj.frustumCulled = false;
       }
-    }
     if (plantilla.ranuras && obj.isSkinnedMesh) {
       const paleta = plantilla.ranuras.map((rn) =>
         rn.nombre in coloresLower ? new THREE.Color(coloresLower[rn.nombre]) : rn.color.clone()
@@ -924,132 +939,164 @@ export function instanciarVehiculoGLB(
   const matsFaroDel = [];
   const matsFaroTras = [];
   const matsPropios = [];
-  const mapaClones = new Map();
 
-  const clonarYMejorarMat = (orig) => {
-    if (!orig) return orig;
-    if (mapaClones.has(orig)) return mapaClones.get(orig);
-    const nom = (orig.name || '').toLowerCase();
-    const ladoOrig = orig.side ?? THREE.FrontSide;
-    let nuevo;
+  // Un solo acabado para todos los autos: carrocería, goma, vidrio, cromo y luces.
+  const matPintura = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(colorHex),
+    metalness: 0.48,
+    roughness: 0.27,
+    clearcoat: 0.92,
+    clearcoatRoughness: 0.08,
+    envMap,
+    envMapIntensity: 1.18,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  const matGoma = new THREE.MeshStandardMaterial({
+    color: 0x141618,
+    metalness: 0.02,
+    roughness: 0.94,
+    envMap,
+    envMapIntensity: 0.22,
+  });
+  const matVidrio = new THREE.MeshPhysicalMaterial({
+    color: 0x0b1620,
+    metalness: 0.18,
+    roughness: 0.04,
+    clearcoat: 1,
+    clearcoatRoughness: 0.03,
+    transparent: true,
+    opacity: 0.78,
+    envMap,
+    envMapIntensity: 1.75,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const matCromo = new THREE.MeshStandardMaterial({
+    color: 0xd5dbe1,
+    metalness: 0.9,
+    roughness: 0.18,
+    envMap,
+    envMapIntensity: 1.28,
+  });
+  // LED blanco: MeshBasic sin tone mapping para que el ACES no lo vuelva crema.
+  const matFaro = new THREE.MeshBasicMaterial({
+    color: 0xf4f8ff,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  matFaro.userData.faro = true;
+  // Luz básica: el rojo no pasa por ACES del material y no se vuelve naranja al frenar.
+  const matFreno = new THREE.MeshBasicMaterial({
+    color: 0xff1410,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+  matFreno.userData.freno = true;
+  const matAmbar = new THREE.MeshStandardMaterial({
+    color: 0xffb24a,
+    emissive: new THREE.Color(0xff9a22),
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+    metalness: 0.05,
+    envMap,
+    envMapIntensity: 0.7,
+  });
+  const matPlastico = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.58,
+    metalness: 0.08,
+    envMap,
+    envMapIntensity: 0.55,
+    side: THREE.DoubleSide,
+  });
+  const matInterior = matPlastico.clone();
+  matInterior.polygonOffset = true;
+  matInterior.polygonOffsetFactor = 3;
+  matInterior.polygonOffsetUnits = 3;
+  matsPintura.push(matPintura);
+  matsFaroDel.push(matFaro);
+  matsFaroTras.push(matFreno);
+  matsPropios.push(matPintura, matGoma, matVidrio, matCromo, matFaro, matFreno, matAmbar, matPlastico, matInterior);
 
-    if (pinturaSet.has(nom)) {
-      nuevo = new THREE.MeshPhysicalMaterial({
-        name: orig.name,
-        color: new THREE.Color(colorHex),
-        map: orig.map || null,
-        metalness: 0.34,
-        roughness: 0.14,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.045,
-        envMap,
-        envMapIntensity: 1.75,
-        side: ladoOrig,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      });
-      matsPintura.push(nuevo);
-    } else if (vidrioSet.has(nom) || orig.transparent) {
-      nuevo = new THREE.MeshPhysicalMaterial({
-        name: orig.name,
-        color: new THREE.Color(0x0c1b28),
-        metalness: 0.16,
-        roughness: 0.04,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
-        transparent: true,
-        opacity: 0.82,
-        envMap,
-        envMapIntensity: 2.0,
-        side: ladoOrig,
-        depthWrite: true,
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -1,
-      });
-    } else if (faroDelSet.has(nom)) {
-      nuevo = new THREE.MeshStandardMaterial({
-        name: orig.name,
-        color: new THREE.Color(0xfffbe8),
-        map: orig.map || null,
-        emissive: new THREE.Color(0xfff4cf),
-        emissiveIntensity: 1.6,
-        roughness: 0.12,
-        metalness: 0.15,
-        envMap,
-        envMapIntensity: 1.2,
-        side: ladoOrig,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      });
-      matsFaroDel.push(nuevo);
-    } else if (faroTrasSet.has(nom)) {
-      nuevo = new THREE.MeshStandardMaterial({
-        name: orig.name,
-        color: new THREE.Color(0xcc1818),
-        emissive: new THREE.Color(0xff1e1e),
-        emissiveIntensity: 1.15,
-        roughness: 0.18,
-        metalness: 0.12,
-        envMap,
-        envMapIntensity: 1.0,
-        side: ladoOrig,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      });
-      matsFaroTras.push(nuevo);
-    } else if (cromoSet.has(nom)) {
-      nuevo = new THREE.MeshStandardMaterial({
-        name: orig.name,
-        color: orig.color ? orig.color.clone() : new THREE.Color(0xdce2e8),
-        metalness: 0.9,
-        roughness: 0.16,
-        envMap,
-        envMapIntensity: 1.6,
-        side: ladoOrig,
-      });
-    } else {
-      nuevo = orig.clone();
-      if (nuevo.isMeshStandardMaterial || nuevo.isMeshPhysicalMaterial) {
-        nuevo.envMap = envMap;
-        nuevo.envMapIntensity = Math.max(nuevo.envMapIntensity ?? 1.0, 0.75);
-        if (nuevo.roughness < 0.05) nuevo.roughness = 0.28;
-      }
-      // Empujar forros interiores oscuros (ej. instance_0.0, metall, mat29) detrás de la carrocería para evitar z-fighting
-      if (/(instance_0|metall|mat29|interior|plast_0)/i.test(nom)) {
-        nuevo.polygonOffset = true;
-        nuevo.polygonOffsetFactor = 3;
-        nuevo.polygonOffsetUnits = 3;
-      }
+  clon.updateMatrixWorld(true);
+  const cajaAuto = new THREE.Box3().setFromObject(clon);
+  const tamAuto = new THREE.Vector3();
+  cajaAuto.getSize(tamAuto);
+
+  const rolDeMalla = (mesh, orig) => {
+    const nom = (orig?.name || '').toLowerCase();
+    const meshNom = (mesh.name || '').toLowerCase();
+    if (pinturaSet.has(nom)) return 'pintura';
+    const col = orig?.color;
+    const caja = new THREE.Box3().setFromObject(mesh);
+    const centro = new THREE.Vector3();
+    const tam = new THREE.Vector3();
+    caja.getCenter(centro);
+    caja.getSize(tam);
+    const zRel = (centro.z - cajaAuto.min.z) / Math.max(0.01, tamAuto.z);
+    const enFrente = zRel < 0.2;
+    const enAtras = zRel > 0.8;
+    if (vidrioSet.has(nom) || orig?.transparent) {
+      if (col && col.r > 0.75 && col.g > 0.4 && col.b < 0.4) return zRel > 0.58 ? 'freno' : 'ambar';
+      return 'vidrio';
     }
+    if (cromoSet.has(nom) || nom === 'velg') return 'cromo';
+    const esLuz = faroDelSet.has(nom) || faroTrasSet.has(nom) || nom === 'lampu' || meshNom.includes('lampu');
+    if (esLuz) return enFrente || (!enAtras && zRel < 0.5) ? 'faro' : 'freno';
+    const lum = col ? col.r * 0.3 + col.g * 0.59 + col.b * 0.11 : 0.5;
+    if (col && col.r > 0.32 && col.g < 0.14 && col.b < 0.14 && zRel > 0.62) return 'freno';
+    if (enFrente && lum > 0.74 && tam.x < 1.5 && tam.y < 0.75 && nom !== 'plate') return 'faro';
+    const cercaSuelo = caja.min.y < cajaAuto.min.y + 0.32;
+    if ((nom === 'material.005' || nom === 'black' || lum < 0.08) && cercaSuelo && tam.y > 0.16 && tam.y < 1.05) return 'goma';
+    if (/(instance_0|metall|mat29|interior|plast_0)/i.test(nom)) return 'interior';
+    return 'plastico';
+  };
 
-    mapaClones.set(orig, nuevo);
-    matsPropios.push(nuevo);
-    return nuevo;
+  const matDeRol = (rol, orig) => {
+    if (rol === 'pintura') return matPintura;
+    if (rol === 'goma') return matGoma;
+    if (rol === 'vidrio') return matVidrio;
+    if (rol === 'cromo') return matCromo;
+    if (rol === 'faro') return matFaro;
+    if (rol === 'freno') return matFreno;
+    if (rol === 'ambar') return matAmbar;
+    if (rol === 'interior') return matInterior;
+    if (orig?.map) {
+      const propio = new THREE.MeshStandardMaterial({
+        color: orig.color ? orig.color.clone() : new THREE.Color(0xffffff),
+        map: orig.map,
+        roughness: 0.5,
+        metalness: 0.06,
+        envMap,
+        envMapIntensity: 0.55,
+      });
+      matsPropios.push(propio);
+      return propio;
+    }
+    return matPlastico;
   };
 
   // Fusionar piezas por categoría para reducir llamadas de dibujo
   raiz.updateMatrixWorld(true);
   const raizInv = raiz.matrixWorld.clone().invert();
   const grupos = new Map();
-  const matGenerico = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25, envMap, envMapIntensity: 0.9, side: THREE.DoubleSide });
-  const matInterior = matGenerico.clone();
-  matInterior.polygonOffset = true;
-  matInterior.polygonOffsetFactor = 3;
-  matInterior.polygonOffsetUnits = 3;
-  matsPropios.push(matGenerico, matInterior);
   const m4 = new THREE.Matrix4();
   const m3 = new THREE.Matrix3();
   const v3 = new THREE.Vector3();
   clon.traverse((o) => {
     if (!o.isMesh) return;
     const orig = Array.isArray(o.material) ? o.material[0] : o.material;
-    const mat = clonarYMejorarMat(orig);
-    const especial = matsPintura.includes(mat) || matsFaroDel.includes(mat) || matsFaroTras.includes(mat) || mat.transparent || mat.map;
-    const destino = especial ? mat : mat.polygonOffset ? matInterior : matGenerico;
+    const rol = rolDeMalla(o, orig);
+    const mat = matDeRol(rol, orig);
+    const destino = mat;
     let gr = grupos.get(destino);
     if (!gr) grupos.set(destino, (gr = { pos: [], nor: [], col: [], uv: [], idx: [], n: 0 }));
     m4.multiplyMatrices(raizInv, o.matrixWorld);
@@ -1057,7 +1104,7 @@ export function instanciarVehiculoGLB(
     const g = o.geometry;
     if (!g.attributes.normal) g.computeVertexNormals();
     const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
-    const c = mat.color || new THREE.Color(1, 1, 1);
+    const c = mat.vertexColors && orig?.color ? orig.color : mat.color || new THREE.Color(1, 1, 1);
     for (let i = 0; i < P.count; i++) {
       v3.fromBufferAttribute(P, i).applyMatrix4(m4);
       gr.pos.push(v3.x, v3.y, v3.z);
@@ -1086,6 +1133,7 @@ export function instanciarVehiculoGLB(
     if (mat.vertexColors) geo.setAttribute('color', new THREE.Float32BufferAttribute(gr.col, 3));
     if (mat.map || mat.normalMap || mat.roughnessMap || mat.metalnessMap || mat.emissiveMap) geo.setAttribute('uv', new THREE.Float32BufferAttribute(gr.uv, 2));
     geo.setIndex(gr.idx);
+    suavizarNormalesMalla(geo);
     geo.computeBoundingSphere();
     geosPropias.push(geo);
     const malla = new THREE.Mesh(geo, mat);
@@ -1093,6 +1141,41 @@ export function instanciarVehiculoGLB(
     malla.receiveShadow = Boolean(sombras);
     raiz.add(malla);
   }
+
+  // Si el GLB no trae ópticas separadas, se montan LED blancos delante y freno rojo detrás.
+  raiz.updateMatrixWorld(true);
+  const cajaFinal = new THREE.Box3().setFromObject(raiz);
+  const ponerLuz = (mat, x, y, z) => {
+    const luz = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.05), mat);
+    luz.position.set(x, y, z);
+    luz.castShadow = false;
+    luz.receiveShadow = false;
+    raiz.add(luz);
+  };
+  let tieneFaro = false;
+  let tieneFreno = false;
+  raiz.traverse((o) => {
+    if (o.material === matFaro) tieneFaro = true;
+    if (o.material === matFreno) tieneFreno = true;
+  });
+  const yLuz = cajaFinal.min.y + Math.min(0.72, (cajaFinal.max.y - cajaFinal.min.y) * 0.42);
+  // LED blanco delante aunque el GLB ya traiga ópticas, para un mismo faro en todos los autos.
+  ponerLuz(matFaro, -0.62, yLuz, cajaFinal.min.z - 0.012);
+  ponerLuz(matFaro, 0.62, yLuz, cajaFinal.min.z - 0.012);
+  if (!tieneFaro) {
+    ponerLuz(matFaro, -0.62, yLuz * 0.92, cajaFinal.min.z - 0.006);
+    ponerLuz(matFaro, 0.62, yLuz * 0.92, cajaFinal.min.z - 0.006);
+  }
+  // Freno rojo propio detrás, para que se lea rojo aunque la óptica del GLB sea ámbar.
+  ponerLuz(matFreno, -0.58, yLuz, cajaFinal.max.z + 0.012);
+  ponerLuz(matFreno, 0.58, yLuz, cajaFinal.max.z + 0.012);
+  if (!tieneFreno) {
+    ponerLuz(matFreno, -0.64, yLuz * 0.92, cajaFinal.max.z + 0.008);
+    ponerLuz(matFreno, 0.64, yLuz * 0.92, cajaFinal.max.z + 0.008);
+  }
+
+  matFaro.color.setRGB(0.78, 0.772, 0.796);
+  matFreno.color.setRGB(0.78, 0.031, 0.023);
 
   return {
     raiz,
@@ -1112,10 +1195,14 @@ export function instanciarVehiculoGLB(
       }
     },
     establecerLuces(nivelNoche, frenando = false) {
-      const fInt = 1.4 + (nivelNoche || 0) * 2.4;
-      for (const m of matsFaroDel) m.emissiveIntensity = fInt;
-      const tInt = frenando ? 3.1 : 1.0 + (nivelNoche || 0) * 1.1;
-      for (const m of matsFaroTras) m.emissiveIntensity = tInt;
+      const n = nivelNoche || 0;
+      // LED blanco por encima de 1 de noche para que el bloom lo lea como faro, no como crema.
+      const blanco = 0.84 + n * 0.52;
+      for (const m of matsFaroDel) m.color.setRGB(blanco, blanco * 0.995, blanco * 1.03);
+      // Reposo diurno < reposo nocturno < frenado. El verde y el azul quedan casi en cero
+      // para que el ACES del compositor no empuje el rojo hacia el naranja.
+      const rojo = frenando ? 1.72 : 0.86 + n * 0.36;
+      for (const m of matsFaroTras) m.color.setRGB(rojo, rojo * 0.018, rojo * 0.012);
     },
     establecerSombras(activas) {
       raiz.traverse((o) => {
@@ -1132,6 +1219,51 @@ export function instanciarVehiculoGLB(
       geosPropias.length = 0;
     },
   };
+}
+
+const _cachePartes = new Map();
+
+/**
+ * Piezas instanciables del mismo GLB detallado que conduce el jugador.
+ * Cada pieza comparte geometría y material entre todas las instancias; la pintura
+ * recibe el color por instancia. Se construye una sola vez por modelo.
+ */
+export function cargarPartesVehiculoHeroe(clave, envMap = null) {
+  if (_cachePartes.has(clave)) return _cachePartes.get(clave);
+  const prom = cargarVehiculoGLB(clave).then((plantilla) => {
+    const muestra = instanciarVehiculoGLB(plantilla, { colorHex: 0xffffff, envMap, sombras: false });
+    muestra.raiz.updateMatrixWorld(true);
+    const partes = [];
+    const mats = [];
+    muestra.raiz.traverse((o) => {
+      if (!o.isMesh) return;
+      const geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+      geo.computeBoundingSphere();
+      const mat = o.material.clone();
+      const pintura = Boolean(o.material.isMeshPhysicalMaterial && o.material.clearcoat > 0.5 && !o.material.transparent);
+      if (pintura) mat.color.setHex(0xffffff);
+      const freno = Boolean(o.material.userData?.freno);
+      const faro = Boolean(o.material.userData?.faro) && !freno;
+      mat.userData = { freno, faro };
+      if (freno) {
+        mat.toneMapped = false;
+        mat.customProgramCacheKey = () => 'casanare_freno_inst_v2';
+        mat.onBeforeCompile = (shader) => {
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nattribute float aFreno;\nvarying float vFreno;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFreno = aFreno;');
+          shader.fragmentShader = shader.fragmentShader
+            .replace('#include <common>', '#include <common>\nvarying float vFreno;')
+            .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= (1.0 + vFreno * 0.85);');
+        };
+      }
+      mats.push(mat);
+      partes.push({ geo, mat, pintura });
+    });
+    return { partes, mats, muestra };
+  });
+  _cachePartes.set(clave, prom);
+  return prom;
 }
 
 /**

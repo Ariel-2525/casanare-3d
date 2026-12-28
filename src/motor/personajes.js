@@ -25,7 +25,7 @@ function crearSombraPiso(texSombra, radioX, radioZ) {
     map: texSombra || null,
     color: 0x0b1610,
     transparent: true,
-    opacity: texSombra ? 0.68 : 0.24,
+    opacity: texSombra ? 0.96 : 0.32,
     depthWrite: false,
   });
   const mesh = new THREE.Mesh(geo, mat);
@@ -368,9 +368,9 @@ function crearSparkGT(texSombra) {
       const lat = dx >= 1 ? 0 : Math.pow(1 - dx * dx, 2.2);
       const a = Math.max(0, Math.min(1, lat * longAlpha));
       const idx = (py * 128 + px) * 4;
-      data[idx] = 255;
-      data[idx + 1] = 242;
-      data[idx + 2] = 200;
+      data[idx] = 244;
+      data[idx + 1] = 248;
+      data[idx + 2] = 255;
       data[idx + 3] = Math.round(a * 255);
     }
   }
@@ -380,12 +380,13 @@ function crearSparkGT(texSombra) {
 
   const mHazLuz = new THREE.MeshBasicMaterial({
     map: texHaz,
-    color: 0xfff3cc,
+    color: 0xf4f8ff,
     transparent: true,
     opacity: 0.0,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
+    toneMapped: false,
   });
 
   const haces = [-1, 1].map((s) => {
@@ -415,13 +416,17 @@ function crearSparkGT(texSombra) {
   let nivelNoche = 0;
   let vivo = true;
   let velPrev = 0;
+  let frenandoActual = false;
 
   const crearProcedural = (perfil) => {
     const g = crearGeometriaVehiculoProcedural(perfil);
     const raiz = new THREE.Group();
-    const mPint = new THREE.MeshStandardMaterial({ color: colorActual, roughness: 0.3, metalness: 0.3, envMap: envMapActual });
-    const mDet = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2, envMap: envMapActual });
-    const mLuz = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const mPint = new THREE.MeshPhysicalMaterial({
+      color: colorActual, roughness: 0.27, metalness: 0.48, clearcoat: 0.92, clearcoatRoughness: 0.08,
+      envMap: envMapActual, envMapIntensity: 1.18,
+    });
+    const mDet = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2, envMap: envMapActual, envMapIntensity: 0.55 });
+    const mLuz = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     for (const [geo, mat] of [[g.carroceria, mPint], [g.detalle, mDet], [g.luces, mLuz]]) {
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = mat !== mLuz;
@@ -434,7 +439,10 @@ function crearSparkGT(texSombra) {
       alturaTechoTaxi: g.carroceria.boundingBox.max.y + 0.06,
       aplicarColor: (hex) => mPint.color.setHex(hex),
       establecerEntorno: (env) => { mPint.envMap = mDet.envMap = env; mPint.needsUpdate = mDet.needsUpdate = true; },
-      establecerLuces: (n, frenando) => { const k = frenando ? 1.8 : 0.9 + n * 0.6; mLuz.color.setRGB(k, k, k); },
+      establecerLuces: (n, frenando) => {
+        const k = frenando ? 1.85 : 0.92 + n * 0.55;
+        mLuz.color.setRGB(k, k, k);
+      },
       disponer: () => { Object.values(g).forEach((x) => x.dispose()); [mPint, mDet, mLuz].forEach((x) => x.dispose()); },
     };
   };
@@ -453,7 +461,8 @@ function crearSparkGT(texSombra) {
     inst.establecerLuces(nivelNoche, false);
     letreroTaxi.position.set(0, inst.alturaTechoTaxi, 0.12);
     const moto = inst.clave === 'proc_moto';
-    sombra.scale.set(moto ? 0.45 : 1, 1, moto ? 0.55 : 1);
+    const camioneta = inst.clave === 'auto_camioneta';
+    sombra.scale.set(moto ? 0.45 : camioneta ? 1.18 : 1.02, 1, moto ? 0.55 : camioneta ? 1.22 : 1.05);
     haces[0].position.x = moto ? 0 : -0.56;
     haces[1].userData.oculta = moto;
     haces[1].visible = !moto && mHazLuz.opacity > 0;
@@ -504,13 +513,17 @@ function crearSparkGT(texSombra) {
       envMapActual = env;
       for (const inst of instancias.values()) inst.establecerEntorno(env);
     },
-    establecerLuces(n) {
+    establecerLuces(n, frenando) {
       nivelNoche = n || 0;
-      mHazLuz.opacity = nivelNoche > 0.1 ? Math.min(0.62, nivelNoche * 0.58) : 0;
+      if (typeof frenando === 'boolean') frenandoActual = frenando;
+      mHazLuz.opacity = nivelNoche > 0.1 ? Math.min(0.72, nivelNoche * 0.66) : 0;
       for (const h of haces) h.visible = mHazLuz.opacity > 0 && !h.userData.oculta;
-      if (activo) activo.establecerLuces(nivelNoche, false);
+      if (activo) activo.establecerLuces(nivelNoche, frenandoActual);
     },
-    animar(dt, velocidad, tiempo, giro) {
+    get nivelNoche() {
+      return nivelNoche;
+    },
+    animar(dt, velocidad, tiempo, giro, _ascenso, frenando = false) {
       const acel = THREE.MathUtils.clamp((velocidad - velPrev) / Math.max(0.016, dt), -25, 25);
       velPrev = velocidad;
       const vib = Math.abs(velocidad) > 0.4
@@ -520,7 +533,8 @@ function crearSparkGT(texSombra) {
       chasis.position.y = THREE.MathUtils.lerp(chasis.position.y, vib, Math.min(1, dt * 14));
       chasis.rotation.z = THREE.MathUtils.lerp(chasis.rotation.z, -(giro || 0) * Math.min(1, Math.abs(velocidad) / 14) * (moto ? -0.3 : 0.058), Math.min(1, dt * 7));
       chasis.rotation.x = THREE.MathUtils.lerp(chasis.rotation.x, acel * 0.0021, Math.min(1, dt * 6));
-      if (activo) activo.establecerLuces(nivelNoche, velocidad < -0.2 || acel < -4.0);
+      frenandoActual = Boolean(frenando) || velocidad < -0.2 || acel < -4.0;
+      if (activo) activo.establecerLuces(nivelNoche, frenandoActual);
     },
     disponer() {
       vivo = false;
@@ -877,9 +891,13 @@ export function crearGestorPersonajes(texturas) {
         modelos.auto.establecerLuces(nivelNoche);
       }
     },
-    actualizar(dt, velocidad, tiempo, giro = 0, ascenso = 0) {
+    actualizar(dt, velocidad, tiempo, giro = 0, ascenso = 0, frenando = false) {
       const m = modelos[actual];
-      if (m) m.animar(dt, velocidad, tiempo, giro, ascenso);
+      if (m) m.animar(dt, velocidad, tiempo, giro, ascenso, frenando);
+      // El auto estacionado sigue visible al caminar: mantiene faros y freno según la hora.
+      if (actual !== 'auto' && autoGrupo.visible && modelos.auto?.establecerLuces) {
+        modelos.auto.establecerLuces(modelos.auto.nivelNoche ?? 0, false);
+      }
     },
     disponer() {
       for (const m of Object.values(modelos)) {
