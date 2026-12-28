@@ -18,6 +18,7 @@ import {
 import { crearSpriteEtiqueta, liberarSpriteEtiqueta } from './texturas.js';
 import { IndiceSuperficie } from './superficie.js';
 import { azarEn, crearGeometriasMoriche, elegirMoriches } from './naturaleza.js';
+import { obtenerSkatepark, crearMaterialSkatepark, dentroDeSkatepark, esCeldaSkatepark } from './skatepark.js';
 
 export const ANCHO_VIA_3D = {
   primaria: 10.6,
@@ -62,6 +63,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
     });
 
   const mats = {
+    skatepark: crearMaterialSkatepark(calidad),
     terreno: conRelieve
       ? mkStd({
           color: 0xffffff,
@@ -4517,6 +4519,19 @@ export function construirCelda3D(
   montarCapa(accAcera, materiales.acera, true, false, grupo, 'suelo');
   montarCapa(accSardinel, materiales.sardinel, true);
 
+  // Parque de skate: solo existe mientras su celda está cargada cerca del jugador.
+  let skatepark = null;
+  if (materiales.skatepark && esCeldaSkatepark(manifest, datos)) {
+    skatepark = obtenerSkatepark(capaEn, alturaFn);
+    const malla = new THREE.Mesh(skatepark.geometria, materiales.skatepark);
+    malla.name = 'skatepark';
+    malla.receiveShadow = Boolean(calidad.sombras);
+    malla.castShadow = Boolean(calidad.sombras) && !calidad.esMovil && !calidad.altoMovil;
+    malla.renderOrder = materiales.skatepark.userData.orden;
+    capas.push(malla);
+    skatepark.malla = malla;
+  }
+
   // Preprocesar huellas de edificios de la celda para detectar muros medianeros colindantes
   const crudosEdif = datos.e || [];
   const preEdifs = [];
@@ -6005,6 +6020,23 @@ export function construirCelda3D(
       }
     }
 
+    if (skatepark) {
+      for (const lista of [
+        posFarolas, posBancas, posSillas, posInfantiles, posCanecas, posBebederos, posArbustos, posJardineras, posCarretas, posArboles, posPalmas, posAlcorques, posDomicilios, posSemaforosNS, posSemaforosEO, posSemaforosTodos, posSenalPare, posSenalNoParquear, posSenalGiroIzq, posSenalGiroDer, posSenalesTodas, posParaderos, posTerrazas, posTotems, posHidrantes, posParasolesCasa, posParasolesComercio, posAntejardines, posAcopiosBasura, posVallasTodas, ...posVallas, posEquiposTecho, posArcosMicro, posArosBalon, posConchas, posGradasCancha, posPostesCancha, semaforosMeta, farolesMeta,
+      ]) {
+        let n = 0;
+        for (const p of lista) if (!dentroDeSkatepark(p.sx ?? p.x, p.sz ?? p.z, 2)) lista[n++] = p;
+        lista.length = n;
+      }
+      let nc = 0;
+      for (let i = 0; i < posCables.length; i += 6) {
+        if (dentroDeSkatepark(posCables[i], posCables[i + 2], 2) || dentroDeSkatepark(posCables[i + 3], posCables[i + 5], 2)) continue;
+        for (let k = 0; k < 6; k++) posCables[nc++] = posCables[i + k];
+      }
+      posCables.length = nc;
+      for (const p of skatepark.palmas) if (!sobreEdificio(p.x, p.z, 2) && !muyCercaDeCalzada(p.x, p.z, 1.5)) posPalmas.push(p);
+    }
+
     // Andenes de estación: las estaciones de reparto y los paraderos tienen su propio nivel.
     for (const [lista, mx, mz] of [[posDomicilios, 2.2, 1.15], [posParaderos, 1.95, 0.9]]) {
       for (const p of lista) {
@@ -6173,6 +6205,7 @@ export function construirCelda3D(
     faroles: farolesMeta,
     domicilios: domiciliosCelda,
     moriches: morichesCelda,
+    skatepark,
     etiquetas,
     exclusionesCancha: exclusionesConcha,
   };

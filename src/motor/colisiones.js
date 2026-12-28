@@ -255,6 +255,11 @@ export class Colisiones {
     for (const ed of celda.edificios || []) {
       if (ed.anillo && ed.anillo.length >= 3) poner(fijarEdificio(nuevaForma(), ed));
     }
+    for (const q of celda.skatepark?.choques || []) {
+      const f = nuevaForma();
+      f.clave = q.clave;
+      poner(q.r !== undefined ? fijarCirculo(f, q.x, q.y, q.z, q.r) : fijarCaja(f, q.x, q.y, q.z, q.hx, q.hz, q.yaw));
+    }
     const tabla = this._formasMobiliario();
     if (tabla) {
       for (const grupo of [celda.instancias, celda.instanciasDetalle, celda.instanciasArboles]) {

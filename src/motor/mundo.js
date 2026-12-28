@@ -162,6 +162,7 @@ export class Mundo3D {
       indices: m.geometry.index ? m.geometry.index.array : null,
       soloSuelo: !calzada.has(m),
     }));
+    if (celda.skatepark) fuentes.push({ posiciones: celda.skatepark.suelo });
     celda.indiceSuelo = new IndiceSuperficie(
       celda.cx * celdaM - margen,
       celda.cz * celdaM - margen,
