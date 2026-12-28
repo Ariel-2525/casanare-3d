@@ -461,7 +461,7 @@ export class SistemaFauna {
       esGLB = true;
     }
 
-    const y = this.mundo.alturaTerreno(x, z) + yOff;
+    const y = this.mundo.alturaSuperficie(x, z, true);
     instancia.raiz.position.set(x, y, z);
     instancia.raiz.rotation.y = yaw;
     this.grupo.add(instancia.raiz);

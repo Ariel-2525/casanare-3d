@@ -102,7 +102,7 @@ export class SistemaCiclistas {
         continue;
       }
       c.fase += c.vel * dt * 0.9;
-      const y = this.mundo.alturaSuperficie(x, z, false);
+      const y = this.mundo.alturaSuperficie(x, z, true);
       c.raiz.position.set(x, y, z);
       c.raiz.rotation.y = Math.atan2(-c.ux, -c.uz);
       if (c.persona?.establecerParametros) c.persona.establecerParametros(c.fase, 0);

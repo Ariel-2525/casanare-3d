@@ -57,6 +57,6 @@ test('solo la flota principal se carga antes de entrar', () => {
 
 test('el service worker sirve las celdas desde una caché versionada', () => {
   const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-  assert.match(sw, /CACHE_CELDAS = `casanare-3d-celdas-\$\{VERSION_DATOS\}`/);
+  assert.match(sw, /CACHE_CELDAS = `casanare-3d-celdas-\$\{VERSION_DATOS\}-\$\{REVISION_CELDAS\}`/);
   assert.match(sw, /primeroCache\(event, CACHE_CELDAS, MAX_CELDAS_CACHE\)/);
 });

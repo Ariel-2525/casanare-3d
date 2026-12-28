@@ -146,7 +146,7 @@ export class SistemaEstacionados {
     for (const c of candidatos) {
       if (salida.length >= tope) break;
       if (salida.some((o) => (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < 0.8)) continue;
-      salida.push(matrizDe(c, this.mundo.alturaSuperficie(c.x, c.z, false)));
+      salida.push(matrizDe(c, this.mundo.alturaSuperficie(c.x, c.z, true)));
     }
     return salida;
   }

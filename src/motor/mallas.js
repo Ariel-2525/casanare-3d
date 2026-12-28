@@ -16,6 +16,7 @@ import {
   puntoMasCercanoEnSegmento,
 } from './proyeccion.js';
 import { crearSpriteEtiqueta, liberarSpriteEtiqueta } from './texturas.js';
+import { IndiceSuperficie } from './superficie.js';
 
 export const ANCHO_VIA_3D = {
   primaria: 10.6,
@@ -257,15 +258,19 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
         }),
     viaJunta: conRelieve
       ? mkStd({
-          color: 0x2b2e33,
-          roughness: 0.9,
-          metalness: 0.02,
+          color: 0xffffff,
+          map: texturas.asfaltoParche,
+          bumpMap: texturas.asfaltoRelieve,
+          bumpScale: 0.05,
+          roughness: 0.85,
+          metalness: 0.03,
           polygonOffset: true,
           polygonOffsetFactor: -1,
           polygonOffsetUnits: -1,
         })
       : new THREE.MeshLambertMaterial({
-          color: 0x2b2e33,
+          color: 0xffffff,
+          map: texturas.asfaltoParche,
           polygonOffset: true,
           polygonOffsetFactor: -1,
           polygonOffsetUnits: -1,
@@ -273,7 +278,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
     // Asfalto del parche de cruce: mismo grano que la calzada pero sin demarcación
     viaParche: conRelieve
       ? mkStd({
-          color: 0xd8d8d8,
+          color: 0xffffff,
           map: texturas.asfaltoParche,
           bumpMap: texturas.asfaltoRelieve,
           bumpScale: 0.06,
@@ -284,7 +289,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
           polygonOffsetUnits: -3,
         })
       : new THREE.MeshLambertMaterial({
-          color: 0xd8d8d8,
+          color: 0xffffff,
           map: texturas.asfaltoParche,
           polygonOffset: true,
           polygonOffsetFactor: -3,
@@ -305,10 +310,16 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
           bumpScale: 0.03,
           roughness: 0.86,
           metalness: 0.02,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
         })
       : new THREE.MeshLambertMaterial({
           color: 0xffffff,
           map: texturas.peatonal,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
         }),
     acera: conRelieve
       ? mkStd({
@@ -325,12 +336,14 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
         }),
     sardinel: conRelieve
       ? mkStd({
-          color: 0xe6e1d6,
+          color: 0xffffff,
+          map: texturas.sardinel,
           roughness: 0.78,
           metalness: 0.0,
         })
       : new THREE.MeshLambertMaterial({
-          color: 0xe6e1d6,
+          color: 0xffffff,
+          map: texturas.sardinel,
         }),
     zocalo: conRelieve
       ? mkStd({
@@ -2648,6 +2661,39 @@ export function muestrearAlturaCelda(datos, celdaM, muestras, x, z) {
   );
 }
 
+/**
+ * Altura exacta del terreno dibujado: misma triangulación que su malla.
+ * Así las capas urbanas no quedan por debajo de las diagonales del terreno.
+ */
+export function crearRelieveCelda(datos, celdaM, muestras) {
+  const h = datos.h;
+  if (!h || h.length < muestras * muestras) return () => 0;
+  const x0 = datos.cx * celdaM;
+  const z0 = datos.cz * celdaM;
+  const k = (muestras - 1) / celdaM;
+  const max = muestras - 1;
+  return (x, z) => {
+    const u = (x - x0) * k;
+    const v = (z - z0) * k;
+    if (u < 0 || v < 0 || u > max || v > max) return muestrearAlturaCelda(datos, celdaM, muestras, x, z);
+    const ix = Math.min(max - 1, Math.floor(u));
+    const iz = Math.min(max - 1, Math.floor(v));
+    const fx = u - ix;
+    const fz = v - iz;
+    const i = iz * muestras + ix;
+    const a = h[i], b = h[i + 1], c = h[i + muestras], d = h[i + muestras + 1];
+    return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
+  };
+}
+
+/** Niveles escalonados de las capas urbanas sobre el relieve, en metros. */
+export const NIVELES_URBANOS = {
+  calzada: 0.1,
+  acera: 0.3,
+  intermedio: 0.44,
+  parque: 0.62,
+};
+
 function areaFirmadaXZ(anillo) {
   let s = 0;
   for (let i = 0; i < anillo.length; i++) {
@@ -3002,63 +3048,193 @@ export function esCorteDeCelda(a, b, corte) {
   );
 }
 
-/** Bisel superior del sardinel: una franja inclinada de 5 cm hacia el interior del andén. */
-function agregarBiselSardinel(accSardinel, anillo, alturaFn, yTopOff, ancho, corte = null) {
+/**
+ * Capa urbana elevada y cerrada: la superficie se subdivide sin uniones en T y el
+ * muro del borde comparte exactamente sus vértices, así el relieve no se cuela
+ * por grietas ni entre la capa y su sardinel.
+ */
+function agregarCapaElevada(acc, accBorde, anillo, alturaFn, nivel, escalaUv, maxArista, { corte = null, exclusiones = null, corona = 0, solapa = false } = {}) {
   if (!anillo || anillo.length < 3) return;
-  const ord = orientarAnilloExterior(anillo);
-  const n = ord.length;
-  for (let i = 0; i < n; i++) {
-    const a = ord[i];
-    const b = ord[(i + 1) % n];
-    if (esCorteDeCelda(a, b, corte)) continue;
-    const dx = b[0] - a[0];
-    const dz = b[1] - a[1];
+  const contour = anillo.map((p) => new THREE.Vector2(p[0], p[1]));
+  const base = THREE.ShapeUtils.triangulateShape(contour, []);
+  if (!base || base.length === 0) return;
+
+  const xs = contour.map((p) => p.x);
+  const zs = contour.map((p) => p.y);
+  const ys = contour.map((p) => alturaFn(p.x, p.y));
+  const tolerancia = Math.min(0.14, nivel * 0.35);
+  const largoLibre2 = (maxArista * 2.4) ** 2;
+  const clave = (i, j) => (i < j ? i * 2097152 + j : j * 2097152 + i);
+
+  const tris = base.map((t) => [t[0], t[1], t[2]]);
+  const vecinos = new Map();
+  const registrar = (i, j, t) => {
+    const k = clave(i, j);
+    const v = vecinos.get(k);
+    if (v) v.push(t);
+    else vecinos.set(k, [t]);
+  };
+  tris.forEach((t, n) => {
+    registrar(t[0], t[1], n);
+    registrar(t[1], t[2], n);
+    registrar(t[2], t[0], n);
+  });
+
+  const medios = new Map();
+  const decision = new Map();
+  const quierePartir = (i, j) => {
+    const k = clave(i, j);
+    let r = decision.get(k);
+    if (r !== undefined) return r;
+    const dx = xs[j] - xs[i];
+    const dz = zs[j] - zs[i];
+    const l2 = dx * dx + dz * dz;
+    r = 0;
+    if (l2 > largoLibre2) r = 1e9 + l2;
+    else if (l2 > 6) {
+      const pasos = l2 > 64 ? 4 : 2;
+      for (let s = 1; s < pasos; s++) {
+        const f = s / pasos;
+        const real = alturaFn(xs[i] + dx * f, zs[i] + dz * f);
+        const desvio = real - (ys[i] + (ys[j] - ys[i]) * f);
+        // El relieve asoma cuando queda sobre la cuerda; por debajo solo hunde la capa.
+        if (desvio > tolerancia || desvio < -tolerancia * 2.5) { r = 1; break; }
+      }
+    }
+    decision.set(k, r);
+    return r;
+  };
+
+  const pendientes = tris.map((_, n) => n);
+  let presupuesto = base.length * 16 + 256;
+  while (pendientes.length && presupuesto > 0) {
+    const n = pendientes.pop();
+    const t = tris[n];
+    let dividir = false;
+    let e = 0;
+    let lmax = -1;
+    for (let s = 0; s < 3; s++) {
+      const p0 = t[s], p1 = t[(s + 1) % 3];
+      const l2 = (xs[p1] - xs[p0]) ** 2 + (zs[p1] - zs[p0]) ** 2;
+      if (l2 > lmax) { lmax = l2; e = s; }
+      if (!dividir && quierePartir(p0, p1) > 0) dividir = true;
+    }
+    if (!dividir && lmax > 100) {
+      const cx = (xs[t[0]] + xs[t[1]] + xs[t[2]]) / 3;
+      const cz = (zs[t[0]] + zs[t[1]] + zs[t[2]]) / 3;
+      dividir = alturaFn(cx, cz) - (ys[t[0]] + ys[t[1]] + ys[t[2]]) / 3 > tolerancia;
+    }
+    if (!dividir) continue;
+    // Propagar por la arista más larga mantiene la malla conforme y sin astillas.
+    let i = t[e];
+    let j = t[(e + 1) % 3];
+    for (let guard = 0; guard < 64; guard++) {
+      const ls = vecinos.get(clave(i, j));
+      let siguiente = null;
+      const largo = (xs[j] - xs[i]) ** 2 + (zs[j] - zs[i]) ** 2;
+      for (const ln of ls) {
+        const q = tris[ln];
+        for (let s = 0; s < 3; s++) {
+          const p0 = q[s], p1 = q[(s + 1) % 3];
+          if ((xs[p1] - xs[p0]) ** 2 + (zs[p1] - zs[p0]) ** 2 > largo * 1.000001) { siguiente = [p0, p1]; break; }
+        }
+        if (siguiente) break;
+      }
+      if (!siguiente) break;
+      [i, j] = siguiente;
+      if (guard === 0) pendientes.push(n);
+    }
+    const k = clave(i, j);
+    const m = xs.length;
+    xs.push((xs[i] + xs[j]) * 0.5);
+    zs.push((zs[i] + zs[j]) * 0.5);
+    ys.push(alturaFn(xs[m], zs[m]));
+    medios.set(k, m);
+    decision.delete(k);
+    const lados = vecinos.get(k);
+    vecinos.delete(k);
+    for (const ln of lados) {
+      presupuesto--;
+      const q = tris[ln];
+      const p = q[0] !== i && q[0] !== j ? 0 : (q[1] !== i && q[1] !== j ? 1 : 2);
+      const c = q[p];
+      const a = q[(p + 1) % 3];
+      const b = q[(p + 2) % 3];
+      const nuevo = tris.length;
+      tris[ln] = [a, m, c];
+      tris.push([m, b, c]);
+      const bc = vecinos.get(clave(b, c));
+      bc[bc.indexOf(ln)] = nuevo;
+      registrar(a, m, ln);
+      registrar(m, c, ln);
+      registrar(m, b, nuevo);
+      registrar(m, c, nuevo);
+      pendientes.push(ln, nuevo);
+    }
+  }
+
+  for (const [a, b, c] of tris) {
+    emitirHojaPlaza(acc, xs[a], ys[a] + nivel, zs[a], xs[b], ys[b] + nivel, zs[b], xs[c], ys[c] + nivel, zs[c], alturaFn, nivel, escalaUv, exclusiones);
+  }
+  if (!accBorde) return;
+
+  const cadena = (i, j, out) => {
+    const m = medios.get(clave(i, j));
+    if (m === undefined) out.push(j);
+    else { cadena(i, m, out); cadena(m, j, out); }
+  };
+  const orden = contour.map((_, i) => i);
+  const original = contour.map((p) => [p.x, p.y]);
+  if (areaFirmadaXZ(original) > 0) orden.reverse();
+  const remate = corona ? 0.015 : 0;
+  for (let o = 0; o < orden.length; o++) {
+    const i0 = orden[o];
+    const i1 = orden[(o + 1) % orden.length];
+    if (esCorteDeCelda(original[i0], original[i1], corte)) {
+      if (solapa) {
+        const ex = xs[i1] - xs[i0], ez = zs[i1] - zs[i0], el = Math.hypot(ex, ez);
+        if (el > 0.05) {
+          const cadenaSolapa = [i0];
+          cadena(i0, i1, cadenaSolapa);
+          const fx = (-ez / el) * 0.3, fz = (ex / el) * 0.3;
+          for (let s = 0; s < cadenaSolapa.length - 1; s++) {
+            const a = cadenaSolapa[s], b = cadenaSolapa[s + 1];
+            const ya = ys[a] + nivel, yb = ys[b] + nivel;
+            const lax = xs[a] + fx, laz = zs[a] + fz, lbx = xs[b] + fx, lbz = zs[b] + fz;
+            const lay = Math.min(ya, alturaFn(lax, laz) + nivel) - 0.25, lby = Math.min(yb, alturaFn(lbx, lbz) + nivel) - 0.25;
+            emitirHojaPlaza(acc, xs[a], ya, zs[a], xs[b], yb, zs[b], lbx, lby, lbz, alturaFn, nivel, escalaUv, null);
+            emitirHojaPlaza(acc, xs[a], ya, zs[a], lbx, lby, lbz, lax, lay, laz, alturaFn, nivel, escalaUv, null);
+          }
+        }
+      }
+      continue;
+    }
+    const dx = xs[i1] - xs[i0];
+    const dz = zs[i1] - zs[i0];
     const l = Math.hypot(dx, dz);
     if (l < 0.05) continue;
-    // Normal interior para un anillo orientado en sentido antihorario en XZ
-    const nx = dz / l;
-    const nz = -dx / l;
-    const ya = alturaFn(a[0], a[1]);
-    const yb = alturaFn(b[0], b[1]);
-    const ax = a[0] + nx * ancho, az = a[1] + nz * ancho;
-    const bx = b[0] + nx * ancho, bz = b[1] + nz * ancho;
-    accSardinel.triangulo(a[0], ya + yTopOff, a[1], b[0], yb + yTopOff, b[1], bx, yb + yTopOff - 0.035, bz, 0, 0, 1, 0, 1, 1);
-    accSardinel.triangulo(a[0], ya + yTopOff, a[1], bx, yb + yTopOff - 0.035, bz, ax, ya + yTopOff - 0.035, az, 0, 0, 1, 1, 0, 1);
-  }
-}
-
-function agregarBordeAcera(accSardinel, anillo, alturaFn, yTopOff, yBotOff, corte = null) {
-  if (!anillo || anillo.length < 3) return;
-  const ord = orientarAnilloExterior(anillo);
-  const n = ord.length;
-  for (let i = 0; i < n; i++) {
-    const a = ord[i];
-    const b = ord[(i + 1) % n];
-    if (esCorteDeCelda(a, b, corte)) continue;
-    const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (segLen < 0.05) continue;
-    const pasos = Math.max(1, Math.ceil(segLen / 12));
-    for (let s = 0; s < pasos; s++) {
-      const t0 = s / pasos;
-      const t1 = (s + 1) / pasos;
-      const x0 = a[0] + (b[0] - a[0]) * t0;
-      const z0 = a[1] + (b[1] - a[1]) * t0;
-      const x1 = a[0] + (b[0] - a[0]) * t1;
-      const z1 = a[1] + (b[1] - a[1]) * t1;
-      const ya = alturaFn(x0, z0);
-      const yb = alturaFn(x1, z1);
-      accSardinel.triangulo(
-        x0, ya + yBotOff, z0,
-        x1, yb + yBotOff, z1,
-        x1, yb + yTopOff, z1,
-        0, 0, 1, 0, 1, 1
-      );
-      accSardinel.triangulo(
-        x0, ya + yBotOff, z0,
-        x1, yb + yTopOff, z1,
-        x0, ya + yTopOff, z0,
-        0, 0, 1, 1, 0, 1
-      );
+    // Normal interior para un anillo orientado en sentido horario en XZ
+    const nx = (dz / l) * corona;
+    const nz = (-dx / l) * corona;
+    const puntos = [i0];
+    cadena(i0, i1, puntos);
+    let u = 0;
+    for (let s = 0; s < puntos.length - 1; s++) {
+      const a = puntos[s];
+      const b = puntos[s + 1];
+      const ax = xs[a], az = zs[a], bx = xs[b], bz = zs[b];
+      const ya = ys[a] + nivel + remate;
+      const yb = ys[b] + nivel + remate;
+      const v = u + Math.hypot(bx - ax, bz - az) / 2;
+      const fa = ys[a] - 0.1;
+      const fb = ys[b] - 0.1;
+      accBorde.triangulo(ax, fa, az, bx, fb, bz, bx, yb, bz, u, 0, v, 0, v, 1);
+      accBorde.triangulo(ax, fa, az, bx, yb, bz, ax, ya, az, u, 0, v, 1, u, 1);
+      if (corona) {
+        accBorde.trianguloArriba(ax, ya, az, bx, yb, bz, bx + nx, yb, bz + nz, u, 0, v, 0, v, 1);
+        accBorde.trianguloArriba(ax, ya, az, bx + nx, yb, bz + nz, ax + nx, ya, az + nz, u, 0, v, 1, u, 1);
+      }
+      u = v;
     }
   }
 }
@@ -3075,7 +3251,7 @@ function agregarDiscoJunta(accJunta, cx, cz, radio, alturaFn, offsetY) {
     const z1 = cz + Math.sin(a1) * radio;
     const y0 = alturaFn(x0, z0) + offsetY;
     const y1 = alturaFn(x1, z1) + offsetY;
-    accJunta.trianguloArriba(cx, yc, cz, x0, y0, z0, x1, y1, z1, 0, 0, 0, 0, 0, 0);
+    accJunta.trianguloArriba(cx, yc, cz, x0, y0, z0, x1, y1, z1, cx / 8, cz / 8, x0 / 8, z0 / 8, x1 / 8, z1 / 8);
   }
 }
 
@@ -3083,13 +3259,25 @@ function agregarDiscoJunta(accJunta, cx, cz, radio, alturaFn, offsetY) {
  * Construye una cinta vial continua con uniones en inglete suave entre tramos
  * y sellos de intersección para evitar brechas triangulares en curvas y esquinas.
  */
-function agregarCintaVia(acc, accJunta, pts, ancho, alturaFn, offsetY, conMarcas = false) {
+const MUESTRAS_TRI = [0.5, 0, 0, 0.5, 0.5, 0.5, 0.33, 0.33, 0.25, 0.25, 0.6, 0.2, 0.2, 0.6];
+
+function agregarCintaVia(acc, accJunta, pts, ancho, alturaFn, offsetY, op = {}) {
   if (!pts || pts.length < 2) return;
   const limpios = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
-    if (Math.hypot(pts[i][0] - limpios[limpios.length - 1][0], pts[i][1] - limpios[limpios.length - 1][1]) >= 0.25) {
-      limpios.push(pts[i]);
+    const u = limpios[limpios.length - 1];
+    if (Math.hypot(pts[i][0] - u[0], pts[i][1] - u[1]) < 0.25) continue;
+    if (limpios.length >= 2) {
+      const a = limpios[limpios.length - 2];
+      const ax = u[0] - a[0], az = u[1] - a[1], bx = pts[i][0] - u[0], bz = pts[i][1] - u[1];
+      if ((ax * bx + az * bz) / (Math.hypot(ax, az) * Math.hypot(bx, bz)) < -0.2) {
+        // Un recodo en U se dibuja como dos cintas unidas por un disco.
+        agregarCintaVia(acc, accJunta, limpios, ancho, alturaFn, offsetY, op);
+        agregarCintaVia(acc, accJunta, [u, ...pts.slice(i)], ancho, alturaFn, offsetY, op);
+        return;
+      }
     }
+    limpios.push(pts[i]);
   }
   if (limpios.length < 2) return;
 
@@ -3137,43 +3325,77 @@ function agregarCintaVia(acc, accJunta, pts, ancho, alturaFn, offsetY, conMarcas
     }
   }
 
+  const terrenoFn = op.terreno || alturaFn;
+  const holgura = 0.04;
+  // Evaluar cada fila de la cinta y partirla donde el terreno se asome por encima.
+  const fila = (x, z, ox, oz, v) => {
+    const ax = x - ox, az = z - oz, bx = x + ox, bz = z + oz;
+    return { v, ax, az, bx, bz, ya: alturaFn(ax, az) + offsetY, yb: alturaFn(bx, bz) + offsetY };
+  };
+  const excesoTri = (ax, ay, az, bx, by, bz, cx, cy, cz) => {
+    let e = -Infinity;
+    for (let i = 0; i < MUESTRAS_TRI.length; i += 2) {
+      {
+        const u = MUESTRAS_TRI[i], v = MUESTRAS_TRI[i + 1];
+        const x = ax + (bx - ax) * u + (cx - ax) * v;
+        const z = az + (bz - az) * u + (cz - az) * v;
+        const y = ay + (by - ay) * u + (cy - ay) * v;
+        e = Math.max(e, terrenoFn(x, z) + holgura - y);
+      }
+    }
+    return e;
+  };
+  const emitir = (ax, ay, az, bx, by, bz, cx, cy, cz, uv, nivel) => {
+    const e = excesoTri(ax, ay, az, bx, by, bz, cx, cy, cz);
+    if (e > 0 && nivel < 3) {
+      // Partir por la arista más larga hasta que la calzada libre el relieve.
+      const dab = (bx - ax) ** 2 + (bz - az) ** 2, dbc = (cx - bx) ** 2 + (cz - bz) ** 2, dca = (ax - cx) ** 2 + (az - cz) ** 2;
+      const V = [[ax, ay, az, uv[0], uv[1]], [bx, by, bz, uv[2], uv[3]], [cx, cy, cz, uv[4], uv[5]]];
+      const k = dab >= dbc && dab >= dca ? 0 : dbc >= dca ? 1 : 2;
+      const A = V[k], B = V[(k + 1) % 3], C = V[(k + 2) % 3];
+      const mx = (A[0] + B[0]) / 2, mz = (A[2] + B[2]) / 2;
+      const M = [mx, alturaFn(mx, mz) + offsetY, mz, (A[3] + B[3]) / 2, (A[4] + B[4]) / 2];
+      emitir(A[0], A[1], A[2], M[0], M[1], M[2], C[0], C[1], C[2], [A[3], A[4], M[3], M[4], C[3], C[4]], nivel + 1);
+      emitir(M[0], M[1], M[2], B[0], B[1], B[2], C[0], C[1], C[2], [M[3], M[4], B[3], B[4], C[3], C[4]], nivel + 1);
+      return;
+    }
+    acc.trianguloArriba(ax, ay, az, bx, by, bz, cx, cy, cz, uv[0], uv[1], uv[2], uv[3], uv[4], uv[5]);
+  };
+  const tramo = (p, q) => {
+    emitir(p.ax, p.ya, p.az, p.bx, p.yb, p.bz, q.bx, q.yb, q.bz, [0, p.v, 1, p.v, 1, q.v], 0);
+    emitir(p.ax, p.ya, p.az, q.bx, q.yb, q.bz, q.ax, q.ya, q.az, [0, p.v, 1, q.v, 0, q.v], 0);
+  };
+
   let distAcum = 0;
+  let previa = fila(limpios[0][0], limpios[0][1], vOffX[0], vOffZ[0], 0);
   for (let i = 0; i < nPts - 1; i++) {
     const [x0, z0] = limpios[i];
     const [x1, z1] = limpios[i + 1];
     const largo = segLen[i];
     const ox0 = vOffX[i], oz0 = vOffZ[i];
     const ox1 = vOffX[i + 1], oz1 = vOffZ[i + 1];
-
-    const pasos = Math.max(1, Math.ceil(largo / 10));
-    for (let s = 0; s < pasos; s++) {
-      const t0 = s / pasos;
-      const t1 = (s + 1) / pasos;
-      const sx0 = x0 + (x1 - x0) * t0;
-      const sz0 = z0 + (z1 - z0) * t0;
-      const sx1 = x0 + (x1 - x0) * t1;
-      const sz1 = z0 + (z1 - z0) * t1;
-
-      const nox0 = ox0 + (ox1 - ox0) * t0;
-      const noz0 = oz0 + (oz1 - oz0) * t0;
-      const nox1 = ox0 + (ox1 - ox0) * t1;
-      const noz1 = oz0 + (oz1 - oz0) * t1;
-
-      const ax = sx0 - nox0, az = sz0 - noz0;
-      const bx = sx0 + nox0, bz = sz0 + noz0;
-      const cx = sx1 + nox1, cz = sz1 + noz1;
-      const ex = sx1 - nox1, ez = sz1 - noz1;
-
-      const ya = alturaFn(ax, az) + offsetY;
-      const yb = alturaFn(bx, bz) + offsetY;
-      const yc = alturaFn(cx, cz) + offsetY;
-      const ye = alturaFn(ex, ez) + offsetY;
-
-      const v0 = (distAcum + largo * t0) / 13;
-      const v1 = (distAcum + largo * t1) / 13;
-
-      acc.trianguloArriba(ax, ya, az, bx, yb, bz, cx, yc, cz, 0, v0, 1, v0, 1, v1);
-      acc.trianguloArriba(ax, ya, az, cx, yc, cz, ex, ye, ez, 0, v0, 1, v1, 0, v1);
+    const pasos = Math.max(1, Math.ceil(largo / 12));
+    const borde = Math.min(0.5, (hw * 1.5) / largo);
+    const lx = segNx[i] * hw, lz = segNz[i] * hw;
+    const cortes = [];
+    for (let s = 1; s <= pasos; s++) cortes.push(s / pasos);
+    const ini = borde < 0.5 && Math.abs(ox0 - lx) + Math.abs(oz0 - lz) > 0.05;
+    const fin = borde < 0.5 && Math.abs(ox1 - lx) + Math.abs(oz1 - lz) > 0.05;
+    if (ini || fin) {
+      if (ini) cortes.push(borde);
+      if (fin) cortes.push(1 - borde);
+      cortes.sort((m, n) => m - n);
+    }
+    let ultima = 0;
+    for (const f of cortes) {
+      if (f < 1 && (f - ultima) * largo < 0.5) continue;
+      if (f > 0 && f < 1 && (1 - f) * largo < 0.5) continue;
+      ultima = f;
+      const ox = f <= 0.5 ? ox0 + (lx - ox0) * Math.min(1, f / borde) : ox1 + (lx - ox1) * Math.min(1, (1 - f) / borde);
+      const oz = f <= 0.5 ? oz0 + (lz - oz0) * Math.min(1, f / borde) : oz1 + (lz - oz1) * Math.min(1, (1 - f) / borde);
+      const sig = fila(x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, ox, oz, (distAcum + largo * f) / 13);
+      tramo(previa, sig);
+      previa = sig;
     }
     distAcum += largo;
   }
@@ -3191,7 +3413,16 @@ function agregarCintaVia(acc, accJunta, pts, ancho, alturaFn, offsetY, conMarcas
       offsetY - 0.004
     );
   }
-  void conMarcas;
+  if (accJunta) {
+    // En curvas cerradas el inglete deja una cuña abierta: se sella con un disco.
+    for (let i = 1; i < nPts - 1; i++) {
+      const giro = segNx[i - 1] * segNx[i] + segNz[i - 1] * segNz[i];
+      if (giro < 0.9) {
+        const [x, z] = limpios[i];
+        agregarDiscoJunta(accJunta, x, z, hw * 0.98, alturaFn, offsetY - 0.004);
+      }
+    }
+  }
 }
 
 /** Parche circular de asfalto sin demarcación que cubre una intersección nivelada. */
@@ -3204,7 +3435,7 @@ function agregarParcheCruce(acc, cx, cz, radio, y) {
       cx, y, cz,
       cx + Math.cos(a0) * radio, y, cz + Math.sin(a0) * radio,
       cx + Math.cos(a1) * radio, y, cz + Math.sin(a1) * radio,
-      0.5, 0.5, 0.5, 0.5, 0.5, 0.5
+      cx / 8, cz / 8, (cx + Math.cos(a0) * radio) / 8, (cz + Math.sin(a0) * radio) / 8, (cx + Math.cos(a1) * radio) / 8, (cz + Math.sin(a1) * radio) / 8
     );
   }
 }
@@ -3244,18 +3475,36 @@ function nivelarCruces(datos, alturaFn) {
     const z = g.reduce((s, e) => s + e.z, 0) / g.length;
     const anchoMax = Math.max(...g.map((e) => e.ancho));
     const radio = anchoMax * 0.5 + 2.4;
-    let y = 0;
-    for (const [dx, dz] of [[0, 0], [radio, 0], [-radio, 0], [0, radio], [0, -radio]]) y += alturaFn(x + dx, z + dz);
-    cruces.push({ x, z, radio, plano: radio * 0.82, y: y / 5, anchoMax, ramas: g.length });
+    // El plano queda sobre el punto más alto del terreno para que el pasto no lo atraviese.
+    let y = alturaFn(x, z);
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      y = Math.max(y, alturaFn(x + Math.cos(a) * radio * 0.85, z + Math.sin(a) * radio * 0.85));
+    }
+    cruces.push({ x, z, radio, plano: radio * 0.82, y, anchoMax, ramas: g.length });
+  }
+  const rejilla = new Map();
+  for (const c of cruces) {
+    const r = c.radio + 6;
+    for (let i = Math.floor((c.x - r) / 16); i <= Math.floor((c.x + r) / 16); i++) {
+      for (let j = Math.floor((c.z - r) / 16); j <= Math.floor((c.z + r) / 16); j++) {
+        const k = i * 65536 + j;
+        const l = rejilla.get(k);
+        if (l) l.push(c);
+        else rejilla.set(k, [c]);
+      }
+    }
   }
   const alturaVia = (x, z) => {
+    const base = alturaFn(x, z);
+    const cerca = rejilla.get(Math.floor(x / 16) * 65536 + Math.floor(z / 16));
+    if (!cerca) return base;
     let mejor = null;
     let mejorD = Infinity;
-    for (const c of cruces) {
+    for (const c of cerca) {
       const d = Math.hypot(x - c.x, z - c.z);
       if (d < c.radio + 6 && d < mejorD) { mejorD = d; mejor = c; }
     }
-    const base = alturaFn(x, z);
     if (!mejor) return base;
     if (mejorD <= mejor.plano) return mejor.y;
     if (mejorD >= mejor.radio + 6) return base;
@@ -3283,6 +3532,17 @@ function recortarSemiplano(poly, dentro) {
     }
   }
   return out;
+}
+
+/** Limita un área a su celda para que las celdas vecinas no se solapen. */
+function recortarACelda(anillo, x0, z0, lado) {
+  if (!anillo || anillo.length < 3) return [];
+  const x1 = x0 + lado, z1 = z0 + lado;
+  if (anillo.every(([x, z]) => x >= x0 && x <= x1 && z >= z0 && z <= z1)) return anillo;
+  let p = recortarSemiplano(anillo, (q) => x0 - q[0]);
+  p = recortarSemiplano(p, (q) => q[0] - x1);
+  p = recortarSemiplano(p, (q) => z0 - q[1]);
+  return recortarSemiplano(p, (q) => q[1] - z1);
 }
 
 function agregarPasoCebra(accCebra, px, pz, ang, anchoVia, alturaFn, offsetY, cruces = []) {
@@ -3324,12 +3584,12 @@ function agregarPasoCebra(accCebra, px, pz, ang, anchoVia, alturaFn, offsetY, cr
     }
     if (poly.length < 3) return;
   }
-  const y = alturaFn(px, pz) + offsetY;
+  const ys = poly.map((q) => alturaFn(q[0], q[1]) + offsetY);
   for (let i = 1; i < poly.length - 1; i++) {
     const a = poly[0];
     const b = poly[i];
     const c = poly[i + 1];
-    accCebra.trianguloArriba(a[0], y, a[1], b[0], y, b[1], c[0], y, c[1], a[2], a[3], b[2], b[3], c[2], c[3]);
+    accCebra.trianguloArriba(a[0], ys[0], a[1], b[0], ys[i], b[1], c[0], ys[i + 1], c[1], a[2], a[3], b[2], b[3], c[2], c[3]);
   }
 }
 
@@ -3358,7 +3618,8 @@ function construirMallaTerreno(datos, celdaM, muestras, segmentos, material, rec
       const y = muestrearAlturaCelda(datos, celdaM, muestras, x, z);
       const k = iz * n + ix;
       pos[k * 3] = x;
-      pos[k * 3 + 1] = y;
+      // Tres centímetros por debajo del relieve compartido para que ninguna capa quede tapada.
+      pos[k * 3 + 1] = y - 0.03;
       pos[k * 3 + 2] = z;
       // UVs continuas en metros del mundo para eliminar costuras entre celdas y pixelación
       uv[k * 2] = x / 22.0;
@@ -3516,8 +3777,8 @@ function agregarPistaCancha(
       );
     }
   }
-  const yPlazaBorde = yTerrenoBorde + 0.17;
-  const yPasto = Math.max(yBase + 0.24, yPlazaBorde + 0.04);
+  const yPlazaBorde = yTerrenoBorde + (offsetY > 0.5 ? NIVELES_URBANOS.parque : NIVELES_URBANOS.intermedio);
+  const yPasto = Math.max(yBase + offsetY, yPlazaBorde + 0.04);
   const y = Math.max(yBase + Math.max(offsetY, 0.42), yPasto + 0.16, yPlazaBorde + 0.10);
   const esquina = (lu, lv) => [cx + tx * lu + nx * lv, cz + tz * lu + nz * lv];
   const pasosU = 4;
@@ -3654,43 +3915,195 @@ function canchaCabeEnAnillo(cx, cz, largo, ancho, ang, anillo) {
   return true;
 }
 
-/**
- * Alinea el borde de polígonos de pasto/zona verde para que nunca invadan las calzadas
- * ni el borde exterior del andén, retrayendo los vértices hacia el interior de la zona verde.
- */
-function contraerAnilloLejosDeVias(anillo, segViasAncho) {
-  if (!anillo || anillo.length < 3 || segViasAncho.length === 0) return anillo;
-  const c = centroideAnillo(anillo);
-  const out = new Array(anillo.length);
-  for (let i = 0; i < anillo.length; i++) {
-    let vx = anillo[i][0];
-    let vz = anillo[i][1];
-    for (let s = 0; s < segViasAncho.length; s += 5) {
-      const r = puntoMasCercanoEnSegmento(
-        vx,
-        vz,
-        segViasAncho[s],
-        segViasAncho[s + 1],
-        segViasAncho[s + 2],
-        segViasAncho[s + 3]
-      );
-      const minR = segViasAncho[s + 4] * 0.5 + 1.15;
-      if (r.dist2 < minR * minR) {
-        const dist = Math.sqrt(r.dist2);
-        let dx = vx - r.x;
-        let dz = vz - r.z;
-        if (dist < 0.05) {
-          dx = c.x - r.x;
-          dz = c.z - r.z;
-        }
-        const dl = Math.hypot(dx, dz) || 1;
-        vx = r.x + (dx / dl) * (minR + 0.10);
-        vz = r.z + (dz / dl) * (minR + 0.10);
-      }
+function puntosFuera(anillo, sobreEdificio) {
+  return anillo.some(([x, z]) => sobreEdificio(x, z, 0.1));
+}
+
+/** La pista y su franja de pasto deben quedar fuera de la calzada. */
+function canchaLejosDeVias(cx, cz, largo, ancho, ang, sobreCalzada) {
+  const tx = Math.cos(ang), tz = Math.sin(ang);
+  const hl = largo / 2 + 3.3, hw = ancho / 2 + 3.3;
+  for (let i = 0; i <= 6; i++) {
+    for (let j = 0; j <= 4; j++) {
+      const u = -hl + (i / 6) * hl * 2, v = -hw + (j / 4) * hw * 2;
+      if (sobreCalzada(cx + tx * u - tz * v, cz + tz * u + tx * v, 0.3)) return false;
     }
-    out[i] = [vx, vz];
+  }
+  return true;
+}
+
+/** Sendero peatonal apoyado sobre el nivel urbano que atraviesa y cortado en las calzadas. */
+/** Cinta continua de un sendero, con ingletes y cotas compartidas entre tramos. */
+function cintaSendero(acc, pts, hw, cota) {
+  const P = pts.filter((p, i) => i === 0 || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.05);
+  if (P.length < 2) return;
+  const seg = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1], L = Math.hypot(dx, dz);
+    seg.push({ L, ux: dx / L, uz: dz / L, nx: (-dz / L) * hw, nz: (dx / L) * hw });
+  }
+  const inglete = (i) => {
+    if (i === 0) return [seg[0].nx, seg[0].nz];
+    if (i === P.length - 1) return [seg[i - 1].nx, seg[i - 1].nz];
+    const a = seg[i - 1], b = seg[i];
+    const mx = a.nx + b.nx, mz = a.nz + b.nz, ml = Math.hypot(mx, mz);
+    if (ml < hw * 0.8) return [b.nx, b.nz];
+    const k = Math.min(1.5, 1 / ((mx * b.nx + mz * b.nz) / (ml * hw))) * hw / ml;
+    return [mx * k, mz * k];
+  };
+  const filas = [];
+  let acum = P[0][0] * seg[0].ux + P[0][1] * seg[0].uz;
+  const fila = (x, z, ox, oz, d) => {
+    const m = cota(x, z);
+    filas.push({ ax: x - ox, az: z - oz, bx: x + ox, bz: z + oz, ya: Math.max(m, cota(x - ox, z - oz)), yb: Math.max(m, cota(x + ox, z + oz)), v: d / 13 });
+  };
+  for (let i = 0; i < seg.length; i++) {
+    const s = seg[i];
+    const [ox, oz] = inglete(i);
+    fila(P[i][0], P[i][1], ox, oz, acum);
+    const pasos = Math.max(1, Math.ceil(s.L / 2));
+    for (let k = 1; k < pasos; k++) {
+      const d = (k / pasos) * s.L;
+      if (d < hw || s.L - d < hw) continue;
+      fila(P[i][0] + s.ux * d, P[i][1] + s.uz * d, s.nx, s.nz, acum + d);
+    }
+    acum += s.L;
+  }
+  const [ex, ez] = inglete(P.length - 1);
+  fila(P[P.length - 1][0], P[P.length - 1][1], ex, ez, acum);
+  for (let i = 0; i < filas.length - 1; i++) {
+    const p = filas[i], q = filas[i + 1];
+    const fa = cota((p.ax + q.ax) / 2, (p.az + q.az) / 2) - (p.ya + q.ya) / 2;
+    const fb = cota((p.bx + q.bx) / 2, (p.bz + q.bz) / 2) - (p.yb + q.yb) / 2;
+    const fc = Math.max(cota((p.ax + q.bx) / 2, (p.az + q.bz) / 2) - (p.ya + q.yb) / 2, cota((p.bx + q.ax) / 2, (p.bz + q.az) / 2) - (p.yb + q.ya) / 2);
+    const f = Math.max(fa, fb, fc);
+    if (f > 0) { p.ya += f; q.ya += f; p.yb += f; q.yb += f; }
+  }
+  for (let i = 0; i < filas.length - 1; i++) {
+    const p = filas[i], q = filas[i + 1];
+    acc.trianguloArriba(p.ax, p.ya, p.az, p.bx, p.yb, p.bz, q.bx, q.yb, q.bz, 0, p.v, 1, p.v, 1, q.v);
+    acc.trianguloArriba(p.ax, p.ya, p.az, q.bx, q.yb, q.bz, q.ax, q.ya, q.az, 0, p.v, 1, q.v, 0, q.v);
+  }
+}
+
+/** Partes de una polilínea que caen dentro de un rectángulo. */
+function recortarPolilinea(pts, x0, z0, x1, z1) {
+  const out = [];
+  let act = null;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], dx = pts[i + 1][0] - ax, dz = pts[i + 1][1] - az;
+    let t0 = 0, t1 = 1, fuera = false;
+    for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dz, az - z0], [dz, z1 - az]]) {
+      if (p === 0) { if (q <= 0) fuera = true; continue; }
+      const r = q / p;
+      if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+    }
+    if (fuera || t1 - t0 < 1e-6) { act = null; continue; }
+    if (!act || t0 > 0) { act = [[ax + dx * t0, az + dz * t0]]; out.push(act); }
+    act.push([ax + dx * t1, az + dz * t1]);
+    if (t1 < 1) act = null;
   }
   return out;
+}
+
+function agregarSendero(acc, pts, ancho, sobreCalzada, nivelEn, capaEn, alturaFn) {
+  const hw = ancho / 2;
+  const cota = (x, z) => Math.max(capaEn(x, z) + 0.05, nivelEn(x, z) > 0 ? -Infinity : alturaFn(x, z) + 0.12);
+  let pieza = [];
+  const cerrar = () => {
+    if (pieza.length > 1) cintaSendero(acc, pieza, hw, cota);
+    pieza = [];
+  };
+  // Se conserva la curva original y solo se corta donde el sendero llega a la calzada.
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, z0] = pts[i];
+    const [x1, z1] = pts[i + 1];
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 0.05) continue;
+    const ux = (x1 - x0) / L, uz = (z1 - z0) / L;
+    const libre = (d) => {
+      const x = x0 + ux * d, z = z0 + uz * d;
+      return !sobreCalzada(x, z, 0.2) && !sobreCalzada(x - uz * hw, z + ux * hw) && !sobreCalzada(x + uz * hw, z - ux * hw);
+    };
+    const en = (d) => [x0 + ux * d, z0 + uz * d];
+    const pasos = Math.max(1, Math.ceil(L / 1.5));
+    let dentro = libre(0);
+    if (dentro && pieza.length === 0) pieza.push(pts[i]);
+    if (!dentro) cerrar();
+    for (let s = 1; s <= pasos; s++) {
+      const d = (s / pasos) * L;
+      const ahora = libre(d);
+      if (ahora !== dentro) {
+        let lo = ((s - 1) / pasos) * L, hi = d;
+        for (let k = 0; k < 6; k++) {
+          const m = (lo + hi) / 2;
+          if (libre(m) === dentro) lo = m; else hi = m;
+        }
+        if (dentro) { pieza.push(en(lo)); cerrar(); } else pieza.push(en(hi));
+        dentro = ahora;
+      }
+    }
+    if (dentro) pieza.push(pts[i + 1]);
+  }
+  cerrar();
+}
+
+/** Rejilla de segmentos viales para saber rápido si un punto cae sobre la calzada. */
+function crearRejillaVias(seg) {
+  const T = 16;
+  const cubos = new Map();
+  for (let s = 0; s < seg.length; s += 5) {
+    const m = seg[s + 4] * 0.5 + 4;
+    const x0 = Math.floor((Math.min(seg[s], seg[s + 2]) - m) / T), x1 = Math.floor((Math.max(seg[s], seg[s + 2]) + m) / T);
+    const z0 = Math.floor((Math.min(seg[s + 1], seg[s + 3]) - m) / T), z1 = Math.floor((Math.max(seg[s + 1], seg[s + 3]) + m) / T);
+    for (let ix = x0; ix <= x1; ix++) {
+      for (let iz = z0; iz <= z1; iz++) {
+        const k = ix * 65536 + iz;
+        let l = cubos.get(k);
+        if (!l) cubos.set(k, (l = []));
+        l.push(s);
+      }
+    }
+  }
+  return (x, z, margen = 0) => {
+    const l = cubos.get(Math.floor(x / T) * 65536 + Math.floor(z / T));
+    if (!l) return false;
+    for (const s of l) {
+      const ax = seg[s], az = seg[s + 1], dx = seg[s + 2] - ax, dz = seg[s + 3] - az;
+      const ll = dx * dx + dz * dz || 1;
+      const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / ll));
+      const r = seg[s + 4] * 0.5 + margen;
+      if ((ax + dx * u - x) ** 2 + (az + dz * u - z) ** 2 < r * r) return true;
+    }
+    return false;
+  };
+}
+
+/** Consulta del nivel urbano más alto en un punto de la celda. */
+function crearNivelesCelda(capasNivel) {
+  const T = 24;
+  const cubos = new Map();
+  for (const { anillo, nivel } of capasNivel) {
+    const b = limitesAnillo(anillo);
+    const item = { anillo, nivel, b };
+    for (let ix = Math.floor(b.minX / T); ix <= Math.floor(b.maxX / T); ix++) {
+      for (let iz = Math.floor(b.minZ / T); iz <= Math.floor(b.maxZ / T); iz++) {
+        const k = ix * 65536 + iz;
+        let l = cubos.get(k);
+        if (!l) cubos.set(k, (l = []));
+        l.push(item);
+      }
+    }
+  }
+  return (x, z) => {
+    const l = cubos.get(Math.floor(x / T) * 65536 + Math.floor(z / T));
+    let n = 0;
+    if (!l) return n;
+    for (const { anillo, nivel, b } of l) {
+      if (nivel > n && x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && puntoEnAnillo(x, z, anillo)) n = nivel;
+    }
+    return n;
+  };
 }
 
 export function ejeDeAngulo(ang) {
@@ -3737,14 +4150,15 @@ export function construirCelda3D(
   const grupoArboles = new THREE.Group();
   grupoArboles.userData.instancias = [];
 
-  const alturaFn = (x, z) => muestrearAlturaCelda(datos, celdaM, muestras, x, z);
+  const alturaFn = crearRelieveCelda(datos, celdaM, muestras);
 
   // 1. Terreno con relieve real y UVs continuas
   const terrenoMesh = construirMallaTerreno(
     datos,
     celdaM,
     muestras,
-    calidad.segmentosTerreno,
+    // La malla del terreno usa la misma rejilla que las capas para no atravesar la calzada.
+    Math.max(calidad.segmentosTerreno, muestras - 1),
     materiales.terreno,
     calidad.sombras
   );
@@ -3761,11 +4175,11 @@ export function construirCelda3D(
   const accVerde = new AcumuladorMalla(false, true);
   const accViaPrincipal = new AcumuladorMalla(false, true);
   const accViaLocal = new AcumuladorMalla(false, true);
-  const accViaJunta = new AcumuladorMalla(false, false);
+  const accViaJunta = new AcumuladorMalla(false, true);
   const accViaPeatonal = new AcumuladorMalla(false, true);
   const accPasoCebra = new AcumuladorMalla(false, true);
   const accAcera = new AcumuladorMalla(false, true);
-  const accSardinel = new AcumuladorMalla(false, false);
+  const accSardinel = new AcumuladorMalla(false, true);
   const accBordeCancha = new AcumuladorMalla(false, false);
   const accPastoCancha = new AcumuladorMalla(false, true);
 
@@ -3779,23 +4193,22 @@ export function construirCelda3D(
 
   // Cada cruce queda en un solo plano: todas las vías que llegan comparten la misma altura
   const { cruces, alturaVia } = nivelarCruces(datos, alturaFn);
-  // Separación vertical real entre capas: calzada < zona verde < plaza < andén
-  const Y_VIA = 0.10;
-  const Y_CEBRA = 0.125;
+  const N = NIVELES_URBANOS;
+  const Y_VIA = N.calzada;
+  const Y_CEBRA = N.calzada + 0.03;
   const accParcheCruce = new AcumuladorMalla(false, true);
   for (const c of cruces) agregarParcheCruce(accParcheCruce, c.x, c.z, c.plano + 0.3, c.y + Y_VIA + 0.012);
 
-  // Precalcular segmentos viales y anchos para alinear pasto/zonas verdes fuera de la calzada
+  // Precalcular segmentos viales para ubicar fachadas y mobiliario
   const segVias = [];
   const segViasAncho = [];
+  const opVia = { terreno: alturaFn };
   for (const [tipo, , pts] of datos.v || []) {
     const ancho = ANCHO_VIA_3D[tipo] || 6.2;
     if (tipo === 'primaria' || tipo === 'secundaria' || tipo === 'terciaria') {
-      agregarCintaVia(accViaPrincipal, accViaJunta, pts, ancho, alturaVia, Y_VIA);
-    } else if (tipo === 'peatonal') {
-      agregarCintaVia(accViaPeatonal, null, pts, ancho, alturaFn, 0.2);
-    } else {
-      agregarCintaVia(accViaLocal, accViaJunta, pts, ancho, alturaVia, Y_VIA - 0.006);
+      agregarCintaVia(accViaPrincipal, accViaJunta, pts, ancho, alturaVia, Y_VIA, opVia);
+    } else if (tipo !== 'peatonal') {
+      agregarCintaVia(accViaLocal, accViaJunta, pts, ancho, alturaVia, Y_VIA - 0.006, opVia);
     }
     if (tipo !== 'peatonal') {
       for (let s = 0; s < pts.length - 1; s++) {
@@ -3804,16 +4217,18 @@ export function construirCelda3D(
       }
     }
   }
+  const rejasVia = crearRejillaVias(segViasAncho);
+  const sobreCalzada = (x, z, margen = 0) => rejasVia(x, z, margen);
 
   for (const anillo of datos.w || []) {
-    agregarPoligonoPlano(accAgua, anillo, alturaFn, 0.06, 0.035, 16);
+    agregarPoligonoPlano(accAgua, anillo, alturaFn, 0.04, 0.035, 12);
   }
   for (const anillo of datos.m || []) {
     agregarPoligonoPlano(accManzana, anillo, alturaFn, 0.05, 0.11, 14);
   }
   const corteArea = {
-    x0: datos.cx * celdaM - 2, z0: datos.cz * celdaM - 2,
-    x1: (datos.cx + 1) * celdaM + 2, z1: (datos.cz + 1) * celdaM + 2,
+    x0: datos.cx * celdaM, z0: datos.cz * celdaM,
+    x1: (datos.cx + 1) * celdaM, z1: (datos.cz + 1) * celdaM,
     internos: contarCortesInternos((datos.a || []).map((e) => e[1])),
   };
   const corteAcera = {
@@ -3821,6 +4236,8 @@ export function construirCelda3D(
     x1: (datos.cx + 1) * celdaM + 1, z1: (datos.cz + 1) * celdaM + 1,
     internos: contarCortesInternos(datos.k || []),
   };
+  const capasNivel = [];
+  const marcar = (anillo, nivel) => { capasNivel.push({ anillo, nivel }); return nivel; };
   const mueblesCancha = { bancas: posMobiliarioDeporte.bancas, gradas: posGradasCancha, postes: posPostesCancha };
   for (const [tipoPlan, anilloPlan] of datos.a || []) {
     if (tipoPlan !== 'concha_canchas' || areaAnillo(anilloPlan) < 4000) continue;
@@ -3838,10 +4255,10 @@ export function construirCelda3D(
     for (const dc of disenoPlan) {
       const px = centroP.x + ejeP.ux * dc.du + nxP * dc.dv;
       const pz = centroP.z + ejeP.uz * dc.du + nzP * dc.dv;
-      if (!canchaCabeEnAnillo(px, pz, dc.largo, dc.ancho, ejeP.ang, anilloPlan)) continue;
+      if (!canchaCabeEnAnillo(px, pz, dc.largo, dc.ancho, ejeP.ang, anilloPlan) || !canchaLejosDeVias(px, pz, dc.largo, dc.ancho, ejeP.ang, sobreCalzada)) continue;
       const cancha = agregarPistaCancha(
         dc.dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
-        px, pz, dc.largo, dc.ancho, ejeP.ang, alturaFn, 0.34, dc.dep,
+        px, pz, dc.largo, dc.ancho, ejeP.ang, alturaFn, 0.48, dc.dep,
         posArcosMicro, posArosBalon, accBordeCancha, accPastoCancha
       );
       exclusionesConcha.push(exclusionDeCancha(cancha));
@@ -3852,10 +4269,10 @@ export function construirCelda3D(
       for (const [dv, dep] of [[-9.5, 'microfutbol'], [9.5, 'baloncesto']]) {
         const px = centroP.x + nxP * dv;
         const pz = centroP.z + nzP * dv;
-        if (!canchaCabeEnAnillo(px, pz, 24, 13.5, ejeP.ang, anilloPlan)) continue;
+        if (!canchaCabeEnAnillo(px, pz, 24, 13.5, ejeP.ang, anilloPlan) || !canchaLejosDeVias(px, pz, 24, 13.5, ejeP.ang, sobreCalzada)) continue;
         const cancha = agregarPistaCancha(
           dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
-          px, pz, 24, 13.5, ejeP.ang, alturaFn, 0.34, dep,
+          px, pz, 24, 13.5, ejeP.ang, alturaFn, 0.48, dep,
           posArcosMicro, posArosBalon, accBordeCancha, accPastoCancha
         );
         exclusionesConcha.push(exclusionDeCancha(cancha));
@@ -3863,18 +4280,17 @@ export function construirCelda3D(
       }
     }
   }
-  for (const [tipo, anillo] of datos.a || []) {
+  for (const [tipo, crudo] of datos.a || []) {
+    const anillo = recortarACelda(crudo, datos.cx * celdaM, datos.cz * celdaM, celdaM);
+    if (anillo.length < 3) continue;
     if (tipo === 'plaza') {
-      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.17, 0.18, 13, exclusionesConcha);
-      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.17, 0.02, corteArea);
+      agregarCapaElevada(accPlaza, accSardinel, anillo, alturaVia, marcar(anillo, N.intermedio), 0.18, 13, { corte: corteArea, solapa: true, exclusiones: exclusionesConcha });
     } else if (tipo === 'concha_canchas' && areaAnillo(anillo) < 4000) {
       // Fragmentos menores del recinto recortado entre celdas: solo plazoleta
-      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.17, 0.16, 13, exclusionesConcha);
-      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.17, 0.02, corteArea);
+      agregarCapaElevada(accPlaza, accSardinel, anillo, alturaVia, marcar(anillo, N.intermedio), 0.16, 13, { corte: corteArea, solapa: true, exclusiones: exclusionesConcha });
     } else if (tipo === 'concha_canchas') {
       // Complejo Concha Acústica: plazoleta pavimentada con canchas reales de microfútbol y baloncesto
-      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.17, 0.16, 13, exclusionesConcha);
-      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.17, 0.02, corteArea);
+      agregarCapaElevada(accPlaza, accSardinel, anillo, alturaVia, marcar(anillo, N.intermedio), 0.16, 13, { corte: corteArea, solapa: true, exclusiones: exclusionesConcha });
 
       const centroC = centroideAnillo(anillo);
       const { ux, uz, ang } = calcularEjePrincipalAnillo(anillo);
@@ -3896,7 +4312,7 @@ export function construirCelda3D(
           const fz = uz * dirU + nz * dirV;
           posConchas.push({
             x: ex,
-            y: alturaFn(ex, ez) + 0.23,
+            y: alturaFn(ex, ez) + N.intermedio,
             z: ez,
             rot: Math.atan2(fx, fz),
             esc: 1,
@@ -3910,19 +4326,19 @@ export function construirCelda3D(
         const mx = centroC.x + ux * duM;
         const mz = centroC.z + uz * duM;
         if (!puntoEnAnillo(mx, mz, anillo)) continue;
-        const yM = alturaFn(mx, mz) + 0.23;
+        const yM = alturaFn(mx, mz) + N.intermedio;
         posMobiliarioDeporte.bancas.push({ x: mx, y: yM, z: mz, rot: Math.atan2(nx, nz), esc: 1 });
         if (Math.abs(duM) === 8) {
           posMobiliarioDeporte.bebederos.push({
             x: mx + ux * 3.0,
-            y: alturaFn(mx + ux * 3.0, mz + uz * 3.0) + 0.23,
+            y: alturaFn(mx + ux * 3.0, mz + uz * 3.0) + N.intermedio,
             z: mz + uz * 3.0,
             rot: Math.atan2(nx, nz),
             esc: 1,
           });
           posMobiliarioDeporte.canecas.push({
             x: mx - ux * 3.0,
-            y: alturaFn(mx - ux * 3.0, mz - uz * 3.0) + 0.23,
+            y: alturaFn(mx - ux * 3.0, mz - uz * 3.0) + N.intermedio,
             z: mz - uz * 3.0,
             rot: Math.atan2(nx, nz),
             esc: 1,
@@ -3930,7 +4346,7 @@ export function construirCelda3D(
         }
       }
     } else if (tipo === 'cancha') {
-      agregarPoligonoPlano(accPastoCancha, anillo, alturaFn, 0.15, 0.1, 14);
+      agregarCapaElevada(accPastoCancha, accSardinel, anillo, alturaVia, marcar(anillo, N.parque), 0.1, 14, { corte: corteArea, solapa: true });
       const areaC = areaAnillo(anillo);
       if (areaC >= 220 && areaC <= 6500) {
         const cC = centroideAnillo(anillo);
@@ -3950,7 +4366,7 @@ export function construirCelda3D(
         }
         const largoC = Math.min(34, Math.max(18, (maxU - minU) * 0.84));
         const anchoC = Math.min(20, Math.max(11, (maxV - minV) * 0.84));
-        if (canchaCabeEnAnillo(cC.x, cC.z, largoC, anchoC, ang, anillo)) {
+        if (canchaCabeEnAnillo(cC.x, cC.z, largoC, anchoC, ang, anillo) && canchaLejosDeVias(cC.x, cC.z, largoC, anchoC, ang, sobreCalzada)) {
           const dep = hashCoordenada(cC.x, cC.z) < 0.52 ? 'microfutbol' : 'baloncesto';
           const cancha = agregarPistaCancha(
             dep === 'microfutbol' ? accMicrofutbol : accBaloncesto,
@@ -3960,7 +4376,7 @@ export function construirCelda3D(
             anchoC,
             ang,
             alturaFn,
-            0.34,
+            N.parque + 0.04,
             dep,
             posArcosMicro,
             posArosBalon,
@@ -3972,13 +4388,11 @@ export function construirCelda3D(
         }
       }
     } else if (tipo === 'parque') {
-      const anilloLimpio = contraerAnilloLejosDeVias(anillo, segViasAncho);
-      agregarPoligonoPlano(accParque, anilloLimpio, alturaFn, 0.15, 0.048, 12);
-      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.15, 0.02, corteArea);
+      agregarCapaElevada(accParque, accSardinel, anillo, alturaVia, marcar(anillo, N.parque), 0.048, 12, { corte: corteArea, solapa: true });
+    } else if (tipo === 'parqueadero' || tipo === 'estacion') {
+      agregarCapaElevada(accPlaza, accSardinel, anillo, alturaVia, marcar(anillo, N.intermedio), 0.16, 13, { corte: corteArea, solapa: true, exclusiones: exclusionesConcha });
     } else {
-      const anilloLimpio = contraerAnilloLejosDeVias(anillo, segViasAncho);
-      agregarPoligonoPlano(accVerde, anilloLimpio, alturaFn, 0.14, 0.042, 13);
-      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.14, 0.02, corteArea);
+      agregarCapaElevada(accVerde, accSardinel, anillo, alturaVia, marcar(anillo, N.parque), 0.042, 13, { corte: corteArea, solapa: true });
     }
   }
 
@@ -3988,11 +4402,38 @@ export function construirCelda3D(
     agregarPasoCebra(accPasoCebra, px, pz, ang, anchoV, alturaVia, Y_CEBRA, cruces);
   }
 
-  // Andenes continuos con losetas y sardinel de concreto con borde biselado, 14 cm sobre la calzada
+  // Andenes continuos sobre la calzada con sardinel de concreto y corona biselada
   for (const anillo of datos.k || []) {
-    agregarPoligonoPlano(accAcera, anillo, alturaFn, 0.24, 0.21, 11);
-    agregarBordeAcera(accSardinel, anillo, alturaFn, 0.24, 0.02, corteAcera);
-    agregarBiselSardinel(accSardinel, anillo, alturaFn, 0.24, 0.05, corteAcera);
+    agregarCapaElevada(accAcera, accSardinel, anillo, alturaVia, marcar(anillo, N.acera), 0.21, 11, { corte: corteAcera, corona: 0.14 });
+  }
+
+  const nivelEn = crearNivelesCelda(capasNivel);
+  const capasVisibles = new IndiceSuperficie(datos.cx * celdaM - 32, datos.cz * celdaM - 32, celdaM + 64, 6).construir(
+    [accParque, accPlaza, accVerde, accAcera, accPastoCancha, accMicrofutbol, accBaloncesto, accManzana]
+      .map((a) => ({ posiciones: a.pos }))
+  );
+  const cx0 = datos.cx * celdaM + 0.01, cx1 = (datos.cx + 1) * celdaM - 0.01;
+  const cz0 = datos.cz * celdaM + 0.01, cz1 = (datos.cz + 1) * celdaM - 0.01;
+  // En el borde de la celda se prolonga el escalón de la capa contigua.
+  const capaFuera = (x, z) => {
+    const t = alturaFn(x, z);
+    const xi = Math.min(cx1, Math.max(cx0, x)), zi = Math.min(cz1, Math.max(cz0, z));
+    if (xi === x && zi === z) return t - 0.03;
+    return Math.max(t - 0.03, t + capasVisibles.consultar(xi, zi) - alturaFn(xi, zi));
+  };
+  const capaEn = (x, z) => {
+    const y = capasVisibles.consultar(x, z);
+    const dentro = x >= cx0 && x <= cx1 && z >= cz0 && z <= cz1;
+    if (y > -Infinity && dentro) return Math.max(y, alturaFn(x, z) - 0.03);
+    return Math.max(y, capaFuera(x, z));
+  };
+  /** Cota de la superficie urbana visible en un punto. */
+  const sueloEn = (x, z) => (sobreCalzada(x, z, 0.05) ? alturaVia(x, z) + N.calzada : capaEn(x, z));
+
+  // Senderos peatonales: siguen el nivel de cada capa y nunca tapan la calzada vehicular.
+  for (const [tipo, , pts] of datos.v || []) {
+    if (tipo !== 'peatonal') continue;
+    for (const trozo of recortarPolilinea(pts, cx0 - 1.5, cz0 - 1.5, cx1 + 1.5, cz1 + 1.5)) agregarSendero(accViaPeatonal, trozo, ANCHO_VIA_3D.peatonal, sobreCalzada, (x, z) => nivelEn(Math.min(cx1, Math.max(cx0, x)), Math.min(cz1, Math.max(cz0, z))), capaEn, alturaFn);
   }
 
   const superficiesSuelo = [terrenoMesh];
@@ -4020,6 +4461,27 @@ export function construirCelda3D(
     if (tipoSuperficie === 'calzada') {
       superficiesCalzada.push(mesh);
     }
+  };
+
+  /** Agrega geometría a una capa ya montada sin sumar otra llamada de dibujo. */
+  const anexarCapa = (acc, mat, tipoSuperficie) => {
+    if (!acc.pos.length) return;
+    const previa = capas.find((c) => c.material === mat);
+    if (!previa) {
+      montarCapa(acc, mat, true, false, grupo, tipoSuperficie);
+      return;
+    }
+    const g = previa.geometry;
+    const extra = { position: acc.pos, normal: acc.norm, uv: acc.uv };
+    for (const nombre of Object.keys(g.attributes)) {
+      const a = g.attributes[nombre];
+      const b = extra[nombre] || [];
+      const arr = new Float32Array(a.array.length + b.length);
+      arr.set(a.array);
+      arr.set(b, a.array.length);
+      g.setAttribute(nombre, new THREE.BufferAttribute(arr, a.itemSize));
+    }
+    g.computeBoundingSphere();
   };
 
   montarCapa(accAgua, materiales.agua, false);
@@ -4117,13 +4579,15 @@ export function construirCelda3D(
 
     let yMin = Infinity;
     let yMax = -Infinity;
+    let yCapa = capasVisibles.consultar(centro.x, centro.z);
     for (let k = 0; k < anillo.length; k++) {
       const yv = alturaFn(anillo[k][0], anillo[k][1]);
       if (yv < yMin) yMin = yv;
       if (yv > yMax) yMax = yv;
+      yCapa = Math.max(yCapa, capasVisibles.consultar(anillo[k][0], anillo[k][1]));
     }
     const yFalda = yMin - 1.5;
-    const yBase = yMax + 0.14;
+    const yBase = Math.max(yMax + 0.14, yCapa);
     const yZocalo = yBase + Math.min(0.68, alturaVisual * 0.16);
     const yTecho = yBase + alturaVisual;
     const hPared = Math.max(2.2, yTecho - yZocalo);
@@ -4573,7 +5037,7 @@ export function construirCelda3D(
 
   for (const c of capas) {
     const m = c.material;
-    if (m === materiales.sardinel || m === materiales.pasoCebra || m === materiales.acera || m === materiales.viaJunta || m === materiales.viaPeatonal) {
+    if (m === materiales.sardinel || m === materiales.pasoCebra || m === materiales.acera || m === materiales.viaPeatonal) {
       c.userData.omitirLejos = true;
     }
   }
@@ -4626,6 +5090,8 @@ export function construirCelda3D(
   let domiciliosCelda = [];
   if (geoFlora) {
     const densUrb = calidad.densidadUrbana ?? 0.8;
+    const accEstacion = new AcumuladorMalla(false, true);
+    const accBordeEstacion = new AcumuladorMalla(false, true);
     const posFarolas = [];
     const posBancas = [...posMobiliarioDeporte.bancas];
     const posSillas = [];
@@ -4750,7 +5216,7 @@ export function construirCelda3D(
       if (!mejor) continue;
 
       const rotFachada = Math.atan2(mejor.nx, mejor.nz);
-      const yFrente = alturaFn(mejor.midX + mejor.nx * 0.5, mejor.midZ + mejor.nz * 0.5) + 0.34;
+      const yFrente = sueloEn(mejor.midX + mejor.nx * 0.5, mejor.midZ + mejor.nz * 0.5);
 
       if (quiereParasol) {
         const lista =
@@ -4813,7 +5279,7 @@ export function construirCelda3D(
         ) {
           posAcopiosBasura.push({
             x: ax,
-            y: alturaFn(ax, az) + 0.41,
+            y: sueloEn(ax, az),
             z: az,
             rot: Math.atan2(-nx * lado, -nz * lado),
             esc: 1.0,
@@ -4851,7 +5317,7 @@ export function construirCelda3D(
           }
           const nx = -tz * lado, nz = tx * lado;
           puestos.push({
-            obj: { x: pos[0], y: alturaFn(pos[0], pos[1]) + 0.43, z: pos[1], rot: Math.atan2(nz, -nx), esc: 1 },
+            obj: { x: pos[0], y: sueloEn(pos[0], pos[1]), z: pos[1], rot: Math.atan2(nz, -nx), esc: 1 },
             meta: { x: px, z: pz, sx: pos[0], sz: pos[1], eje: ejeDeAngulo(ang) },
           });
         }
@@ -4878,7 +5344,7 @@ export function construirCelda3D(
         ) continue;
         // La cara de la señal mira hacia los vehículos que se acercan al cruce
         const rs = hashCoordenada(sx * 1.17 + 3.1, sz * 0.89 - 2.3);
-        const senalObj = { x: sx, y: alturaFn(sx, sz) + 0.43, z: sz, rot: Math.atan2(tx, tz), esc: 1 };
+        const senalObj = { x: sx, y: sueloEn(sx, sz), z: sz, rot: Math.atan2(tx, tz), esc: 1 };
         posSenalesTodas.push(senalObj);
         if (rs < 0.52) posSenalPare.push(senalObj);
         else if (rs < 0.76) posSenalGiroIzq.push(senalObj);
@@ -4933,7 +5399,7 @@ export function construirCelda3D(
             ) {
               const sObj = {
                 x: snx,
-                y: alturaFn(snx, snz) + 0.43,
+                y: sueloEn(snx, snz),
                 z: snz,
                 rot: Math.atan2(-ux, -uz),
                 esc: 1,
@@ -4969,7 +5435,7 @@ export function construirCelda3D(
             ) {
               posDomicilios.push({
                 x: hx,
-                y: alturaFn(hx, hz) + 0.42,
+                y: sueloEn(hx, hz),
                 z: hz,
                 rot: rotHaciaCalle,
                 esc: 0.94,
@@ -4983,7 +5449,7 @@ export function construirCelda3D(
             ) {
               posCarretas.push({
                 x: hx,
-                y: alturaFn(hx, hz) + 0.42,
+                y: sueloEn(hx, hz),
                 z: hz,
                 rot: rotHaciaCalle,
                 esc: 1.0,
@@ -4998,7 +5464,7 @@ export function construirCelda3D(
             ) {
               posParaderos.push({
                 x: hx,
-                y: alturaFn(hx, hz) + 0.42,
+                y: sueloEn(hx, hz),
                 z: hz,
                 rot: rotHaciaCalle,
                 esc: 0.92,
@@ -5012,7 +5478,7 @@ export function construirCelda3D(
             ) {
               posTotems.push({
                 x: hx,
-                y: alturaFn(hx, hz) + 0.42,
+                y: sueloEn(hx, hz),
                 z: hz,
                 rot: rotHaciaCalle + Math.PI * 0.5,
                 esc: 0.92,
@@ -5040,7 +5506,7 @@ export function construirCelda3D(
                 const rotV = Math.atan2(ux, uz) + (ladoV > 0 ? 0.18 : -0.18);
                 const itemV = {
                   x: vx,
-                  y: alturaFn(vx, vz) + 0.39,
+                  y: sueloEn(vx, vz),
                   z: vz,
                   rot: rotV,
                   esc: 1,
@@ -5066,7 +5532,7 @@ export function construirCelda3D(
             !muyCercaDeCalzada(fx, fz, 0.14) &&
             estaLejosDeLista(posFarolas, fx, fz, 16)
           ) {
-            const fy = alturaFn(fx, fz) + 0.42;
+            const fy = sueloEn(fx, fz);
             const poste = {
               x: fx,
               y: fy,
@@ -5095,7 +5561,7 @@ export function construirCelda3D(
               estaLejosDeLista(posArboles, axT, azT, 9.5) &&
               estaLejosDeLista(posFarolas, axT, azT, 3.2)
             ) {
-              const ayT = alturaFn(axT, azT) + 0.41;
+              const ayT = sueloEn(axT, azT);
               const arbObj = {
                 x: axT,
                 y: ayT,
@@ -5123,7 +5589,7 @@ export function construirCelda3D(
             ) {
               posCanecas.push({
                 x: cnx,
-                y: alturaFn(cnx, cnz) + 0.43,
+                y: sueloEn(cnx, cnz),
                 z: cnz,
                 rot: Math.atan2(-nx * ladoPosteVia, -nz * ladoPosteVia),
                 esc: 0.92,
@@ -5140,7 +5606,7 @@ export function construirCelda3D(
             if (!sobreEdificio(hix, hiz, 0.7) && !muyCercaDeCalzada(hix, hiz, 0.12)) {
               posHidrantes.push({
                 x: hix,
-                y: alturaFn(hix, hiz) + 0.41,
+                y: sueloEn(hix, hiz),
                 z: hiz,
                 rot: angBase,
                 esc: 1,
@@ -5157,7 +5623,7 @@ export function construirCelda3D(
             if (!sobreEdificio(ax, az, 2.3) && !muyCercaDeCalzada(ax, az, 0.6)) {
               const rA = hashCoordenada(ax, az);
               const target = rA < 0.42 ? posPalmas : posArboles;
-              const ay = alturaFn(ax, az) + 0.41;
+              const ay = sueloEn(ax, az);
               target.push({
                 x: ax,
                 y: ay,
@@ -5214,7 +5680,7 @@ export function construirCelda3D(
             const idxV = pi % 4;
             const itemV = {
               x: vx,
-              y: alturaFn(vx, vz) + 0.28,
+              y: sueloEn(vx, vz),
               z: vz,
               rot: Math.atan2(pt.x - vx, pt.z - vz),
               esc: 1.05,
@@ -5232,7 +5698,7 @@ export function construirCelda3D(
     if (calidad.arboles) {
       const densArb = calidad.densidadArboles ?? 0.85;
       for (const [tipo, anillo] of datos.a || []) {
-        if (tipo === 'cancha' || tipo === 'concha_canchas') continue;
+        if (tipo === 'cancha' || tipo === 'concha_canchas' || tipo === 'parqueadero' || tipo === 'estacion') continue;
         const b = limitesAnillo(anillo);
         const esParqueOPlaza = tipo === 'parque' || tipo === 'plaza';
         const pasoA = tipo === 'plaza' ? 16 : tipo === 'parque' ? 12 : 22;
@@ -5266,7 +5732,7 @@ export function construirCelda3D(
               const rInf = hashCoordenada(ix, iz);
               posInfantiles.push({
                 x: ix,
-                y: alturaFn(ix, iz) + 0.21,
+                y: sueloEn(ix, iz),
                 z: iz,
                 rot: rInf * Math.PI * 2,
                 esc: 1,
@@ -5277,7 +5743,7 @@ export function construirCelda3D(
               if (puntoEnAnillo(bxI, bzI, anillo) && !sobreEdificio(bxI, bzI, 1.4) && !muyCercaDeCalzada(bxI, bzI, 0.8)) {
                 posBancas.push({
                   x: bxI,
-                  y: alturaFn(bxI, bzI) + 0.21,
+                  y: sueloEn(bxI, bzI),
                   z: bzI,
                   rot: Math.atan2(ix - bxI, iz - bzI),
                   esc: 1,
@@ -5293,7 +5759,7 @@ export function construirCelda3D(
               ) {
                 posBebederos.push({
                   x: wxI,
-                  y: alturaFn(wxI, wzI) + 0.21,
+                  y: sueloEn(wxI, wzI),
                   z: wzI,
                   rot: rInf * Math.PI,
                   esc: 1,
@@ -5313,7 +5779,7 @@ export function construirCelda3D(
             if (sobreEdificio(jx, jz, 1.8) || muyCercaDeCalzada(jx, jz, 0.8)) continue;
             if (!estaLejosDeLista(posInfantiles, jx, jz, 5.2)) continue;
 
-            const y = alturaFn(jx, jz) + 0.2;
+            const y = sueloEn(jx, jz);
             const esc = 0.8 + hashCoordenada(jx, jz) * 0.46;
 
             if (r <= densArb * (tipo === 'plaza' ? 0.58 : 0.78)) {
@@ -5340,7 +5806,7 @@ export function construirCelda3D(
               ) {
                 posArbustos.push({
                   x: arx,
-                  y: alturaFn(arx, arz) + 0.19,
+                  y: sueloEn(arx, arz),
                   z: arz,
                   rot: r * Math.PI * 4,
                   esc: 0.75 + hashCoordenada(arx, arz) * 0.55,
@@ -5364,7 +5830,7 @@ export function construirCelda3D(
                 ) {
                   posBancas.push({
                     x: bx,
-                    y: alturaFn(bx, bz) + 0.21,
+                    y: sueloEn(bx, bz),
                     z: bz,
                     rot: r * Math.PI * 2,
                     esc: 1,
@@ -5386,7 +5852,7 @@ export function construirCelda3D(
                 ) {
                   posSillas.push({
                     x: sx,
-                    y: alturaFn(sx, sz) + 0.21,
+                    y: sueloEn(sx, sz),
                     z: sz,
                     rot: rMob * Math.PI * 2,
                     esc: 1,
@@ -5407,7 +5873,7 @@ export function construirCelda3D(
                 ) {
                   posTerrazas.push({
                     x: tx,
-                    y: alturaFn(tx, tz) + 0.22,
+                    y: sueloEn(tx, tz),
                     z: tz,
                     rot: r * Math.PI * 2,
                     esc: 1,
@@ -5427,7 +5893,7 @@ export function construirCelda3D(
                 ) {
                   posCanecas.push({
                     x: cxC,
-                    y: alturaFn(cxC, czC) + 0.21,
+                    y: sueloEn(cxC, czC),
                     z: czC,
                     rot: r * Math.PI * 2,
                     esc: 1,
@@ -5448,7 +5914,7 @@ export function construirCelda3D(
                 ) {
                   posBebederos.push({
                     x: bxA,
-                    y: alturaFn(bxA, bzA) + 0.21,
+                    y: sueloEn(bxA, bzA),
                     z: bzA,
                     rot: r * Math.PI * 2,
                     esc: 1,
@@ -5469,7 +5935,7 @@ export function construirCelda3D(
                 ) {
                   posJardineras.push({
                     x: jfx,
-                    y: alturaFn(jfx, jfz) + 0.21,
+                    y: sueloEn(jfx, jfz),
                     z: jfz,
                     rot: rMob * Math.PI * 2,
                     esc: 1,
@@ -5492,7 +5958,7 @@ export function construirCelda3D(
                 ) {
                   posCarretas.push({
                     x: cvx,
-                    y: alturaFn(cvx, cvz) + 0.21,
+                    y: sueloEn(cvx, cvz),
                     z: cvz,
                     rot: r * Math.PI * 2,
                     esc: 1,
@@ -5514,7 +5980,7 @@ export function construirCelda3D(
           if (r > densArb * 0.65) continue;
           if (!puntoEnAnillo(c.x, c.z, anillo)) continue;
           if (sobreEdificio(c.x, c.z, 2.0) || muyCercaDeCalzada(c.x, c.z, 1.0)) continue;
-          const y = alturaFn(c.x, c.z) + 0.14;
+          const y = sueloEn(c.x, c.z);
           if (r < 0.20) {
             posPalmas.push({ x: c.x, y, z: c.z, esc: 0.85 + r * 0.5, rot: r * 9 });
           } else {
@@ -5523,6 +5989,19 @@ export function construirCelda3D(
         }
       }
     }
+
+    // Andenes de estación: las estaciones de reparto y los paraderos tienen su propio nivel.
+    for (const [lista, mx, mz] of [[posDomicilios, 2.2, 1.15], [posParaderos, 1.95, 0.9]]) {
+      for (const p of lista) {
+        const c = Math.cos(p.rot), s = Math.sin(p.rot);
+        const anillo = [[-mx, -mz], [mx, -mz], [mx, mz], [-mx, mz]].map(([u, v]) => [p.x + u * c + v * s, p.z - u * s + v * c]);
+        if (anillo.some(([x, z]) => sobreCalzada(x, z, 0.05)) || puntosFuera(anillo, sobreEdificio)) continue;
+        agregarCapaElevada(accEstacion, accBordeEstacion, anillo, alturaVia, N.intermedio, 0.16, 8, { corte: null });
+        p.y = Math.max(p.y, alturaVia(p.x, p.z) + N.intermedio);
+      }
+    }
+    anexarCapa(accEstacion, materiales.plaza, 'suelo');
+    anexarCapa(accBordeEstacion, materiales.sardinel, null);
 
     // Repartir copas de árboles entre samanes verdes y 4 especies florecidas emblemáticas (86 % florecidos)
     const posCopaVerde = [];

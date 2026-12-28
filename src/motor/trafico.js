@@ -1025,7 +1025,7 @@ export class SistemaTrafico {
 
       const color = paleta[Math.floor(this._rand() * paleta.length)];
       const yaw = Math.atan2(-carril.ux, -carril.uz);
-      const y = this.mundo.alturaTerreno(x, z);
+      const y = this.mundo.alturaSuperficie(x, z, false);
       const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo >= 5 && tipo <= 11 ? 0.76 : tipo === 4 ? 0.86 : 1.0;
 
       return {

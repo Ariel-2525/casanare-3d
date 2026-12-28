@@ -620,7 +620,7 @@ export class SistemaPeatones {
             : 1.25 + this._rand() * 0.42;
 
       const yaw = Math.atan2(-tramo.ux, -tramo.uz);
-      const y = this.mundo.alturaTerreno(x, z) + tramo.yOff;
+      const y = this.mundo.alturaSuperficie(x, z, true);
       instancia.raiz.position.set(x, y, z);
       instancia.raiz.rotation.y = yaw;
 

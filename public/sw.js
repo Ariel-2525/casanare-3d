@@ -11,11 +11,12 @@
 const VERSION = 'casanare-3d-dev';
 const RECURSOS = [];
 const VERSION_DATOS = 'dev';
+const REVISION_CELDAS = 'r2';
 const VERSION_MODELOS = 'dev';
 const CACHE_SHELL = `${VERSION}-shell`;
 const CACHE_DATOS = `${VERSION}-datos`;
 const CACHE_MODELOS = `casanare-3d-modelos-${VERSION_MODELOS}`;
-const CACHE_CELDAS = `casanare-3d-celdas-${VERSION_DATOS}`;
+const CACHE_CELDAS = `casanare-3d-celdas-${VERSION_DATOS}-${REVISION_CELDAS}`;
 const MAX_CELDAS_CACHE = 240;
 
 const SHELL_URLS = ['./', './index.html', './favicon.svg', './manifest.webmanifest', './icono-192.png', ...RECURSOS];

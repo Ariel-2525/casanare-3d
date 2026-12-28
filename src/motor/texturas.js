@@ -291,31 +291,71 @@ function texturaLoteUrbano(anisotropia) {
   );
 }
 
-function crearAsfaltoBase(ctx, w, h, oscuro, seed) {
+function crearAsfaltoBase(ctx, w, h, oscuro, seed, carriles = true) {
   const rand = prng(seed);
-  ctx.fillStyle = oscuro ? '#23272c' : '#2c3137';
+  ctx.fillStyle = oscuro ? '#24282d' : '#2d3238';
   ctx.fillRect(0, 0, w, h);
 
-  // Rodadura realista en carriles izquierdo y derecho
-  const g = ctx.createLinearGradient(0, 0, w, 0);
-  g.addColorStop(0.0, 'rgba(14, 16, 20, 0.24)');
-  g.addColorStop(0.10, 'rgba(255, 255, 255, 0.02)');
-  g.addColorStop(0.27, 'rgba(255, 255, 255, 0.055)');
-  g.addColorStop(0.46, 'rgba(16, 18, 22, 0.08)');
-  g.addColorStop(0.54, 'rgba(16, 18, 22, 0.08)');
-  g.addColorStop(0.73, 'rgba(255, 255, 255, 0.055)');
-  g.addColorStop(0.90, 'rgba(255, 255, 255, 0.02)');
-  g.addColorStop(1.0, 'rgba(14, 16, 20, 0.24)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
+  // Mezcla asfáltica con variaciones suaves de tono
+  for (let i = 0; i < 26; i++) {
+    const x = rand() * w, y = rand() * h, r = 40 + rand() * 110;
+    const claro = rand() > 0.5;
+    dibujarToroidal(w, h, x, y, r, (cx, cy) => {
+      const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      gr.addColorStop(0, claro ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.07)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    });
+  }
 
-  // Agregado mineral fino de asfalto en alta resolución
-  for (let i = 0; i < 9500; i++) {
-    const x = rand() * w;
-    const y = rand() * h;
-    const s = 1 + rand() * 1.8;
-    ctx.fillStyle = rand() > 0.48 ? 'rgba(255,255,255,0.055)' : 'rgba(10,12,16,0.11)';
-    ctx.fillRect(x, y, s, s);
+  if (carriles) {
+    // Huellas de rodadura pulidas en cada carril
+    const g = ctx.createLinearGradient(0, 0, w, 0);
+    g.addColorStop(0.0, 'rgba(10, 12, 16, 0.3)');
+    for (const c of [0.18, 0.36, 0.64, 0.82]) {
+      g.addColorStop(c - 0.06, 'rgba(255, 255, 255, 0)');
+      g.addColorStop(c, 'rgba(255, 255, 255, 0.06)');
+      g.addColorStop(c + 0.06, 'rgba(255, 255, 255, 0)');
+    }
+    g.addColorStop(1.0, 'rgba(10, 12, 16, 0.3)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // Agregado mineral fino agrupado por tono
+  const n = Math.round((w * h) / 34);
+  for (const [col, dens] of [['rgba(255,255,255,0.08)', 0.4], ['rgba(8,10,14,0.18)', 0.45], ['rgba(190,196,204,0.12)', 0.15]]) {
+    ctx.fillStyle = col;
+    for (let i = 0; i < n * dens; i++) {
+      const s = 0.8 + rand() * 1.6;
+      ctx.fillRect(rand() * w, rand() * h, s, s);
+    }
+  }
+}
+
+/** Pintura vial con borde nítido y leve desgaste. */
+function pintarLinea(ctx, x, y, ancho, largo, color, rand) {
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(x - 1.5, y - 1.5, ancho + 3, largo + 3);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, ancho, largo);
+  ctx.fillStyle = 'rgba(40,44,50,0.16)';
+  const n = Math.round((ancho * largo) / 90);
+  for (let i = 0; i < n; i++) ctx.fillRect(x + rand() * ancho, y + rand() * largo, 1.5, 2.5);
+}
+
+function pintarCuneta(ctx, w, h) {
+  for (const [x, borde] of [[0, 30], [w - 30, w - 36]]) {
+    const g = ctx.createLinearGradient(x, 0, x + 30, 0);
+    g.addColorStop(0, x === 0 ? '#8d877b' : '#aaa395');
+    g.addColorStop(1, x === 0 ? '#aaa395' : '#8d877b');
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, 30, h);
+    ctx.fillStyle = 'rgba(60,56,50,0.35)';
+    for (let y = 0; y < h; y += 128) ctx.fillRect(x, y, 30, 2);
+    ctx.fillStyle = 'rgba(12,14,18,0.5)';
+    ctx.fillRect(borde, 0, 6, h);
   }
 }
 
@@ -323,7 +363,9 @@ function dibujarFlechaCarril(ctx, cx, cy, escala, haciaArriba = true) {
   ctx.save();
   ctx.translate(cx, cy);
   if (!haciaArriba) ctx.rotate(Math.PI);
-  ctx.fillStyle = 'rgba(244, 240, 230, 0.78)';
+  ctx.fillStyle = '#f3f0e6';
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+  ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.moveTo(0, -68 * escala);
   ctx.lineTo(28 * escala, -18 * escala);
@@ -333,6 +375,7 @@ function dibujarFlechaCarril(ctx, cx, cy, escala, haciaArriba = true) {
   ctx.lineTo(-11 * escala, -18 * escala);
   ctx.lineTo(-28 * escala, -18 * escala);
   ctx.closePath();
+  ctx.stroke();
   ctx.fill();
   ctx.restore();
 }
@@ -343,25 +386,19 @@ function texturaAsfaltoPrincipal(anisotropia) {
     1024,
     (ctx, w, h) => {
       crearAsfaltoBase(ctx, w, h, true, 201);
-
-      // Cuneta de concreto clara junto al sardinel (separa con nitidez la vía del andén)
-      ctx.fillStyle = '#a29b8e';
-      ctx.fillRect(0, 0, 34, h);
-      ctx.fillRect(w - 34, 0, 34, h);
-      ctx.fillStyle = 'rgba(16, 18, 22, 0.42)';
-      ctx.fillRect(34, 0, 7, h);
-      ctx.fillRect(w - 41, 0, 7, h);
-
-      // Líneas blancas continuas de borde de calzada (alta visibilidad)
-      ctx.fillStyle = '#f5f2e8';
-      ctx.fillRect(54, 0, 18, h);
-      ctx.fillRect(w - 72, 0, 18, h);
+      const rand = prng(203);
+      pintarCuneta(ctx, w, h);
+      pintarLinea(ctx, 50, -4, 18, h + 8, '#f6f3ea', rand);
+      pintarLinea(ctx, w - 68, -4, 18, h + 8, '#f6f3ea', rand);
 
       // Doble eje central amarillo colombiano (continua + segmentada con tachas reflectivas)
-      ctx.fillStyle = '#f6c338';
-      ctx.fillRect(w / 2 - 18, 0, 13, h);
-      for (let y = 20; y < h; y += 164) {
-        ctx.fillRect(w / 2 + 5, y, 13, 102);
+      pintarLinea(ctx, w / 2 - 19, -4, 14, h + 8, '#f7c43a', rand);
+      for (let y = 0; y < h; y += 128) {
+        pintarLinea(ctx, w / 2 + 5, y + 20, 14, 84, '#f7c43a', rand);
+        if (y % 256 === 0) {
+          ctx.fillStyle = '#fff6d0';
+          ctx.fillRect(w / 2 - 3, y + 60, 6, 8);
+        }
       }
 
       // Flechas direccionales blancas por carril
@@ -396,7 +433,7 @@ function texturaAsfaltoParche(anisotropia) {
     512,
     512,
     (ctx, w, h) => {
-      crearAsfaltoBase(ctx, w, h, true, 233);
+      crearAsfaltoBase(ctx, w, h, true, 233, false);
     },
     { anisotropia }
   );
@@ -408,25 +445,11 @@ function texturaAsfaltoLocal(anisotropia) {
     1024,
     (ctx, w, h) => {
       crearAsfaltoBase(ctx, w, h, false, 211);
-
-      // Cuneta lateral de drenaje junto al bordillo
-      ctx.fillStyle = '#a59e90';
-      ctx.fillRect(0, 0, 30, h);
-      ctx.fillRect(w - 30, 0, 30, h);
-      ctx.fillStyle = 'rgba(18, 20, 24, 0.36)';
-      ctx.fillRect(30, 0, 6, h);
-      ctx.fillRect(w - 36, 0, 6, h);
-
-      // Líneas laterales blancas nítidas
-      ctx.fillStyle = 'rgba(244, 240, 230, 0.86)';
-      ctx.fillRect(46, 0, 14, h);
-      ctx.fillRect(w - 60, 0, 14, h);
-
-      // Guía central blanca discontinua bien demarcada
-      ctx.fillStyle = 'rgba(246, 242, 232, 0.88)';
-      for (let y = 26; y < h; y += 188) {
-        ctx.fillRect(w / 2 - 7, y, 14, 102);
-      }
+      const rand = prng(213);
+      pintarCuneta(ctx, w, h);
+      pintarLinea(ctx, 46, -4, 15, h + 8, '#f2efe5', rand);
+      pintarLinea(ctx, w - 61, -4, 15, h + 8, '#f2efe5', rand);
+      for (let y = 0; y < h; y += 256) pintarLinea(ctx, w / 2 - 8, y + 40, 16, 140, '#f4f1e8', rand);
 
       // Flechas discretas de sentido de carril
       dibujarFlechaCarril(ctx, w * 0.28, h * 0.26, 0.72, false);
@@ -444,7 +467,7 @@ function texturaPasoCebra(anisotropia) {
     512,
     256,
     (ctx, w, h) => {
-      crearAsfaltoBase(ctx, w, h, true, 245);
+      crearAsfaltoBase(ctx, w, h, true, 245, false);
 
       // Línea transversal blanca de pare
       ctx.fillStyle = '#efece2';
@@ -489,14 +512,18 @@ function texturaAcera(anisotropia) {
           const d = Math.floor((rand() - 0.5) * 11);
           ctx.fillStyle = `rgb(${228 + d},${221 + d},${208 + d})`;
           ctx.fillRect(x + 2, y + 2, paso - 3, paso - 3);
-          // Luz de bisel superior
-          ctx.fillStyle = 'rgba(255,255,255,0.22)';
+          // Bisel de la loseta con luz arriba y sombra abajo
+          ctx.fillStyle = 'rgba(255,255,255,0.35)';
           ctx.fillRect(x + 2, y + 2, paso - 3, 2);
+          ctx.fillRect(x + 2, y + 2, 2, paso - 3);
+          ctx.fillStyle = 'rgba(80,72,60,0.18)';
+          ctx.fillRect(x + 2, y + paso - 3, paso - 3, 2);
+          ctx.fillRect(x + paso - 3, y + 2, 2, paso - 3);
         }
       }
 
-      ctx.strokeStyle = 'rgba(116, 108, 94, 0.36)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(100, 92, 80, 0.5)';
+      ctx.lineWidth = 2.2;
       for (let i = 0; i <= w; i += paso) {
         ctx.beginPath();
         ctx.moveTo(i, 0);
@@ -539,6 +566,30 @@ function texturaAcera(anisotropia) {
   );
 
   return { mapa, relieve };
+}
+
+/** Sardinel de concreto con juntas de piezas prefabricadas. */
+function texturaSardinel(anisotropia) {
+  return crearCanvasTex(
+    256,
+    64,
+    (ctx, w, h) => {
+      const rand = prng(311);
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#f2eee4');
+      g.addColorStop(0.15, '#e4dfd3');
+      g.addColorStop(1, '#b9b2a4');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 900; i++) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.18)' : 'rgba(70,64,56,0.12)';
+        ctx.fillRect(rand() * w, rand() * h, 1.4, 1.4);
+      }
+      ctx.fillStyle = 'rgba(70,64,56,0.45)';
+      for (let x = 0; x < w; x += 128) ctx.fillRect(x, 0, 2, h);
+    },
+    { anisotropia }
+  );
 }
 
 function texturaPlaza(anisotropia) {
@@ -2064,6 +2115,7 @@ export function crearBancoTexturas(anisotropia = 8, escala = 1) {
     pasoCebra: texturaPasoCebra(anisotropia),
     peatonal: texturaPlaza(anisotropia),
     acera: acera.mapa,
+    sardinel: texturaSardinel(anisotropia),
     aceraRelieve: acera.relieve,
     agua: agua.mapa,
     aguaRelieve: agua.relieve,

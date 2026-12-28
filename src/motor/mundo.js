@@ -679,7 +679,7 @@ export class Mundo3D {
    */
   alturaSuperficie(x, z, incluirAceras = true) {
     const yBase = this.alturaTerreno(x, z);
-    const respaldo = yBase + (incluirAceras ? 0.385 : 0.32);
+    const respaldo = yBase + 0.1;
     if (!this.manifest || !this.proyeccion || this.celdas.size === 0) return respaldo;
 
     const celdaM = this.proyeccion.celda;

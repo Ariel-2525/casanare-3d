@@ -1907,7 +1907,7 @@ export class AplicacionCasanare {
         const libre = this.mundo.buscarViaLibreCercana(this.jugador.x, this.jugador.z, true);
         this.jugador.x = libre.x;
         this.jugador.z = libre.z;
-        this.jugador.y = this.mundo.alturaTerreno(libre.x, libre.z);
+        this.jugador.y = this.mundo.alturaSuperficie(libre.x, libre.z, true);
         this.jugador.velocidadActual = 0;
       }
       const cercano = this._buscarObjetivoVehiculoCercano();
@@ -1942,7 +1942,7 @@ export class AplicacionCasanare {
       const libre = this.mundo.buscarViaLibreCercana(this.jugador.x, this.jugador.z, true);
       this.jugador.x = libre.x;
       this.jugador.z = libre.z;
-      this.jugador.y = this.mundo.alturaTerreno(libre.x, libre.z);
+      this.jugador.y = this.mundo.alturaSuperficie(libre.x, libre.z, true);
       this.jugador.velocidadActual = 0;
     } else if (nuevo === 'avioneta') {
       this.jugador.alturaVuelo = Math.max(36, Math.min(220, this.jugador.alturaVuelo || 48));

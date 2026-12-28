@@ -806,6 +806,10 @@ def clasificar_area_verde(tags: dict[str, Any]) -> str | None:
 
     if place == "square" or (hw == "pedestrian" and tags.get("area") == "yes") or amenity == "marketplace":
         return "plaza"
+    if amenity == "parking" and str(tags.get("parking") or "surface").lower() in ("surface", "street_side"):
+        return "parqueadero"
+    if amenity in ("bicycle_parking", "bicycle_rental", "motorcycle_parking"):
+        return "estacion"
     if leisure in ("pitch", "stadium", "sports_centre", "track"):
         return "cancha"
     if leisure in ("park", "garden", "playground", "common", "recreation_ground"):
@@ -2327,7 +2331,7 @@ def construir_municipio(
             continue
         anillo = anillo_redondeado(poly, decimales=0, simplificar=4.5)
         if anillo:
-            codigo = {"parque": "p", "plaza": "z", "verde": "v", "cancha": "c", "concha_canchas": "c"}.get(tipo, "v")
+            codigo = {"parque": "p", "plaza": "z", "verde": "v", "cancha": "c", "concha_canchas": "c", "parqueadero": "z", "estacion": "z"}.get(tipo, "v")
             mini_verdes.append([codigo, anillo])
 
     mini_agua = []
@@ -2484,6 +2488,8 @@ def main() -> int:
 
     for ciudad in seleccionadas:
         construir_municipio(ciudad, cfg, cache_ms, cache_ob, terrarium)
+        from ajustar_celdas import ajustar_ciudad
+        ajustar_ciudad(ciudad["id"], forzar=True)
 
     actualizar_indice(cfg)
     return 0

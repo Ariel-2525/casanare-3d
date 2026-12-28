@@ -67,6 +67,8 @@ También está disponible el atajo `npm run cartografia`.
    - `<ciudad>/minimapa.json.gz`
    - `<ciudad>/celdas/<cx>_<cz>.json.gz`
 
+10. **Ajuste final** (`source/ajustar_celdas.py`): retira de la calzada y del andén los restos de zonas verdes y alinea cada edificación desviada con la calle de su propia manzana. Se ejecuta al terminar `construir.py`.
+
 ## Caché local
 
 Todas las descargas intermedias (PBF, GeoJSON, teselas Terrarium y huellas filtradas) se guardan en `source/cache/`. Esta carpeta está excluida en `.gitignore` y **no debe publicarse**.

@@ -59,7 +59,9 @@
       "microsoft": 331,
       "open-buildings": 402,
       "relleno": 647
-    }
+    },
+    "edificiosAlineados": 1160
   },
-  "generado": "2026-12-27T15:45:50.290209+00:00"
+  "generado": "2026-12-28T21:40:13.521233+00:00",
+  "ajuste": 1
 }
