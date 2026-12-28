@@ -45,6 +45,7 @@ const b = (x0, z0, x1, z1) => ['b', x0, z0, x1, z1];
 export const FORMAS_MOBILIARIO = {
   troncoArbol: [c(0, 0, 0.32)],
   troncoPalma: [c(0, 0, 0.25)],
+  moricheTronco: [c(0, 0, 0.31)],
   posteFarola: [c(0, 0, 0.16)],
   bancaParque: [b(-0.92, -0.3, 0.92, 0.24)],
   sillaParque: [c(0, 0, 1.05)],

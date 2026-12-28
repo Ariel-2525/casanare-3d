@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
+import { FaunaRiberena } from './faunaRiberena.js';
 import { centroideAnillo, limitesAnillo, puntoEnAnillo } from './proyeccion.js';
 import { aplicarShaderPersonaje } from './efectos.js';
 import { fusionarJerarquia } from './fusion.js';
@@ -29,7 +30,7 @@ function interpolarAngulo(a, b, t) {
  * Capibara (chigüiro) 3D jerárquico con extremidades flexibles en 2 segmentos
  * (hombro/cadera + rodilla/tobillo), cuello y cabeza articulados para pastar y orejas móviles.
  */
-function crearCapibaraArticulado(colorPelaje, texPelaje, envMap, sombras) {
+export function crearCapibaraArticulado(colorPelaje, texPelaje, envMap, sombras) {
   const raiz = new THREE.Group();
 
   const mPelaje = aplicarShaderPersonaje(
@@ -228,6 +229,7 @@ export class SistemaFauna {
     this._cuadro = 0;
 
     this._habilitada = false;
+    this.ribera = new FaunaRiberena(this.grupo, mundo, calidad, crearCapibaraArticulado, envMap);
   }
 
   /** La fauna se descarga en segundo plano después de entrar al mapa. */
@@ -245,6 +247,7 @@ export class SistemaFauna {
 
   establecerEntorno(envMap) {
     this.envMap = envMap;
+    this.ribera.establecerEntorno(envMap);
     for (const a of this.animales) {
       if (a.instancia) a.instancia.establecerEntorno(envMap);
     }
@@ -261,6 +264,7 @@ export class SistemaFauna {
 
   cambiarCalidad(nuevaCalidad) {
     this.calidad = nuevaCalidad;
+    this.ribera.cambiarCalidad(nuevaCalidad);
     this.objetivoTotal = this._calcularObjetivo(nuevaCalidad);
     while (this.animales.length > this.objetivoTotal) {
       const quitado = this.animales.pop();
@@ -279,6 +283,7 @@ export class SistemaFauna {
   }
 
   reiniciar() {
+    this.ribera.reiniciar();
     for (const a of this.animales) this._destruirAnimal(a);
     this.animales.length = 0;
     this.parques.length = 0;
@@ -550,6 +555,7 @@ export class SistemaFauna {
     }
     this.grupo.visible = true;
     this._tiempo += dt;
+    this.ribera.actualizar(dt, focoX, focoZ);
     this._cuadro++;
 
     this._cooldownRed -= dt;
@@ -700,6 +706,7 @@ export class SistemaFauna {
 
   disponer() {
     this.reiniciar();
+    this.ribera.disponer();
     this.escena.remove(this.grupo);
   }
 }

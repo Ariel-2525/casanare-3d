@@ -68,6 +68,7 @@ También está disponible el atajo `npm run cartografia`.
    - `<ciudad>/celdas/<cx>_<cz>.json.gz`
 
 10. **Ajuste final** (`source/ajustar_celdas.py`): retira de la calzada y del andén los restos de zonas verdes y alinea cada edificación desviada con la calle de su propia manzana. Se ejecuta al terminar `construir.py`.
+11. **Riberas** (`source/naturaleza.py`): abre las zonas verdes sobre el agua y guarda en `rb` de cada celda los puntos de orilla, su tipo de agua y las palmas de moriche de los ríos.
 
 ## Caché local
 

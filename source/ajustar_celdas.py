@@ -442,6 +442,8 @@ def ajustar_ciudad(cid: str, forzar=False) -> dict | None:
     man["generado"] = datetime.now(timezone.utc).isoformat()
     ruta_m.write_text(json.dumps(man, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"[{cid}] Áreas despejadas: {areas}. Edificios alineados: {ajustados}/{total} {por_fuente}", flush=True)
+    from naturaleza import naturaleza_ciudad
+    naturaleza_ciudad(cid, forzar=True)
     return {"areas": areas, "ajustados": ajustados, "total": total, "fuentes": por_fuente}
 
 

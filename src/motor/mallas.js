@@ -17,6 +17,7 @@ import {
 } from './proyeccion.js';
 import { crearSpriteEtiqueta, liberarSpriteEtiqueta } from './texturas.js';
 import { IndiceSuperficie } from './superficie.js';
+import { azarEn, crearGeometriasMoriche, elegirMoriches } from './naturaleza.js';
 
 export const ANCHO_VIA_3D = {
   primaria: 10.6,
@@ -87,12 +88,15 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
       map: texturas.agua,
       bumpMap: alto ? texturas.aguaRelieve : null,
       bumpScale: 0.14,
-      roughness: 0.14,
-      metalness: 0.22,
+      roughness: 0.3,
+      metalness: 0.12,
       envMap,
-      envMapIntensity: 1.45,
+      envMapIntensity: 1.1,
       transparent: true,
       opacity: 0.92,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
     manzana: conRelieve
       ? mkStd({
@@ -2456,6 +2460,7 @@ export function crearGeometriasFloraYMobiliario() {
     alcorqueArbol,
     troncoPalma,
     copaPalma,
+    ...crearGeometriasMoriche(),
     posteFarola,
     cabezaFarola,
     haloFarola,
@@ -2685,6 +2690,8 @@ export function crearRelieveCelda(datos, celdaM, muestras) {
     return fx + fz <= 1 ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1 - fx) + (b - d) * (1 - fz);
   };
 }
+
+export const NIVEL_AGUA = 0.06;
 
 /** Niveles escalonados de las capas urbanas sobre el relieve, en metros. */
 export const NIVELES_URBANOS = {
@@ -3053,7 +3060,7 @@ export function esCorteDeCelda(a, b, corte) {
  * muro del borde comparte exactamente sus vértices, así el relieve no se cuela
  * por grietas ni entre la capa y su sardinel.
  */
-function agregarCapaElevada(acc, accBorde, anillo, alturaFn, nivel, escalaUv, maxArista, { corte = null, exclusiones = null, corona = 0, solapa = false } = {}) {
+function agregarCapaElevada(acc, accBorde, anillo, alturaFn, nivel, escalaUv, maxArista, { corte = null, exclusiones = null, corona = 0, solapa = false, tolerancia: toleranciaPropia = 0 } = {}) {
   if (!anillo || anillo.length < 3) return;
   const contour = anillo.map((p) => new THREE.Vector2(p[0], p[1]));
   const base = THREE.ShapeUtils.triangulateShape(contour, []);
@@ -3062,7 +3069,7 @@ function agregarCapaElevada(acc, accBorde, anillo, alturaFn, nivel, escalaUv, ma
   const xs = contour.map((p) => p.x);
   const zs = contour.map((p) => p.y);
   const ys = contour.map((p) => alturaFn(p.x, p.y));
-  const tolerancia = Math.min(0.14, nivel * 0.35);
+  const tolerancia = toleranciaPropia || Math.min(0.14, nivel * 0.35);
   const largoLibre2 = (maxArista * 2.4) ** 2;
   const clave = (i, j) => (i < j ? i * 2097152 + j : j * 2097152 + i);
 
@@ -3106,7 +3113,7 @@ function agregarCapaElevada(acc, accBorde, anillo, alturaFn, nivel, escalaUv, ma
   };
 
   const pendientes = tris.map((_, n) => n);
-  let presupuesto = base.length * 16 + 256;
+  let presupuesto = toleranciaPropia ? 6000 : base.length * 16 + 256;
   while (pendientes.length && presupuesto > 0) {
     const n = pendientes.pop();
     const t = tris[n];
@@ -4221,7 +4228,14 @@ export function construirCelda3D(
   const sobreCalzada = (x, z, margen = 0) => rejasVia(x, z, margen);
 
   for (const anillo of datos.w || []) {
-    agregarPoligonoPlano(accAgua, anillo, alturaFn, 0.04, 0.035, 12);
+    agregarCapaElevada(accAgua, null, anillo, alturaFn, NIVEL_AGUA, 0.035, 12, { tolerancia: 0.05 });
+  }
+  // Normales continuas del relieve para que el brillo del agua no marque los triángulos.
+  for (let k = 0; k < accAgua.pos.length; k += 3) {
+    const x = accAgua.pos[k], z = accAgua.pos[k + 2];
+    const gx = (alturaFn(x - 4, z) - alturaFn(x + 4, z)) / 8, gz = (alturaFn(x, z - 4) - alturaFn(x, z + 4)) / 8;
+    const l = Math.hypot(gx, 1, gz);
+    accAgua.norm[k] = gx / l; accAgua.norm[k + 1] = 1 / l; accAgua.norm[k + 2] = gz / l;
   }
   for (const anillo of datos.m || []) {
     agregarPoligonoPlano(accManzana, anillo, alturaFn, 0.05, 0.11, 14);
@@ -5088,6 +5102,7 @@ export function construirCelda3D(
 
   // 4. Vegetación, sitios de repartidores, mobiliario de parques, canchas, señales y alumbrado público
   let domiciliosCelda = [];
+  const morichesCelda = [];
   if (geoFlora) {
     const densUrb = calidad.densidadUrbana ?? 0.8;
     const accEstacion = new AcumuladorMalla(false, true);
@@ -6038,6 +6053,18 @@ export function construirCelda3D(
     }
     montarInstanciado(grupo, geoFlora.troncoPalma, materiales.troncoPalma, posPalmas, calidad.sombras, false);
     montarInstanciado(grupo, geoFlora.copaPalma, materiales.copaPalma, posPalmas, calidad.sombras, false);
+    // Palmas de moriche a lo largo de las riberas de los ríos.
+    const posMoriches = [];
+    for (const [mx, mz, esc] of elegirMoriches(datos.rb?.p, calidad)) {
+      if (sobreCalzada(mx, mz, 3) || sobreEdificio(mx, mz, 3)) continue;
+      if (!estaLejosDeLista(posPalmas, mx, mz, 2.5) || !estaLejosDeLista(posArboles, mx, mz, 2.5)) continue;
+      posMoriches.push({ x: mx, y: sueloEn(mx, mz) - 0.15, z: mz, esc, rot: azarEn(mx, mz) * Math.PI * 2 });
+    }
+    morichesCelda.push(...posMoriches);
+    if (geoFlora.moricheTronco) {
+      montarInstanciado(grupo, geoFlora.moricheTronco, materiales.troncoPalma, posMoriches, calidad.sombras, false);
+      montarInstanciado(grupo, geoFlora.moricheCopa, materiales.copaPalma, posMoriches, calidad.sombras, false);
+    }
 
     // Equipamiento deportivo (Concha Acústica, arcos de microfútbol y tableros de baloncesto) y vallas visibles a media/larga distancia
     montarInstanciado(grupo, geoFlora.escenarioConcha, materiales.mobiliarioColor, posConchas, calidad.sombras, calidad.sombras);
@@ -6145,6 +6172,7 @@ export function construirCelda3D(
     semaforos: semaforosMeta,
     faroles: farolesMeta,
     domicilios: domiciliosCelda,
+    moriches: morichesCelda,
     etiquetas,
     exclusionesCancha: exclusionesConcha,
   };
@@ -6158,6 +6186,8 @@ export function disponerCelda3D(celdaObj) {
   }
   celdaObj.indiceSuelo = null;
   celdaObj.colisiones = null;
+  celdaObj._mallaAgua = undefined;
+  celdaObj._sueloAgua = null;
   celdaObj.grupo.traverse((obj) => {
     if (obj.isInstancedMesh) {
       obj.dispose();

@@ -12,7 +12,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "cartografia": "python3 source/construir.py",
-    "test": "node --test tests/motor.test.js tests/mundo.test.js tests/conduccion.test.js tests/flota.test.js tests/carga.test.js tests/vias.test.js tests/colisiones.test.js"
+    "test": "node --test tests/motor.test.js tests/mundo.test.js tests/conduccion.test.js tests/flota.test.js tests/carga.test.js tests/vias.test.js tests/colisiones.test.js tests/naturaleza.test.js"
   },
   "dependencies": {
     "gsap": "^3.15.1",
