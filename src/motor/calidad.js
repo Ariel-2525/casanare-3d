@@ -23,6 +23,8 @@ export const NIVELES_CALIDAD = {
     maxPeatones: 18,
     maxFauna: 8,
     maxCiclistas: 4,
+    maxBuses: 2,
+    maxEstacionados: 6,
     anisotropia: 2,
   },
   medio: {
@@ -49,6 +51,8 @@ export const NIVELES_CALIDAD = {
     maxPeatones: 30,
     maxFauna: 12,
     maxCiclistas: 8,
+    maxBuses: 4,
+    maxEstacionados: 12,
     anisotropia: 4,
   },
   alto: {
@@ -75,6 +79,8 @@ export const NIVELES_CALIDAD = {
     maxPeatones: 44,
     maxFauna: 18,
     maxCiclistas: 12,
+    maxBuses: 6,
+    maxEstacionados: 18,
     anisotropia: 8,
   },
 };

@@ -103,7 +103,7 @@ test('la camioneta y el deportivo dejan faros en -Z y la cola en +Z', async () =
 });
 
 test('sedán, camioneta procedural, deportivo, moto y furgón tienen faros en -Z', () => {
-  for (const perfil of ['auto', 'camioneta', 'deportivo', 'moto', 'furgon']) {
+  for (const perfil of ['auto', 'camioneta', 'deportivo', 'moto', 'furgon', 'bus']) {
     const geo = crearGeometriaVehiculoProcedural(perfil);
     const zFaros = centroLuces(geo.luces, (r, g, b) => r > 0.75 && g > 0.75 && b > 0.7);
     const zFreno = centroLuces(geo.luces, (r, g, b) => r > 0.7 && g < 0.35 && b < 0.35);

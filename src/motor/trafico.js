@@ -43,6 +43,14 @@ const COLORES_DELIVERY = [
   0x2284e8, // azul mensajería
 ];
 
+const COLORES_BUS = [
+  0xf2f4f6,
+  0xe7eef4,
+  0x2f6fad,
+  0xc23b32,
+  0xf0c14a,
+];
+
 const COLORES_FURGON = [
   0xf4f5f7, // blanco reparto
   0xe9eef2, // gris claro comercial
@@ -637,8 +645,67 @@ function crearGeometriaFurgon() {
   return { carroceria, detalle, luces };
 }
 
+/**
+ * Buseta urbana: carrocería larga, ventanas corridas y letrero de ruta.
+ * Frente y faros en -Z, igual que el resto de la flota.
+ */
+function crearGeometriaBus() {
+  const carroceria = fusionarPartes(
+    [
+      {
+        geo: new THREE.BoxGeometry(2.28, 1.55, 7.4),
+        matriz: new THREE.Matrix4().makeTranslation(0, 1.18, 0.05),
+      },
+      {
+        geo: new THREE.BoxGeometry(2.22, 0.42, 7.15),
+        matriz: new THREE.Matrix4().makeTranslation(0, 2.12, 0.02),
+      },
+    ],
+    false
+  );
+  const det = [
+    {
+      geo: new THREE.BoxGeometry(2.32, 0.72, 5.6),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.78, 0.15),
+      color: 0x152434,
+    },
+    {
+      geo: new THREE.BoxGeometry(2.05, 0.78, 0.12),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.72, -3.62),
+      color: 0x10202c,
+    },
+    {
+      geo: new THREE.BoxGeometry(1.7, 0.28, 0.08),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.28, -3.55),
+      color: 0xf0c14a,
+    },
+    {
+      geo: new THREE.BoxGeometry(2.1, 0.55, 0.1),
+      matriz: new THREE.Matrix4().makeTranslation(0, 1.55, 3.72),
+      color: 0x15202a,
+    },
+  ];
+  agregarRuedasHD(det, 1.02, -2.35, 2.15, 0.42, 0.28, false);
+  const detalle = fusionarPartes(det, true);
+  const luz = [];
+  for (const sx of [-0.78, 0.78]) {
+    luz.push({
+      geo: new THREE.BoxGeometry(0.36, 0.16, 0.1),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.78, -3.68),
+      color: 0xf4f8ff,
+    });
+    luz.push({
+      geo: new THREE.BoxGeometry(0.28, 0.22, 0.1),
+      matriz: new THREE.Matrix4().makeTranslation(sx, 0.92, 3.74),
+      color: 0xff2824,
+    });
+  }
+  return { carroceria, detalle, luces: fusionarPartes(luz, true) };
+}
+
 export function crearGeometriaVehiculoProcedural(perfil) {
   if (perfil === 'moto') return crearGeometriaMotoDelivery();
+  if (perfil === 'bus') return crearGeometriaBus();
   if (perfil === 'furgon') return crearGeometriaFurgon();
   if (perfil === 'camioneta') return crearGeometriaCamioneta();
   if (perfil === 'deportivo') return crearGeometriaDeportivo();
@@ -741,6 +808,7 @@ export class SistemaTrafico {
       crearGeometriaDeportivo(),
       crearGeometriaMotoDelivery(),
       crearGeometriaFurgon(),
+      crearGeometriaBus(),
     ];
 
     // Sombra de contacto bajo cada vehículo para que ninguno parezca flotar
@@ -933,6 +1001,7 @@ export class SistemaTrafico {
     this._centroRedCx = cx;
     this._centroRedCz = cz;
     this._versionRed = this.mundo.versionCeldas;
+    this._cuposBus = 0;
 
     const celdas = [];
     for (let dx = -2; dx <= 2; dx++) {
@@ -955,12 +1024,12 @@ export class SistemaTrafico {
       const cIda = {
         id: this.carriles.length, nodoIni: na, nodoFin: nb,
         x0: ax + rx, z0: az + rz, x1: bx + rx, z1: bz + rz,
-        ux, uz, largo, velMax: velBase, ancho,
+        ux, uz, largo, velMax: velBase, ancho, tipo: s.tipo,
       };
       const cVuelta = {
         id: this.carriles.length + 1, nodoIni: nb, nodoFin: na,
         x0: bx - rx, z0: bz - rz, x1: ax - rx, z1: az - rz,
-        ux: -ux, uz: -uz, largo, velMax: velBase, ancho,
+        ux: -ux, uz: -uz, largo, velMax: velBase, ancho, tipo: s.tipo,
       };
       for (const c of [cIda, cVuelta]) {
         this.carriles.push(c);
@@ -1007,8 +1076,6 @@ export class SistemaTrafico {
 
   _crearVehiculoEnRed(focoX, focoZ, inicial = false) {
     if (this.carriles.length === 0) return null;
-    const minD2 = inicial ? 14 * 14 : 44 * 44;
-    const maxD2 = 260 * 260;
 
     if (!this._carrilesCercanos || Math.hypot(focoX - this._cxCerc, focoZ - this._czCerc) > 40) {
       this._cxCerc = focoX;
@@ -1024,6 +1091,22 @@ export class SistemaTrafico {
     const candidatos = this._carrilesCercanos;
     if (candidatos.length === 0) return null;
 
+    const buses = this.vehiculos.reduce((n, v) => n + (v.tipo === 5 ? 1 : 0), 0);
+    const faltaBus = buses === 0 && (this.calidad.maxBuses ?? 3) > 0;
+    const viasBus = faltaBus
+      ? candidatos.filter((c) => c.tipo === 'primaria' || c.tipo === 'secundaria')
+      : null;
+
+    // Primero intenta una vía de buseta. Si esa vía no deja un hueco libre,
+    // el resto de la flota sigue saliendo por cualquier carril cercano.
+    const elegido = this._intentarVehiculoEnCarriles(viasBus && viasBus.length ? viasBus : candidatos, focoX, focoZ, inicial, buses);
+    if (elegido || !viasBus || viasBus.length === 0) return elegido;
+    return this._intentarVehiculoEnCarriles(candidatos, focoX, focoZ, inicial, buses);
+  }
+
+  _intentarVehiculoEnCarriles(candidatos, focoX, focoZ, inicial, buses) {
+    const minD2 = inicial ? 14 * 14 : 44 * 44;
+    const maxD2 = 260 * 260;
     for (let intento = 0; intento < 18; intento++) {
       const carril = candidatos[Math.floor(this._rand() * candidatos.length)];
       if (carril.largo < 7) continue;
@@ -1061,10 +1144,17 @@ export class SistemaTrafico {
         tipo = 4; paleta = COLORES_FURGON; radio = 2.05;
       }
 
+      const viaBus = carril.tipo === 'primaria' || carril.tipo === 'secundaria';
+      if (viaBus && buses < (this.calidad.maxBuses ?? 3) && (buses === 0 || this._rand() < 0.34)) {
+        tipo = 5;
+        paleta = COLORES_BUS;
+        radio = 2.7;
+      }
+
       const color = paleta[Math.floor(this._rand() * paleta.length)];
       const yaw = Math.atan2(-carril.ux, -carril.uz);
       const y = this.mundo.alturaTerreno(x, z);
-      const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo === 4 ? 0.86 : 1.0;
+      const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo === 5 ? 0.78 : tipo === 4 ? 0.86 : 1.0;
 
       return {
         tipo,
@@ -1099,6 +1189,9 @@ export class SistemaTrafico {
     }
     if (v.tipo === 3) {
       return { nombre: 'Moto Express', perfil: 'moto', velMax: 23.0, esTaxi: false };
+    }
+    if (v.tipo === 5) {
+      return { nombre: 'Buseta Urbana', perfil: 'bus', velMax: 16.5, esTaxi: false };
     }
     return { nombre: 'Furgón Urbano', perfil: 'furgon', velMax: 18.0, esTaxi: false };
   }
@@ -1193,6 +1286,20 @@ export class SistemaTrafico {
       if (!nv) break;
       this.vehiculos.push(nv);
       creados++;
+    }
+
+    // Si la flota se llenó antes de encontrar una vía de buseta, se libera un cupo
+    // para que el siguiente cuadro pueda colocar al menos una.
+    const topeBuses = this.calidad.maxBuses ?? 3;
+    if (
+      topeBuses > 0 &&
+      this.vehiculos.length >= this.objetivoActivos &&
+      this.vehiculos.every((v) => v.tipo !== 5) &&
+      this.carriles.some((c) => c.tipo === 'primaria' || c.tipo === 'secundaria') &&
+      (this._cuposBus || 0) < 6
+    ) {
+      this.vehiculos.pop();
+      this._cuposBus = (this._cuposBus || 0) + 1;
     }
 
     const maxDespawn2 = 305 * 305;
@@ -1368,8 +1475,8 @@ export class SistemaTrafico {
     let nSombra = 0;
     for (let i = 0; i < this.vehiculos.length && nSombra < this.capacidadMax * 5; i++) {
       const v = this.vehiculos[i];
-      const largo = v.tipo === 3 ? 1.1 : v.tipo === 4 ? 2.7 : 2.25;
-      const ancho = v.tipo === 3 ? 0.5 : 1.0;
+      const largo = v.tipo === 3 ? 1.1 : v.tipo === 5 ? 3.8 : v.tipo === 4 ? 2.7 : 2.25;
+      const ancho = v.tipo === 3 ? 0.5 : v.tipo === 5 ? 1.15 : 1.0;
       _pos.set(v.x, v.y + 0.028, v.z);
       _euler.set(0, v.yaw, 0);
       _quat.setFromEuler(_euler);

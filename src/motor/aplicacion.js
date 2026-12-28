@@ -29,6 +29,8 @@ import { MonitorRendimiento, detectarCapacidadesGPU } from './rendimiento.js';
 import { SistemaSonido } from './sonido.js';
 import { crearBancoTexturas, disponerBancoTexturas } from './texturas.js';
 import { SistemaTrafico } from './trafico.js';
+import { SistemaCiclistas } from './ciclistas.js';
+import { SistemaEstacionados } from './estacionados.js';
 import { avanzarVehiculo, frenteVehiculo, yawTrasGiro } from './conduccion.js';
 
 const ARRIBA = new THREE.Vector3(0, 1, 0);
@@ -318,6 +320,18 @@ export class AplicacionCasanare {
       this.calidad,
       this.entornoRT?.texture || null
     );
+    this.ciclistas = new SistemaCiclistas(
+      this.escena,
+      this.mundo,
+      this.calidad,
+      this.entornoRT?.texture || null
+    );
+    this.estacionados = new SistemaEstacionados(
+      this.escena,
+      this.mundo,
+      this.calidad,
+      this.entornoRT?.texture || null
+    );
     this.fauna = new SistemaFauna(
       this.escena,
       this.mundo,
@@ -464,6 +478,8 @@ export class AplicacionCasanare {
     if (this.personajes) this.personajes.establecerEntorno(this.entornoRT.texture);
     if (this.trafico) this.trafico.establecerEntorno(this.entornoRT.texture);
     if (this.peatones) this.peatones.establecerEntorno(this.entornoRT.texture);
+    if (this.ciclistas) this.ciclistas.establecerEntorno(this.entornoRT.texture);
+    if (this.estacionados) this.estacionados.establecerEntorno(this.entornoRT.texture);
     if (this.fauna) this.fauna.establecerEntorno(this.entornoRT.texture);
   }
 
@@ -812,6 +828,8 @@ export class AplicacionCasanare {
     }
     if (this.trafico) this.trafico.cambiarCalidad(this.calidad);
     if (this.peatones) this.peatones.cambiarCalidad(this.calidad);
+    if (this.ciclistas) this.ciclistas.cambiarCalidad(this.calidad);
+    if (this.estacionados) this.estacionados.cambiarCalidad(this.calidad);
     if (this.fauna) this.fauna.cambiarCalidad(this.calidad);
     this.mundo.cambiarCalidad(this.calidad);
     if (this.manifest) {
@@ -1104,6 +1122,8 @@ export class AplicacionCasanare {
       this.ciudadActual = ciudadId;
       if (this.trafico) this.trafico.reiniciar();
       if (this.peatones) this.peatones.reiniciar();
+      if (this.ciclistas) this.ciclistas.reiniciar();
+      if (this.estacionados) this.estacionados.reiniciar();
       if (this.fauna) this.fauna.reiniciar();
       this.mundo.configurarMunicipio(manifest);
       this.mundo.establecerAmbienteLuz(this.ambiente);
@@ -2146,7 +2166,7 @@ export class AplicacionCasanare {
       this.jugador.velocidadActual = v;
 
       // Dirección suavizada con autocentrado natural y curva dependiente de la velocidad
-      const tasaDir = Math.abs(inp.derecha) > Math.abs(this.jugador.anguloDireccion) ? 13.5 : 24;
+      const tasaDir = Math.abs(inp.derecha) > Math.abs(this.jugador.anguloDireccion) ? 22 : 34;
       this.jugador.anguloDireccion = THREE.MathUtils.lerp(
         this.jugador.anguloDireccion,
         inp.derecha,
@@ -2163,7 +2183,7 @@ export class AplicacionCasanare {
       const factorAltaVel = esAuto
         ? 1.0 / (1.0 + Math.pow(velAbs / 22.0, 1.25))
         : 1.0 / (1.0 + Math.pow(velAbs / 16.0, 1.15));
-      const velGiro = (esAuto ? 1.85 : 1.95) * factorArranque * factorAltaVel;
+      const velGiro = (esAuto ? 2.55 : 2.4) * factorArranque * factorAltaVel;
       this.jugador.yaw = yawTrasGiro(
         this.jugador.yaw,
         this.jugador.anguloDireccion,
@@ -2190,6 +2210,13 @@ export class AplicacionCasanare {
         if (Math.hypot(ev.x - nuevo.x, ev.z - nuevo.z) > 0.02) {
           this.jugador.velocidadActual *= 0.65;
           nuevo = this.mundo.resolverColision2D(ev.x, ev.z, radio);
+        }
+      }
+      if (this.estacionados) {
+        const ep = this.estacionados.resolverColisionJugador(nuevo.x, nuevo.z, radio);
+        if (Math.hypot(ep.x - nuevo.x, ep.z - nuevo.z) > 0.02) {
+          this.jugador.velocidadActual *= 0.55;
+          nuevo = this.mundo.resolverColision2D(ep.x, ep.z, radio);
         }
       }
       this.jugador.x = nuevo.x;
@@ -2599,6 +2626,8 @@ export class AplicacionCasanare {
       if (this.peatones) {
         this.peatones.actualizar(dt, foco.x, foco.z, jugadorSuelo, altCam);
       }
+      if (this.ciclistas) this.ciclistas.actualizar(dt, foco.x, foco.z);
+      if (this.estacionados) this.estacionados.actualizar(foco.x, foco.z);
       if (this.fauna) {
         this.fauna.actualizar(dt, foco.x, foco.z, jugadorSuelo, altCam);
       }
@@ -2673,6 +2702,8 @@ export class AplicacionCasanare {
     if (this.entrada) this.entrada.disponer();
     if (this.trafico) this.trafico.disponer();
     if (this.peatones) this.peatones.disponer();
+    if (this.ciclistas) this.ciclistas.disponer();
+    if (this.estacionados) this.estacionados.disponer();
     if (this.fauna) this.fauna.disponer();
     if (this.mundo) this.mundo.disponer();
     if (this.personajes) this.personajes.disponer();

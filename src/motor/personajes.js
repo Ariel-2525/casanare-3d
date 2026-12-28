@@ -449,6 +449,7 @@ function crearSparkGT(texSombra) {
 
   const resolverClave = (estilo) => {
     if (estilo.perfil === 'moto') return 'proc_moto';
+    if (estilo.perfil === 'bus') return 'proc_bus';
     if (estilo.perfil === 'furgon') return 'proc_furgon';
     if (estilo.perfil === 'camioneta') return 'auto_camioneta';
     return 'auto_deportivo';
@@ -462,7 +463,8 @@ function crearSparkGT(texSombra) {
     letreroTaxi.position.set(0, inst.alturaTechoTaxi, 0.12);
     const moto = inst.clave === 'proc_moto';
     const camioneta = inst.clave === 'auto_camioneta';
-    sombra.scale.set(moto ? 0.45 : camioneta ? 1.18 : 1.02, 1, moto ? 0.55 : camioneta ? 1.22 : 1.05);
+    const bus = inst.clave === 'proc_bus';
+    sombra.scale.set(moto ? 0.45 : bus ? 1.28 : camioneta ? 1.18 : 1.02, 1, moto ? 0.55 : bus ? 1.85 : camioneta ? 1.22 : 1.05);
     haces[0].position.x = moto ? 0 : -0.56;
     haces[1].userData.oculta = moto;
     haces[1].visible = !moto && mHazLuz.opacity > 0;
@@ -615,6 +617,16 @@ function crearAvioneta() {
   cabina.scale.set(0.94, 0.72, 1.95);
   cabina.position.set(0, 1.38, -0.45);
   fuselajeGrupo.add(cabina);
+  // Ventanillas laterales de cabina ejecutiva, con marco oscuro
+  for (const s of [-1, 1]) {
+    for (const z of [-0.85, -0.28, 0.28]) {
+      const marco = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.42), mMetal);
+      marco.position.set(s * 0.58, 1.28, z);
+      const vidrio = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.34), mCabina);
+      vidrio.position.set(s * 0.61, 1.28, z);
+      fuselajeGrupo.add(marco, vidrio);
+    }
+  }
 
   // Ala alta con perfil aerodinámico (NACA cambered airfoil) y winglets
   const perfilAla = new THREE.Shape();

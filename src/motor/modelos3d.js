@@ -204,9 +204,9 @@ export function fusionarMallasEsqueleto(escena) {
         sIdx[k * 4 + c] = remap[SI.getComponent(i, c)] ?? 0;
         sW[k * 4 + c] = SW.getComponent(i, c);
       }
-      // Las manos del llanero vienen con el material de la camisa: se pasan a piel
+      // Las manos vienen pintadas como tela o guante: los vértices de la mano pasan a piel.
       let ranuraVert = r;
-      if (nombre === 'brown' && ranuraPiel >= 0) {
+      if (ranuraPiel >= 0 && nombre !== 'skin') {
         let mejor = 0;
         for (let c = 1; c < 4; c++) if (sW[k * 4 + c] > sW[k * 4 + mejor]) mejor = c;
         if (huesosMano.has(sIdx[k * 4 + mejor])) ranuraVert = ranuraPiel;
@@ -717,7 +717,8 @@ export function instanciarModeloAnimado(plantilla, opciones = {}) {
         // Esfera amplia centrada en la cadera: la pose animada nunca la desborda, así el
         // peatón no desaparece al acercarse la cámara ni parpadea en el borde de la vista.
         obj.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9 / Math.max(0.01, esc), 0), 2.4 / Math.max(0.01, esc));
-        obj.frustumCulled = true;
+        // La esfera del esqueleto no sigue la pose: el recorte por frustum hacía desaparecer al peatón al acercarse.
+        obj.frustumCulled = false;
       }
     if (plantilla.ranuras && obj.isSkinnedMesh) {
       const paleta = plantilla.ranuras.map((rn) =>
