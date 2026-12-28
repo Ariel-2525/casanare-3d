@@ -90,7 +90,8 @@ export function esDispositivoMovil() {
   const punteroGrueso =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(pointer: coarse)').matches;
-  return punteroGrueso || window.innerWidth < 820;
+  const tactil = (navigator.maxTouchPoints || 0) > 0;
+  return punteroGrueso || tactil || window.innerWidth < 820;
 }
 
 const CLAVE_CALIDAD = 'casanare3d.calidad';
@@ -125,19 +126,8 @@ export function obtenerCalidad(id) {
 export function resolverCalidad(id, esMovil = false) {
   const base = obtenerCalidad(id);
   if (!esMovil || base.id !== 'alto') return { ...base, esMovil: Boolean(esMovil) };
-  return {
-    ...base,
-    esMovil: true,
-    pixelRatio: 1.15,
-    sombras: false,
-    tamanoMapaSombras: 1024,
-    radioSombra: 70,
-    maxVehiculos: 28,
-    maxPeatones: 24,
-    maxEstacionados: 10,
-    maxBuses: 3,
-    anisotropia: 4,
-  };
+  // En el teléfono Alto usa el presupuesto de Medio: es la calidad que realmente corre.
+  return { ...NIVELES_CALIDAD.medio, esMovil: true, limitadaDesde: 'alto' };
 }
 
 export function limiteCacheCeldas(calidad) {

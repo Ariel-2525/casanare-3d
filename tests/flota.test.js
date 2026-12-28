@@ -57,8 +57,9 @@ test('la flota cercana queda entre 6k y 10k tris, la moto entre 4k y 8k, y un so
 test('Alto usa radio 3 y en el teléfono queda limitado', () => {
   assert.equal(resolverCalidad('alto', false).radio, 3);
   const movil = resolverCalidad('alto', true);
+  assert.equal(movil.id, 'medio');
   assert.equal(movil.radio, 3);
-  assert.equal(movil.sombras, false);
+  assert.equal(movil.limitadaDesde, 'alto');
   assert.ok(movil.maxVehiculos < resolverCalidad('alto', false).maxVehiculos);
   assert.equal(limiteCacheCeldas({ radio: 3 }), 81);
 });

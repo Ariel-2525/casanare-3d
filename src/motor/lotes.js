@@ -40,9 +40,9 @@ export class LotesInstanciados {
   finalizar() {
     for (const [clave, l] of this.lotes) {
       if (l.n === 0 && l.malla) {
-        this.grupo.remove(l.malla);
-        l.malla.dispose();
-        this.lotes.delete(clave);
+        // Dejar el lote vacío montado evita el parpadeo al volver a aparecer.
+        l.malla.count = 0;
+        l.malla.visible = false;
         continue;
       }
       if (l.recrear) {
@@ -298,12 +298,18 @@ export class BloquesEstaticos {
           pendiente = true;
           continue;
         }
+        // Conservar la malla anterior hasta tener la nueva, para que el bloque no parpadee.
+        const anterior = b[modo];
+        const nuevo = modo === 'cerca' ? this._construirCerca(b) : this._construirLejos(b);
+        b[modo] = nuevo;
+        this.grupo.add(nuevo);
+        if (anterior) this._liberarGrupo(anterior);
         if (b.sucio) {
-          this._liberar(b);
+          const otroSucio = modo === 'cerca' ? 'lejos' : 'cerca';
+          if (b[otroSucio] && b[otroSucio] !== anterior) this._liberarGrupo(b[otroSucio]);
+          if (b[otroSucio] !== anterior) b[otroSucio] = null;
           b.sucio = false;
         }
-        b[modo] = modo === 'cerca' ? this._construirCerca(b) : this._construirLejos(b);
-        this.grupo.add(b[modo]);
       }
       const otro = modo === 'cerca' ? 'lejos' : 'cerca';
       b[modo].visible = true;

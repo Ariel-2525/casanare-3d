@@ -347,10 +347,12 @@ function crearAnimadorEsqueletoHumano(clon) {
     'UpperArmL',
     'LowerArmL',
     'HandL',
+    'Index2L', 'Middle2L', 'Ring2L', 'Pinky2L', 'Thumb2L',
     'ShoulderR',
     'UpperArmR',
     'LowerArmR',
     'HandR',
+    'Index2R', 'Middle2R', 'Ring2R', 'Pinky2R', 'Thumb2R',
     'UpperLegL',
     'LowerLegL',
     'FootL',
@@ -481,7 +483,7 @@ function crearAnimadorEsqueletoHumano(clon) {
     const mov = Math.min(1, pesoWalk + pesoRun);
     const idleW = Math.max(0, 1 - mov - pesoSit - pesoDrive);
     const freq = (pesoRun > 0.35 ? 10.2 : 6.6) * Math.max(0.5, timeScale);
-    fase += d * (mov > 0.03 ? freq : 1.6);
+    fase += d * (mov > 0.03 ? freq * 0.92 : 1.45);
 
     const c = Math.cos(fase);
     const s = Math.sin(fase);
@@ -622,7 +624,7 @@ function crearAnimadorEsqueletoHumano(clon) {
       aplicar('LowerArmL', -0.22, -0.14, 0);
       aplicar('LowerArmR', -0.22, 0.14, 0);
     } else {
-      const ampBrazo = (0.42 * pesoWalk + 0.82 * pesoRun) * (1 - pesoCarry * 0.8);
+      const ampBrazo = (0.34 * pesoWalk + 0.7 * pesoRun) * (1 - pesoCarry * 0.8);
       const bajarBrazo = 1.35 - 0.14 * pesoRun - 0.03 * idleW;
       // Oposición natural a las piernas (cuando pierna L avanza c>0, brazo R avanza rx<0 y brazo L retrocede rx>0)
       const cArm = Math.cos(fase - 0.12);
@@ -649,6 +651,16 @@ function crearAnimadorEsqueletoHumano(clon) {
       aplicar('LowerArmR', codoR, 0.08 * mov, 0);
       aplicar('HandL', -0.08 * mov, 0, -0.06 * idleW);
       aplicar('HandR', -0.08 * mov, 0, 0.06 * idleW);
+      // Manos abiertas y relajadas: los dedos no quedan en puño ni rígidos.
+      const abrir = 0.18 + 0.06 * mov;
+      for (const lado of ['L', 'R']) {
+        const signo = lado === 'L' ? 1 : -1;
+        aplicar(`Index2${lado}`, abrir, 0, 0.04 * signo);
+        aplicar(`Middle2${lado}`, abrir * 1.05, 0, 0);
+        aplicar(`Ring2${lado}`, abrir * 0.95, 0, -0.03 * signo);
+        aplicar(`Pinky2${lado}`, abrir * 0.85, 0, -0.06 * signo);
+        aplicar(`Thumb2${lado}`, 0.12, 0.18 * signo, 0.1 * signo);
+      }
     }
   };
 

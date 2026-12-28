@@ -809,6 +809,12 @@ export class SistemaTrafico {
       crearGeometriaMotoDelivery(),
       crearGeometriaFurgon(),
       crearGeometriaBus(),
+      crearGeometriaBus(),
+      crearGeometriaFurgon(),
+      crearGeometriaFurgon(),
+      crearGeometriaFurgon(),
+      crearGeometriaCamioneta(),
+      crearGeometriaCamioneta(),
     ];
 
     // Sombra de contacto bajo cada vehículo para que ninguno parezca flotar
@@ -900,6 +906,13 @@ export class SistemaTrafico {
       [2, 'coupe'],
       [3, 'moto'],
       [4, 'furgon'],
+      [5, 'bus'],
+      [6, 'buseta'],
+      [7, 'camion'],
+      [8, 'caja'],
+      [9, 'cisterna'],
+      [10, 'plataformaBaja'],
+      [11, 'plataformaAlta'],
     ];
     for (const [idx, clave] of mapa) {
       Promise.all([cargarNivelFlota(clave, 'cerca'), cargarNivelFlota(clave, 'lejos')])
@@ -1104,7 +1117,7 @@ export class SistemaTrafico {
     const candidatos = this._carrilesCercanos;
     if (candidatos.length === 0) return null;
 
-    const buses = this.vehiculos.reduce((n, v) => n + (v.tipo === 5 ? 1 : 0), 0);
+    const buses = this.vehiculos.reduce((n, v) => n + (v.tipo === 5 || v.tipo === 6 ? 1 : 0), 0);
     const faltaBus = buses === 0 && (this.calidad.maxBuses ?? 3) > 0;
     const viasBus = faltaBus
       ? candidatos.filter((c) => c.tipo === 'primaria' || c.tipo === 'secundaria')
@@ -1159,15 +1172,20 @@ export class SistemaTrafico {
 
       const viaBus = carril.tipo === 'primaria' || carril.tipo === 'secundaria';
       if (viaBus && buses < (this.calidad.maxBuses ?? 3) && (buses === 0 || this._rand() < 0.34)) {
-        tipo = 5;
+        tipo = this._rand() < 0.45 ? 6 : 5;
         paleta = COLORES_BUS;
-        radio = 2.7;
+        radio = tipo === 6 ? 2.35 : 2.85;
+      } else if (viaBus && this._rand() < (this.calidad.esMovil ? 0.08 : 0.16)) {
+        const carga = this._rand();
+        tipo = carga < 0.28 ? 7 : carga < 0.5 ? 8 : carga < 0.68 ? 9 : carga < 0.84 ? 10 : 11;
+        paleta = COLORES_CAMIONETA;
+        radio = tipo >= 10 ? 2.3 : 2.6;
       }
 
       const color = paleta[Math.floor(this._rand() * paleta.length)];
       const yaw = Math.atan2(-carril.ux, -carril.uz);
       const y = this.mundo.alturaTerreno(x, z);
-      const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo === 5 ? 0.78 : tipo === 4 ? 0.86 : 1.0;
+      const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo >= 5 ? 0.76 : tipo === 4 ? 0.86 : 1.0;
 
       return {
         tipo,
@@ -1203,9 +1221,13 @@ export class SistemaTrafico {
     if (v.tipo === 3) {
       return { nombre: 'Moto Express', perfil: 'moto', velMax: 23.0, esTaxi: false };
     }
-    if (v.tipo === 5) {
-      return { nombre: 'Buseta Urbana', perfil: 'bus', velMax: 16.5, esTaxi: false };
-    }
+    if (v.tipo === 5) return { nombre: 'Bus Urbano', perfil: 'bus', velMax: 15.5, esTaxi: false };
+    if (v.tipo === 6) return { nombre: 'Buseta Urbana', perfil: 'bus', velMax: 16.5, esTaxi: false };
+    if (v.tipo === 7) return { nombre: 'Camión', perfil: 'furgon', velMax: 15.0, esTaxi: false };
+    if (v.tipo === 8) return { nombre: 'Camión de Caja', perfil: 'furgon', velMax: 15.5, esTaxi: false };
+    if (v.tipo === 9) return { nombre: 'Carrotanque', perfil: 'furgon', velMax: 14.5, esTaxi: false };
+    if (v.tipo === 10) return { nombre: 'Plataforma Baja', perfil: 'camioneta', velMax: 16.0, esTaxi: false };
+    if (v.tipo === 11) return { nombre: 'Plataforma Alta', perfil: 'camioneta', velMax: 15.5, esTaxi: false };
     return { nombre: 'Furgón Urbano', perfil: 'furgon', velMax: 18.0, esTaxi: false };
   }
 
@@ -1311,7 +1333,7 @@ export class SistemaTrafico {
     if (
       topeBuses > 0 &&
       this.vehiculos.length >= this.objetivoActivos &&
-      this.vehiculos.every((v) => v.tipo !== 5) &&
+      this.vehiculos.every((v) => v.tipo !== 5 && v.tipo !== 6) &&
       this.carriles.some((c) => c.tipo === 'primaria' || c.tipo === 'secundaria') &&
       (this._cuposBus || 0) < 6
     ) {
@@ -1521,8 +1543,8 @@ export class SistemaTrafico {
     let nSombra = 0;
     for (let i = 0; i < this.vehiculos.length && nSombra < this.capacidadMax * 5; i++) {
       const v = this.vehiculos[i];
-      const largo = v.tipo === 3 ? 1.1 : v.tipo === 5 ? 3.8 : v.tipo === 4 ? 2.7 : 2.25;
-      const ancho = v.tipo === 3 ? 0.5 : v.tipo === 5 ? 1.15 : 1.0;
+      const largo = v.tipo === 3 ? 1.1 : v.tipo === 5 ? 5.4 : v.tipo === 6 ? 4.1 : v.tipo >= 7 ? 4.4 : v.tipo === 4 ? 2.7 : 2.25;
+      const ancho = v.tipo === 3 ? 0.5 : v.tipo >= 5 ? 1.2 : 1.0;
       _pos.set(v.x, v.y + 0.028, v.z);
       _euler.set(0, v.yaw, 0);
       _quat.setFromEuler(_euler);

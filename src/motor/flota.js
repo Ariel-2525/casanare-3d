@@ -13,6 +13,13 @@ export const CATALOGO_FLOTA = {
   coupe: { cerca: './modelos/flota_coupe.glb', lejos: './modelos/flota_coupe_lejano.glb' },
   furgon: { cerca: './modelos/flota_furgon.glb', lejos: './modelos/flota_furgon_lejano.glb' },
   moto: { cerca: './modelos/flota_moto.glb', lejos: './modelos/flota_moto_lejano.glb' },
+  bus: { cerca: './modelos/flota_bus.glb', lejos: './modelos/flota_bus_lejano.glb' },
+  buseta: { cerca: './modelos/flota_buseta.glb', lejos: './modelos/flota_buseta_lejano.glb' },
+  camion: { cerca: './modelos/flota_camion.glb', lejos: './modelos/flota_camion_lejano.glb' },
+  caja: { cerca: './modelos/flota_camion_caja.glb', lejos: './modelos/flota_camion_caja_lejano.glb' },
+  cisterna: { cerca: './modelos/flota_cisterna.glb', lejos: './modelos/flota_cisterna_lejano.glb' },
+  plataformaBaja: { cerca: './modelos/flota_plataforma_baja.glb', lejos: './modelos/flota_plataforma_baja_lejano.glb' },
+  plataformaAlta: { cerca: './modelos/flota_plataforma_alta.glb', lejos: './modelos/flota_plataforma_alta_lejano.glb' },
 };
 
 const loader = new GLTFLoader();
@@ -38,12 +45,41 @@ function leerGeometria(gltf) {
       geo.setAttribute(nombre, new THREE.BufferAttribute(plano, 3));
     }
     geo.applyMatrix4(o.matrixWorld);
+    const color = geo.attributes.color;
+    if (color && (color.normalized || !(color.array instanceof Float32Array))) {
+      const plano = new Float32Array(color.count * 3);
+      for (let i = 0; i < color.count; i++) {
+        plano[i * 3] = color.getX(i);
+        plano[i * 3 + 1] = color.getY(i);
+        plano[i * 3 + 2] = color.getZ(i);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(plano, 3));
+    }
   });
   if (!geo) throw new Error('GLB de flota sin malla');
   if (!geo.attributes._mascara && geo.attributes._MASCARA) {
     geo.setAttribute('_mascara', geo.attributes._MASCARA);
   }
+  const mascara = geo.attributes._mascara;
+  if (mascara && !(mascara.array instanceof Float32Array)) {
+    const plano = new Float32Array(mascara.count);
+    for (let i = 0; i < mascara.count; i++) plano[i] = mascara.getX(i);
+    geo.setAttribute('_mascara', new THREE.BufferAttribute(plano, 1));
+  }
   geo.computeBoundingBox();
+  const caja = geo.boundingBox;
+  const largo = Math.max(0.01, caja.max.z - caja.min.z);
+  const mascaraLuces = geo.attributes._mascara;
+  if (mascaraLuces) {
+    const pos = geo.attributes.position;
+    for (let i = 0; i < mascara.count; i++) {
+      const z = pos.getZ(i);
+      const m = mascaraLuces.getX(i);
+      if (m > 1.5 && m < 2.5 && z > caja.min.z + largo * 0.32) mascaraLuces.setX(i, 0);
+      if (m > 2.5 && z < caja.max.z - largo * 0.32) mascaraLuces.setX(i, 0);
+    }
+    mascaraLuces.needsUpdate = true;
+  }
   geo.computeBoundingSphere();
   return geo;
 }
@@ -83,7 +119,6 @@ export function crearMaterialFlota(envMap = null) {
         vFreno = aFreno;
         #ifdef USE_INSTANCING_COLOR
           vPintura = instanceColor;
-          vColor = vec3(1.0);
         #else
           vPintura = vec3(1.0);
         #endif`);
@@ -93,6 +128,8 @@ export function crearMaterialFlota(envMap = null) {
         if (vMascara > 0.5 && vMascara < 1.5) {
           float brillo = clamp(dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11)) * 1.8, 0.55, 1.2);
           diffuseColor.rgb = vPintura * brillo;
+        } else if (vMascara < 0.5 && diffuseColor.r > 0.92 && diffuseColor.g > 0.92 && diffuseColor.b > 0.92) {
+          diffuseColor.rgb = vec3(0.08, 0.09, 0.10);
         }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (vMascara > 2.5) {
