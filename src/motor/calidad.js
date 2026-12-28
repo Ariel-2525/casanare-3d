@@ -62,7 +62,7 @@ export const NIVELES_CALIDAD = {
     sombras: true,
     tamanoMapaSombras: 2048,
     radioSombra: 120,
-    radio: 4,
+    radio: 3,
     radioDetalleCeldas: 1.2,
     distCerca: 520,
     distArboles: 230,
@@ -119,6 +119,30 @@ export function calidadInicial() {
 
 export function obtenerCalidad(id) {
   return NIVELES_CALIDAD[id] || NIVELES_CALIDAD.medio;
+}
+
+/** En el teléfono, Alto no usa el presupuesto de escritorio. */
+export function resolverCalidad(id, esMovil = false) {
+  const base = obtenerCalidad(id);
+  if (!esMovil || base.id !== 'alto') return { ...base, esMovil: Boolean(esMovil) };
+  return {
+    ...base,
+    esMovil: true,
+    pixelRatio: 1.15,
+    sombras: false,
+    tamanoMapaSombras: 1024,
+    radioSombra: 70,
+    maxVehiculos: 28,
+    maxPeatones: 24,
+    maxEstacionados: 10,
+    maxBuses: 3,
+    anisotropia: 4,
+  };
+}
+
+export function limiteCacheCeldas(calidad) {
+  const lado = 2 * ((calidad?.radio ?? 3) + 1) + 1;
+  return lado * lado;
 }
 
 export function obtenerNiebla(calidad, vistaElevada, colorAereo = 0xd2e4e8, colorSuelo = 0xdfeadb) {

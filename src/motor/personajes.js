@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import { fusionarJerarquia } from './fusion.js';
 import { crearGeometriaVehiculoProcedural } from './trafico.js';
+import { cargarNivelFlota, crearMaterialFlota } from './flota.js';
 import {
   cargarPlantillaModelo,
   instanciarModeloAnimado,
@@ -433,7 +434,7 @@ function crearSparkGT(texSombra) {
       raiz.add(m);
     }
     g.carroceria.computeBoundingBox();
-    return {
+    const inst = {
       raiz,
       clave: `proc_${perfil}`,
       alturaTechoTaxi: g.carroceria.boundingBox.max.y + 0.06,
@@ -445,6 +446,27 @@ function crearSparkGT(texSombra) {
       },
       disponer: () => { Object.values(g).forEach((x) => x.dispose()); [mPint, mDet, mLuz].forEach((x) => x.dispose()); },
     };
+    if (perfil === 'moto') {
+      const mat = crearMaterialFlota(envMapActual);
+      cargarNivelFlota('moto', 'cerca').then((geo) => {
+        if (!vivo) return;
+        const copia = geo.clone();
+        if (!copia.attributes.aFreno) copia.setAttribute('aFreno', new THREE.BufferAttribute(new Float32Array(copia.attributes.position.count), 1));
+        raiz.clear();
+        const malla = new THREE.Mesh(copia, mat);
+        malla.castShadow = true;
+        raiz.add(malla);
+        inst.alturaTechoTaxi = 1.45;
+        inst.aplicarColor = () => {};
+        inst.establecerEntorno = (env) => { mat.envMap = env; mat.needsUpdate = true; };
+        inst.establecerLuces = (n, frenando) => {
+          mat.userData.uNoche.value = n;
+          const freno = copia.attributes.aFreno;
+          if (freno) { freno.array.fill(frenando ? 1 : 0); freno.needsUpdate = true; }
+        };
+      }).catch(() => {});
+    }
+    return inst;
   };
 
   const resolverClave = (estilo) => {

@@ -1186,40 +1186,7 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0x162534,
     },
   ];
-  // 2 motos de domicilios estacionadas listas en la bahía (naranja y verde)
-  for (const [mx, colCaja] of [[0.18, 0xff5e1a], [1.26, 0x18b360]]) {
-    for (const wz of [-0.52, 0.48]) {
-      const gr = new THREE.CylinderGeometry(0.24, 0.24, 0.12, 6);
-      gr.rotateZ(Math.PI * 0.5);
-      domPartes.push({
-        geo: gr,
-        matriz: new THREE.Matrix4().makeTranslation(mx, 0.26, wz),
-        color: 0x181c20,
-      });
-    }
-    domPartes.push(
-      {
-        geo: new THREE.BoxGeometry(0.32, 0.36, 0.96),
-        matriz: new THREE.Matrix4().makeTranslation(mx, 0.60, 0.02),
-        color: 0x2a313a,
-      },
-      {
-        geo: new THREE.BoxGeometry(0.50, 0.46, 0.48),
-        matriz: new THREE.Matrix4().makeTranslation(mx, 0.98, 0.44),
-        color: colCaja,
-      },
-      {
-        geo: new THREE.BoxGeometry(0.52, 0.07, 0.50),
-        matriz: new THREE.Matrix4().makeTranslation(mx, 0.98, 0.44),
-        color: 0xf4f6f8,
-      },
-      {
-        geo: new THREE.BoxGeometry(0.56, 0.06, 0.08),
-        matriz: new THREE.Matrix4().makeTranslation(mx, 0.92, -0.40),
-        color: 0x3b424c,
-      }
-    );
-  }
+  // Las motos de la bahía se dibujan con el GLB de reparto, no con cajas.
   // Repartidor esperando pedido junto al casillero (con maleta térmica en la espalda)
   domPartes.push(
     {
@@ -4656,6 +4623,7 @@ export function construirCelda3D(
   const farolesMeta = [];
 
   // 4. Vegetación, sitios de repartidores, mobiliario de parques, canchas, señales y alumbrado público
+  let domiciliosCelda = [];
   if (geoFlora) {
     const densUrb = calidad.densidadUrbana ?? 0.8;
     const posFarolas = [];
@@ -4671,6 +4639,7 @@ export function construirCelda3D(
     const posPalmas = [];
     const posAlcorques = [];
     const posDomicilios = [];
+    domiciliosCelda = posDomicilios;
     const posSemaforosNS = [];
     const posSemaforosEO = [];
     const posSemaforosTodos = [];
@@ -5696,6 +5665,7 @@ export function construirCelda3D(
     parques: datos.a || [],
     semaforos: semaforosMeta,
     faroles: farolesMeta,
+    domicilios: domiciliosCelda,
     etiquetas,
     exclusionesCancha: exclusionesConcha,
   };
@@ -5716,4 +5686,7 @@ export function disponerCelda3D(celdaObj) {
     }
     if (obj.isSprite) liberarSpriteEtiqueta(obj);
   });
+  celdaObj.grupo.clear();
+  celdaObj.capas = [];
+  celdaObj.etiquetas = [];
 }

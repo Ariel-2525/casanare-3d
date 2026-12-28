@@ -38,7 +38,13 @@ export class LotesInstanciados {
   }
 
   finalizar() {
-    for (const l of this.lotes.values()) {
+    for (const [clave, l] of this.lotes) {
+      if (l.n === 0 && l.malla) {
+        this.grupo.remove(l.malla);
+        l.malla.dispose();
+        this.lotes.delete(clave);
+        continue;
+      }
       if (l.recrear) {
         if (l.malla) {
           this.grupo.remove(l.malla);

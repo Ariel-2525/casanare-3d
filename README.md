@@ -185,7 +185,7 @@ Casanare 3D utiliza únicamente datos geográficos abiertos y modelos 3D locales
 
 ### Modelos 3D locales (`public/modelos/`)
 - **Personajes y fauna animada (13 modelos GLB)** — Quaternius (licencia CC0 1.0).
-- **Flota de tráfico urbano instanciado (`trafico_sedan.glb`, `trafico_suv.glb`, `trafico_deportivo.glb`, `trafico_furgon.glb` + `Textures/colormap.png`)** — Kenney Car Kit (licencia CC0 1.0).
+- **Flota de tráfico urbano instanciado (`flota_sedan.glb`, `flota_pickup.glb`, `flota_coupe.glb`, `flota_furgon.glb`, `flota_moto.glb` y sus LOD lejanos)** — modelos CC0 de tevy.dev, horneados a un material con clearcoat. La camioneta héroe no se instancia en la calle.
 - **Vehículos héroe comprimidos con Meshopt (licencia CC-BY 4.0)**:
   - `auto_camioneta.glb` (Nissan Frontier Crew Cab) — autor `David_Holiday`, optimizado vía `pedrosoandre/carros` (CC Attribution).
   - `auto_deportivo.glb` (Honda Civic) — autor `rifdanzz`, optimizado vía `pedrosoandre/carros` (CC Attribution).

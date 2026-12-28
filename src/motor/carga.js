@@ -82,7 +82,7 @@ export class CacheCeldas {
         this.enVuelo.delete(k);
         if (datos) {
           this.cache.set(k, datos);
-          if (this.cache.size > this.limite) {
+          while (this.cache.size > this.limite) {
             const primera = this.cache.keys().next().value;
             this.cache.delete(primera);
           }

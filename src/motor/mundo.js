@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CacheCeldas } from './carga.js';
+import { limiteCacheCeldas } from './calidad.js';
 import { IndiceSuperficie, RejillaEspacial } from './superficie.js';
 import { BloquesEstaticos, LotesInstanciados } from './lotes.js';
 import { PALETA } from './estilo.js';
@@ -301,7 +302,7 @@ export class Mundo3D {
     this.limpiar();
     this.manifest = manifest;
     this.proyeccion = crearProyeccion(manifest);
-    this.cacheCeldas = new CacheCeldas(manifest.id, './datos', 260);
+    this.cacheCeldas = new CacheCeldas(manifest.id, './datos', limiteCacheCeldas(this.calidad));
     this.abortador = new AbortController();
     this._notificoPrimera = false;
     this.versionCeldas++;
@@ -319,6 +320,7 @@ export class Mundo3D {
     const luzActual = this.materiales?.luminaria?.emissiveIntensity ?? 0.08;
     const nivelNochePrev = this._nivelNocheActual;
     this.calidad = nuevaCalidad;
+    if (this.cacheCeldas) this.cacheCeldas.limite = limiteCacheCeldas(nuevaCalidad);
 
     if (requiereReconstruir) {
       disponerMaterialesMundo(this.materiales);
@@ -350,6 +352,24 @@ export class Mundo3D {
     this.ultimoCentroCz = null;
   }
 
+  _sincronizarDetalleFachada(cx, cz) {
+    if (!this.manifest) return;
+    for (const celda of [...this.celdas.values()]) {
+      const cerca = Math.max(Math.abs(celda.cx - cx), Math.abs(celda.cz - cz)) <= 1;
+      const quiere = Boolean(this.calidad.detalleFachada) && cerca;
+      if (Boolean(celda.detalleFachada) === quiere) continue;
+      this.grupoCeldas.remove(celda.grupo);
+      this.bloques.quitar(celda);
+      disponerCelda3D(celda);
+      this.celdas.delete(`${celda.cx}_${celda.cz}`);
+      const calidadCelda = { ...this.calidad, detalleFachada: quiere };
+      const nueva = construirCelda3D(celda.datos, this.manifest, calidadCelda, this.materiales, this.geoFlora);
+      nueva.detalleFachada = quiere;
+      this.grupoCeldas.add(nueva.grupo);
+      this._registrarCelda(`${celda.cx}_${celda.cz}`, nueva);
+    }
+  }
+
   actualizarCentro(x, z, forzar = false) {
     if (!this.manifest || !this.proyeccion) return;
     const { cx, cz } = this.proyeccion.celdaDe(x, z);
@@ -361,7 +381,7 @@ export class Mundo3D {
 
     const lim = this.manifest.limites;
     const radio = this.calidad.radio;
-    const radioDescarga = radio + 1;
+    const radioDescarga = radio;
 
     // Descargar celdas fuera del radio
     let descargo = false;
@@ -377,7 +397,13 @@ export class Mundo3D {
         descargo = true;
       }
     }
-    if (descargo) this.versionCeldas++;
+    if (descargo) {
+      this.versionCeldas++;
+      const celdaM = this.manifest.proyeccion.celda || 256;
+      this.bloques.actualizar(x, z, celdaM, (this.calidad.distCerca || 300), Infinity);
+      this._bloquesPendientes = false;
+    }
+    this._sincronizarDetalleFachada(cx, cz);
 
     // Planificar carga ordenada por distancia al foco
     const solicitadas = [];
@@ -455,9 +481,12 @@ export class Mundo3D {
       if (signal.aborted) continue;
       const dx = Math.abs(item.cx - (this.ultimoCentroCx ?? item.cx));
       const dz = Math.abs(item.cz - (this.ultimoCentroCz ?? item.cz));
-      if (dx <= this.calidad.radio + 1 && dz <= this.calidad.radio + 1 && !this.celdas.has(item.clave)) {
+      if (dx <= this.calidad.radio && dz <= this.calidad.radio && !this.celdas.has(item.clave)) {
         try {
-          const celdaObj = construirCelda3D(datos, this.manifest, this.calidad, this.materiales, this.geoFlora);
+          const cerca = Math.max(Math.abs(item.cx - (this.ultimoCentroCx ?? item.cx)), Math.abs(item.cz - (this.ultimoCentroCz ?? item.cz))) <= 1;
+          const calidadCelda = { ...this.calidad, detalleFachada: Boolean(this.calidad.detalleFachada) && cerca };
+          const celdaObj = construirCelda3D(datos, this.manifest, calidadCelda, this.materiales, this.geoFlora);
+          celdaObj.detalleFachada = calidadCelda.detalleFachada;
           this.grupoCeldas.add(celdaObj.grupo);
           this._registrarCelda(item.clave, celdaObj);
           this.versionCeldas++;

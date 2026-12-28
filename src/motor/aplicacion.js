@@ -7,6 +7,7 @@ import {
   esDispositivoMovil,
   guardarCalidad,
   obtenerCalidad,
+  resolverCalidad,
   obtenerNiebla,
 } from './calidad.js';
 import { cargarIndice, cargarManifest, cargarMinimapa } from './carga.js';
@@ -86,10 +87,10 @@ export class AplicacionCasanare {
     this.indice = null;
     this.manifest = null;
     this.ciudadActual = null;
-    this.calidad = obtenerCalidad(calidadInicial());
+    this.esMovil = esDispositivoMovil();
+    this.calidad = resolverCalidad(calidadInicial(), this.esMovil);
     this.calidadAuto = !calidadGuardada();
     this.ambiente = AMBIENTES.dia;
-    this.esMovil = esDispositivoMovil();
 
     this.modo = 'portada'; // 'portada' | 'explorador' | 'aereo'
     this.vehiculo = 'a_pie'; // 'a_pie' | 'bicicleta' | 'auto' | 'avioneta'
@@ -175,7 +176,7 @@ export class AplicacionCasanare {
         { getContext: () => glPrueba, capabilities: { maxTextureSize: glPrueba.getParameter(glPrueba.MAX_TEXTURE_SIZE) } },
         this.esMovil
       );
-      this.calidad = obtenerCalidad(cap.nivelRecomendado);
+      this.calidad = resolverCalidad(cap.nivelRecomendado, this.esMovil);
     }
     glPrueba.getExtension('WEBGL_lose_context')?.loseContext();
     // Mostrar la portada antes de preparar la escena 3D
@@ -811,7 +812,7 @@ export class AplicacionCasanare {
   }
 
   cambiarCalidad(id, { automatico = false } = {}) {
-    const nueva = obtenerCalidad(id);
+    const nueva = resolverCalidad(id, this.esMovil);
     if (!automatico) this.calidadAuto = false;
     if (nueva.id === this.calidad.id) {
       this._actualizarBotonesCalidad();
