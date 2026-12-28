@@ -1,21 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Casanare 3D">
   <defs>
     <linearGradient id="cielo" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#10281f"/>
-      <stop offset="100%" stop-color="#1e563f"/>
-    </linearGradient>
-    <linearGradient id="oro" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#f2c45a"/>
-      <stop offset="100%" stop-color="#d48c2b"/>
+      <stop offset="0%" stop-color="#2a1450"/>
+      <stop offset="55%" stop-color="#ff5c8a"/>
+      <stop offset="100%" stop-color="#ffb35c"/>
     </linearGradient>
   </defs>
   <rect width="64" height="64" rx="14" fill="url(#cielo)"/>
-  <circle cx="46" cy="18" r="8" fill="url(#oro)"/>
-  <path d="M6 42 L20 28 L33 37 L46 25 L58 39 L58 54 L6 54 Z" fill="#2c7a56"/>
-  <path d="M12 46 L25 36 L39 43 L54 34 L58 54 L6 54 Z" fill="#e2b45a" opacity="0.28"/>
-  <path d="M14 54 L26 42 L34 42 L26 54 Z" fill="#f7eedc"/>
-  <rect x="28" y="34" width="9" height="12" rx="1" fill="#f7eedc"/>
-  <polygon points="27,34 32.5,29 38,34" fill="#c95b3c"/>
-  <rect x="39" y="38" width="8" height="8" rx="1" fill="#e9d8b8"/>
-  <polygon points="38,38 43,34 48,38" fill="#c95b3c"/>
+  <circle cx="32" cy="34" r="13" fill="#ffd166"/>
+  <path d="M0 44 L14 36 L26 42 L40 34 L64 44 L64 50 A14 14 0 0 1 50 64 L14 64 A14 14 0 0 1 0 50 Z" fill="#1a0f2e"/>
+  <path d="M44 50 C45 38 46 30 45 22" stroke="#1a0f2e" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M45 22 C39 18 34 20 31 24 M45 22 C50 17 56 18 59 22 M45 22 C42 15 37 13 33 14 M45 22 C49 15 54 13 58 15" stroke="#1a0f2e" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+  <path d="M18 64 L28 46 L34 46 L30 64 Z" fill="#3fe0d0"/>
 </svg>

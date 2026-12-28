@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import gsap from 'gsap';
-import { aplicarShaderPersonaje, subdividirOrganico } from './efectos.js';
+import { fusionarJerarquia } from './fusion.js';
+import { crearGeometriaVehiculoProcedural } from './trafico.js';
 import {
   cargarPlantillaModelo,
   instanciarModeloAnimado,
@@ -33,33 +34,7 @@ function crearSombraPiso(texSombra, radioX, radioZ) {
   return mesh;
 }
 
-function crearPlacaColombianaTex() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#f2be26';
-  ctx.fillRect(0, 0, 128, 64);
-  ctx.strokeStyle = '#181a1c';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(4, 4, 120, 56);
-  ctx.fillStyle = '#141618';
-  ctx.font = '800 30px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('CAS·3D', 64, 30);
-  ctx.font = '700 11px system-ui, sans-serif';
-  ctx.fillText('CASANARE', 64, 52);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/**
- * Protagonista Llanero 3D real basado en modelo esquelético GLB (llanero.glb / SkinnedMesh)
- * con 17 animaciones de captura de movimiento (Idle, Walk, Run, SitDown) mezcladas
- * con crossFadeTo y vestuario estilizado del Llano casanareño.
- */
+/** Protagonista llanero con esqueleto GLB y animación procedural. */
 function crearLlanero(texSombra, opciones = {}) {
   const { enBicicleta = false } = opciones;
   const grupo = new THREE.Group();
@@ -109,8 +84,14 @@ function crearLlanero(texSombra, opciones = {}) {
         { x: 1, y: 1, z: 1, duration: 0.35, ease: 'power2.out' }
       );
     })
-    .catch(() => {
-      // Silencio si el modelo no logra cargarse
+    .catch((err) => {
+      console.warn('No se pudo cargar el modelo del protagonista:', err);
+      if (eliminado) return;
+      const cuerpo = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 1.0, 4, 8), matPbr(0xf7f2e7));
+      cuerpo.position.y = 0.8;
+      const cabeza = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), matPbr(0xd69b72));
+      cabeza.position.y = 1.62;
+      grupo.add(cuerpo, cabeza);
     });
 
   return {
@@ -172,11 +153,6 @@ function crearLlanero(texSombra, opciones = {}) {
       }
     },
   };
-}
-
-// Placeholder de compatibilidad interna (no se ejecuta, el resto del archivo continúa con crearBicicleta)
-function _compatMantener() {
-  return { aplicarShaderPersonaje, subdividirOrganico };
 }
 
 /**
@@ -309,11 +285,22 @@ function crearBicicleta(texSombra, opciones = {}) {
   grupo.add(ciclista.grupo);
 
   grupo.traverse((o) => {
-    if (o.isMesh) {
+    if (o.isMesh && !o.material.transparent) {
       o.castShadow = true;
       o.receiveShadow = true;
     }
   });
+  // Los pedales se mantienen horizontales, así que se fusionan por separado
+  for (const b of [bielaI, bielaD]) {
+    const piv = new THREE.Group();
+    piv.position.copy(b.pedal.position);
+    b.piv.remove(b.pedal);
+    b.pedal.position.set(0, 0, 0);
+    piv.add(b.pedal);
+    b.piv.add(piv);
+    b.pedal = piv;
+  }
+  fusionarJerarquia(grupo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3 }));
 
   let giroRueda = 0;
   let fasePedal = 0.6;
@@ -351,69 +338,13 @@ function crearBicicleta(texSombra, opciones = {}) {
   };
 }
 
-/**
- * Spark GT blanco moderno esculpido con carrocería aerodinámica (ExtrudeGeometry biselada),
- * pintura perlada clearcoat, vidrios panorámicos oscuros, luces LED, placa colombiana y rines deportivos.
- */
+/** Vehículo del jugador: modelos GLB para autos y geometría procedural para moto y furgón. */
 function crearSparkGT(texSombra) {
   const grupo = new THREE.Group();
-  grupo.add(crearSombraPiso(texSombra, 1.25, 2.2));
-
+  const sombra = crearSombraPiso(texSombra, 1.25, 2.2);
+  grupo.add(sombra);
   const chasis = new THREE.Group();
   grupo.add(chasis);
-
-  const mPintura = new THREE.MeshPhysicalMaterial({
-    color: 0xf7f9fc,
-    metalness: 0.16,
-    roughness: 0.18,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.4,
-  });
-  const mVidrio = new THREE.MeshPhysicalMaterial({
-    color: 0x162634,
-    metalness: 0.14,
-    roughness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: 1.85,
-    transparent: true,
-    opacity: 0.72,
-  });
-  const mInterior = matPbr(0x1b1e23, { roughness: 0.85 });
-  const mPantalla = new THREE.MeshStandardMaterial({
-    color: 0x5be2ff,
-    emissive: 0x2ec8f0,
-    emissiveIntensity: 1.1,
-    roughness: 0.2,
-  });
-  const mNegroBrillo = new THREE.MeshPhysicalMaterial({
-    color: 0x1b2025,
-    metalness: 0.25,
-    roughness: 0.22,
-    clearcoat: 0.8,
-  });
-  const mCromo = matPbr(0xe4e9ed, { roughness: 0.14, metalness: 0.94 });
-  const mCaucho = matPbr(0x1c2024, { roughness: 0.88, metalness: 0.02 });
-  const mCaliper = matPbr(0xd42b24, { roughness: 0.3, metalness: 0.45 });
-  const mFaro = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    emissive: 0xfff5d4,
-    emissiveIntensity: 1.9,
-    roughness: 0.1,
-  });
-  const mDrl = new THREE.MeshStandardMaterial({
-    color: 0xeef8ff,
-    emissive: 0xdaf2ff,
-    emissiveIntensity: 2.3,
-    roughness: 0.1,
-  });
-  const mStop = new THREE.MeshStandardMaterial({
-    color: 0xe4251e,
-    emissive: 0xd91b14,
-    emissiveIntensity: 1.35,
-    roughness: 0.14,
-  });
 
   // Textura procedural de cono luminoso suave (sin bordes rectangulares en el asfalto)
   const canvasHaz = document.createElement('canvas');
@@ -457,486 +388,145 @@ function crearSparkGT(texSombra) {
     side: THREE.DoubleSide,
   });
 
-  // Carrocería baja aerodinámica (frente en -Z, trasera en +Z)
-  const siluetaBaja = new THREE.Shape();
-  siluetaBaja.moveTo(-1.84, 0.28);
-  siluetaBaja.quadraticCurveTo(-1.90, 0.56, -1.72, 0.74);
-  siluetaBaja.quadraticCurveTo(-1.32, 0.90, -0.78, 0.95);
-  siluetaBaja.lineTo(1.56, 0.97);
-  siluetaBaja.quadraticCurveTo(1.76, 0.86, 1.78, 0.58);
-  siluetaBaja.quadraticCurveTo(1.80, 0.36, 1.68, 0.27);
-  siluetaBaja.lineTo(-1.84, 0.28);
-
-  const geoCarroceria = new THREE.ExtrudeGeometry(siluetaBaja, {
-    depth: 1.44,
-    bevelEnabled: true,
-    bevelThickness: 0.14,
-    bevelSize: 0.08,
-    bevelSegments: 4,
-    curveSegments: 16,
-  });
-  geoCarroceria.translate(0, 0, -0.72);
-  geoCarroceria.rotateY(-Math.PI / 2);
-  geoCarroceria.computeVertexNormals();
-  const carroceria = new THREE.Mesh(geoCarroceria, mPintura);
-  chasis.add(carroceria);
-
-  // Interior detallado visible a través del polarizado (tablero, pantalla, asientos y conductor)
-  const tablero = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.22, 0.38), mInterior);
-  tablero.position.set(0, 0.98, -0.52);
-  const pantalla = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.03), mPantalla);
-  pantalla.position.set(0, 1.07, -0.44);
-  const volante = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.022, 8, 16), mInterior);
-  volante.position.set(-0.34, 1.08, -0.35);
-  volante.rotation.x = 0.32;
-  chasis.add(tablero, pantalla, volante);
-
-  for (const sx of [-0.34, 0.34]) {
-    const asiento = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.16), mInterior);
-    asiento.position.set(sx, 1.08, 0.22);
-    asiento.rotation.x = -0.18;
-    const cabezal = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.10), mInterior);
-    cabezal.position.set(sx, 1.35, 0.27);
-    chasis.add(asiento, cabezal);
-  }
-  // Silueta del conductor al volante (visible solo cuando alguien conduce)
-  const grupoConductor = new THREE.Group();
-  const condTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.38, 10), matPbr(0xf7f2e7));
-  condTorso.position.set(-0.34, 1.06, 0.04);
-  const condCabeza = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), matPbr(0xd69b72));
-  condCabeza.position.set(-0.34, 1.31, 0.02);
-  const condSombrero = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.21, 0.06, 12), matPbr(0xecdab4));
-  condSombrero.position.set(-0.34, 1.40, 0.02);
-  grupoConductor.add(condTorso, condCabeza, condSombrero);
-  chasis.add(grupoConductor);
-
-  // Cabina acristalada panorámica
-  const siluetaCabina = new THREE.Shape();
-  siluetaCabina.moveTo(-0.84, 0.94);
-  siluetaCabina.lineTo(-0.20, 1.44);
-  siluetaCabina.quadraticCurveTo(0.46, 1.49, 1.24, 1.42);
-  siluetaCabina.lineTo(1.58, 0.94);
-  siluetaCabina.closePath();
-
-  const geoCabina = new THREE.ExtrudeGeometry(siluetaCabina, {
-    depth: 1.26,
-    bevelEnabled: true,
-    bevelThickness: 0.10,
-    bevelSize: 0.04,
-    bevelSegments: 3,
-    curveSegments: 12,
-  });
-  geoCabina.translate(0, 0, -0.63);
-  geoCabina.rotateY(-Math.PI / 2);
-  const posCab = geoCabina.attributes.position;
-  for (let i = 0; i < posCab.count; i++) {
-    const y = posCab.getY(i);
-    const t = THREE.MathUtils.clamp((y - 0.94) / 0.54, 0, 1);
-    posCab.setX(i, posCab.getX(i) * (1.0 - t * 0.12));
-  }
-  geoCabina.computeVertexNormals();
-  const cabina = new THREE.Mesh(geoCabina, mVidrio);
-  chasis.add(cabina);
-
-  // Techo pintado con barras portaequipaje deportivas, alerón, letrero TAXI opcional y pilares A/B/C
-  const techo = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.07, 1.54), mPintura);
-  techo.position.set(0, 1.47, 0.52);
-  const aleron = new THREE.Mesh(new THREE.BoxGeometry(1.30, 0.06, 0.30), mPintura);
-  aleron.position.set(0, 1.46, 1.35);
-  aleron.rotation.x = -0.14;
-  const terceraLuz = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.028, 0.04), mStop);
-  terceraLuz.position.set(0, 1.44, 1.48);
-  const limpiaTras = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.03), mNegroBrillo);
-  limpiaTras.position.set(0.08, 1.04, 1.59);
-  limpiaTras.rotation.z = 0.18;
-  const antena = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.15, 6), mNegroBrillo);
-  antena.position.set(0, 1.54, 0.98);
-  antena.rotation.x = 0.48;
-
-  // Letrero luminoso TAXI (visible solo cuando el jugador toma un Taxi Llanero)
-  const letreroTaxi = new THREE.Group();
-  letreroTaxi.position.set(0, 1.59, 0.25);
-  const mTaxiLuz = new THREE.MeshStandardMaterial({
-    color: 0xffd224,
-    emissive: 0xffb800,
-    emissiveIntensity: 0.9,
-    roughness: 0.25,
-  });
-  const baseTaxi = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.05, 0.24), mNegroBrillo);
-  baseTaxi.position.y = -0.05;
-  const cajaTaxi = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.16, 0.20), mTaxiLuz);
-  cajaTaxi.position.y = 0.04;
-  letreroTaxi.add(baseTaxi, cajaTaxi);
-  letreroTaxi.visible = false;
-
-  chasis.add(techo, aleron, terceraLuz, limpiaTras, antena, letreroTaxi);
-
-  // Puerta articulada del conductor (bisagra delantera en x = -0.84, z = -0.56; gira en -Y hacia afuera)
-  const puertaConductor = new THREE.Group();
-  puertaConductor.position.set(-0.84, 0.70, -0.56);
-  const panelPuertaExt = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.62, 0.94), mPintura);
-  panelPuertaExt.position.set(-0.015, -0.06, 0.47);
-  const panelPuertaInt = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.54, 0.86), mInterior);
-  panelPuertaInt.position.set(0.045, -0.06, 0.47);
-  const marcoVentana = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.055, 0.84), mPintura);
-  marcoVentana.position.set(0.11, 0.66, 0.52);
-  const vidrioPuerta = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.42, 0.80), mVidrio);
-  vidrioPuerta.position.set(0.055, 0.44, 0.49);
-  vidrioPuerta.rotation.z = -0.15;
-  const postePuertaTras = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.46, 0.06), mNegroBrillo);
-  postePuertaTras.position.set(0.06, 0.44, 0.90);
-  postePuertaTras.rotation.z = -0.15;
-  const manijaPuerta = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.042, 0.16), mCromo);
-  manijaPuerta.position.set(-0.055, 0.14, 0.72);
-  const brazoEspIzq = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.05), mNegroBrillo);
-  brazoEspIzq.position.set(-0.04, 0.29, 0.04);
-  const carcasaEspIzq = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.08, 5, 10), mPintura);
-  carcasaEspIzq.rotation.z = Math.PI / 2;
-  carcasaEspIzq.position.set(-0.13, 0.31, 0.06);
-  puertaConductor.add(
-    panelPuertaExt,
-    panelPuertaInt,
-    marcoVentana,
-    vidrioPuerta,
-    postePuertaTras,
-    manijaPuerta,
-    brazoEspIzq,
-    carcasaEspIzq
-  );
-  chasis.add(puertaConductor);
-
-  for (const s of [-1, 1]) {
-    const pilarA = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.64, 0.085), mPintura);
-    pilarA.position.set(s * 0.67, 1.20, -0.50);
-    pilarA.rotation.x = 0.88;
-    pilarA.rotation.z = -s * 0.16;
-    const pilarB = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.48, 0.09), mNegroBrillo);
-    pilarB.position.set(s * 0.67, 1.20, 0.40);
-    pilarB.rotation.z = -s * 0.14;
-    const pilarC = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.56, 0.16), mPintura);
-    pilarC.position.set(s * 0.68, 1.20, 1.36);
-    pilarC.rotation.x = -0.55;
-    pilarC.rotation.z = -s * 0.14;
-    // Barras de techo y manijas cromadas
-    const rielTecho = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 1.28), mNegroBrillo);
-    rielTecho.position.set(s * 0.56, 1.515, 0.54);
-    if (s > 0) {
-      const manijaDel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.16), mCromo);
-      manijaDel.position.set(s * 0.87, 0.84, -0.05);
-      chasis.add(manijaDel);
-    }
-    const manijaTras = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.15), mCromo);
-    manijaTras.position.set(s * 0.87, 0.86, 0.68);
-    // Doble salida de escape cromada deportiva
-    const escape = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.14, 12), mCromo);
-    escape.rotation.x = Math.PI / 2;
-    escape.position.set(s * 0.46, 0.30, 1.88);
-    chasis.add(pilarA, pilarB, pilarC, rielTecho, manijaTras, escape);
-  }
-
-  // Parrilla frontal deportiva doble con marco cromado y difusor trasero
-  const parrillaSup = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.15, 0.09), mNegroBrillo);
-  parrillaSup.position.set(0, 0.66, -1.86);
-  const parrillaInf = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.21, 0.10), mNegroBrillo);
-  parrillaInf.position.set(0, 0.42, -1.87);
-  const barraCromo = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.03, 0.11), mCromo);
-  barraCromo.position.set(0, 0.66, -1.87);
-  const bandaTras = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.04, 0.06), mCromo);
-  bandaTras.position.set(0, 0.90, 1.80);
-  const difusorTras = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.20, 0.12), mNegroBrillo);
-  difusorTras.position.set(0, 0.34, 1.82);
-  const faldones = new THREE.Mesh(new THREE.BoxGeometry(1.70, 0.10, 1.98), mNegroBrillo);
-  faldones.position.set(0, 0.25, 0.02);
-  chasis.add(parrillaSup, parrillaInf, barraCromo, bandaTras, difusorTras, faldones);
-
-  // Placas amarillas de Casanare (delantera y trasera)
-  const texPlaca = crearPlacaColombianaTex();
-  const matPlaca = matPbr(0xffffff, { map: texPlaca, roughness: 0.4 });
-  const placaDel = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.18), matPlaca);
-  placaDel.rotation.y = Math.PI;
-  placaDel.position.set(0, 0.47, -1.93);
-  const placaTras = new THREE.Mesh(new THREE.PlaneGeometry(0.40, 0.19), matPlaca);
-  placaTras.position.set(0, 0.56, 1.88);
-  chasis.add(placaDel, placaTras);
-
-  // Faros LED afilados + haces proyectados sobre el pavimento en atardecer/noche
-  for (const s of [-1, 1]) {
-    const faro = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.13, 0.22), mFaro);
-    faro.position.set(s * 0.58, 0.72, -1.78);
-    faro.rotation.y = s * 0.28;
-    faro.rotation.x = 0.16;
-
-    const drl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.032, 0.24), mDrl);
-    drl.position.set(s * 0.59, 0.65, -1.80);
-    drl.rotation.y = s * 0.28;
-
-    const exploradora = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.06, 12), mDrl);
-    exploradora.rotation.x = Math.PI / 2;
-    exploradora.position.set(s * 0.64, 0.42, -1.87);
-
-    // Cono luminoso degradado sobre el asfalto (visible al atardecer y noche)
+  const haces = [-1, 1].map((s) => {
     const haz = new THREE.Mesh(new THREE.PlaneGeometry(2.85, 9.6), mHazLuz);
     haz.rotation.x = -Math.PI / 2;
     haz.position.set(s * 0.56, 0.08, -6.55);
     haz.renderOrder = 3;
-    haz.userData.esHazLuz = true;
-
-    const stop = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.16), mStop);
-    stop.position.set(s * 0.62, 0.80, 1.77);
-    stop.rotation.y = -s * 0.20;
-
-    if (s > 0) {
-      const brazoEsp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.05), mNegroBrillo);
-      brazoEsp.position.set(s * 0.84, 0.99, -0.58);
-      const carcasaEsp = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.08, 5, 10), mPintura);
-      carcasaEsp.rotation.z = Math.PI / 2;
-      carcasaEsp.position.set(s * 0.93, 1.01, -0.56);
-      chasis.add(brazoEsp, carcasaEsp);
-    }
-
-    for (const zArco of [-1.14, 1.14]) {
-      const arco = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.045, 8, 16, Math.PI), mNegroBrillo);
-      arco.rotation.y = Math.PI / 2;
-      arco.position.set(s * 0.82, 0.35, zArco);
-      chasis.add(arco);
-    }
-
-    chasis.add(faro, drl, exploradora, haz, stop);
-  }
-
-  // Ruedas modernas con rin de aleación de 5 radios y mordaza roja (respaldo procedural)
-  const crearRuedaDeportiva = (x, z) => {
-    const pivote = new THREE.Group();
-    pivote.position.set(x, 0.34, z);
-    const eje = new THREE.Group();
-
-    const llanta = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.23, 22), mCaucho);
-    llanta.rotation.z = Math.PI / 2;
-    const flanco = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.072, 10, 22), mCaucho);
-    flanco.rotation.y = Math.PI / 2;
-    const aro = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.24, 18), mNegroBrillo);
-    aro.rotation.z = Math.PI / 2;
-    const bordeRin = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.018, 8, 20), mCromo);
-    bordeRin.rotation.y = Math.PI / 2;
-    bordeRin.position.x = x > 0 ? 0.11 : -0.11;
-    const centro = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.25, 12), mCromo);
-    centro.rotation.z = Math.PI / 2;
-    eje.add(llanta, flanco, aro, bordeRin, centro);
-
-    for (let i = 0; i < 5; i++) {
-      const radio = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.21, 0.042), mCromo);
-      const a = (i / 5) * Math.PI * 2;
-      radio.position.set(x > 0 ? 0.108 : -0.108, Math.sin(a) * 0.105, Math.cos(a) * 0.105);
-      radio.rotation.x = -a;
-      eje.add(radio);
-    }
-
-    const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.09), mCaliper);
-    caliper.position.set(x > 0 ? 0.04 : -0.04, 0.06, 0.11);
-    pivote.add(eje, caliper);
-    grupo.add(pivote);
-    return { pivote, eje };
-  };
-
-  const rDI = crearRuedaDeportiva(-0.82, -1.14);
-  const rDD = crearRuedaDeportiva(0.82, -1.14);
-  const rTI = crearRuedaDeportiva(-0.82, 1.14);
-  const rTD = crearRuedaDeportiva(0.82, 1.14);
-
-  grupo.traverse((o) => {
-    if (o.isMesh && o.geometry.type !== 'PlaneGeometry') {
-      o.castShadow = true;
-      o.receiveShadow = true;
-    }
+    haz.visible = false;
+    chasis.add(haz);
+    return haz;
   });
 
-  // Piezas del respaldo procedural (se ocultan automáticamente cuando el modelo GLB real está cargado)
-  const piezasFallback = [
-    ...chasis.children.filter((c) => c !== letreroTaxi && !c.userData?.esHazLuz),
-    rDI.pivote,
-    rDD.pivote,
-    rTI.pivote,
-    rTD.pivote,
-  ];
-  const contenedorGLB = new THREE.Group();
-  contenedorGLB.name = 'vehiculo_glb_heroe';
-  chasis.add(contenedorGLB);
+  const letreroTaxi = new THREE.Mesh(
+    new THREE.BoxGeometry(0.52, 0.16, 0.2),
+    new THREE.MeshStandardMaterial({ color: 0xffd224, emissive: 0xffb800, emissiveIntensity: 0.9 })
+  );
+  letreroTaxi.visible = false;
+  chasis.add(letreroTaxi);
 
-  const instanciasGLB = new Map();
-  let glbActivo = null;
-  let claveGLBObjetivo = 'auto_compacto';
-  let colorActualHex = 0xf7f9fc;
+  const contenedor = new THREE.Group();
+  chasis.add(contenedor);
+  const instancias = new Map();
+  let activo = null;
+  let claveObjetivo = 'auto_deportivo';
+  let colorActual = 0xf7f9fc;
   let envMapActual = null;
-  let nivelNocheActual = 0;
-  let activo = true;
-  let rotRuedas = 0;
+  let nivelNoche = 0;
+  let vivo = true;
   let velPrev = 0;
-  let escalaBase = [1, 1, 1];
-  let escalaFallback = [1, 1, 1];
 
-  const resolverClaveGLB = (estilo = {}) => {
-    if (estilo.esTaxi || estilo.perfil === 'sedan') return 'auto_sedan';
-    if (estilo.perfil === 'camioneta' || estilo.perfil === 'furgon') return 'auto_camioneta';
-    if (estilo.perfil === 'deportivo') return 'auto_deportivo';
-    return 'auto_compacto';
+  const crearProcedural = (perfil) => {
+    const g = crearGeometriaVehiculoProcedural(perfil);
+    const raiz = new THREE.Group();
+    const mPint = new THREE.MeshStandardMaterial({ color: colorActual, roughness: 0.3, metalness: 0.3, envMap: envMapActual });
+    const mDet = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2, envMap: envMapActual });
+    const mLuz = new THREE.MeshBasicMaterial({ vertexColors: true });
+    for (const [geo, mat] of [[g.carroceria, mPint], [g.detalle, mDet], [g.luces, mLuz]]) {
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = mat !== mLuz;
+      raiz.add(m);
+    }
+    g.carroceria.computeBoundingBox();
+    return {
+      raiz,
+      clave: `proc_${perfil}`,
+      alturaTechoTaxi: g.carroceria.boundingBox.max.y + 0.06,
+      aplicarColor: (hex) => mPint.color.setHex(hex),
+      establecerEntorno: (env) => { mPint.envMap = mDet.envMap = env; mPint.needsUpdate = mDet.needsUpdate = true; },
+      establecerLuces: (n, frenando) => { const k = frenando ? 1.8 : 0.9 + n * 0.6; mLuz.color.setRGB(k, k, k); },
+      disponer: () => { Object.values(g).forEach((x) => x.dispose()); [mPint, mDet, mLuz].forEach((x) => x.dispose()); },
+    };
   };
 
-  const activarGLB = (clave) => {
-    claveGLBObjetivo = clave;
-    const existente = instanciasGLB.get(clave);
-    if (existente) {
-      for (const [k, inst] of instanciasGLB.entries()) {
-        inst.raiz.visible = k === clave;
-      }
-      glbActivo = existente;
-      glbActivo.aplicarColor(colorActualHex);
-      glbActivo.establecerLuces(nivelNocheActual, false);
-      for (const p of piezasFallback) p.visible = false;
-      letreroTaxi.position.set(0, glbActivo.alturaTechoTaxi, 0.12);
-      escalaBase = [1, 1, 1];
-      grupo.scale.set(1, 1, 1);
-      return;
-    }
+  const resolverClave = (estilo) => {
+    if (estilo.perfil === 'moto') return 'proc_moto';
+    if (estilo.perfil === 'furgon') return 'proc_furgon';
+    if (estilo.perfil === 'camioneta') return 'auto_camioneta';
+    return 'auto_deportivo';
+  };
 
+  const mostrar = (inst) => {
+    for (const i of instancias.values()) i.raiz.visible = i === inst;
+    activo = inst;
+    inst.aplicarColor(colorActual);
+    inst.establecerLuces(nivelNoche, false);
+    letreroTaxi.position.set(0, inst.alturaTechoTaxi, 0.12);
+    const moto = inst.clave === 'proc_moto';
+    sombra.scale.set(moto ? 0.45 : 1, 1, moto ? 0.55 : 1);
+    haces[0].position.x = moto ? 0 : -0.56;
+    haces[1].userData.oculta = moto;
+    haces[1].visible = !moto && mHazLuz.opacity > 0;
+  };
+
+  const registrar = (clave, inst) => {
+    inst.raiz.visible = false;
+    contenedor.add(inst.raiz);
+    instancias.set(clave, inst);
+    return inst;
+  };
+
+  const activar = (clave, perfil) => {
+    claveObjetivo = clave;
+    const existente = instancias.get(clave);
+    if (existente) return mostrar(existente);
+    if (clave.startsWith('proc_')) return mostrar(registrar(clave, crearProcedural(perfil)));
     cargarVehiculoGLB(clave)
       .then((plantilla) => {
-        if (!activo) return;
-        let inst = instanciasGLB.get(clave);
-        if (!inst) {
-          inst = instanciarVehiculoGLB(plantilla, {
-            colorHex: colorActualHex,
-            envMap: envMapActual,
-            sombras: true,
-          });
-          inst.raiz.visible = false;
-          contenedorGLB.add(inst.raiz);
-          instanciasGLB.set(clave, inst);
-        }
-        if (claveGLBObjetivo === clave) {
-          activarGLB(clave);
-        }
+        if (!vivo) return;
+        const inst = instancias.get(clave) || registrar(clave, instanciarVehiculoGLB(plantilla, { colorHex: colorActual, envMap: envMapActual, sombras: true }));
+        if (claveObjetivo === clave) mostrar(inst);
       })
-      .catch(() => {
-        // Si falla la descarga, mantener respaldo procedural sin romper la conducción
+      .catch((err) => {
+        console.warn(`No se pudo cargar ${clave}:`, err);
+        if (!vivo) return;
+        const inst = instancias.get(clave) || registrar(clave, crearProcedural(perfil));
+        if (claveObjetivo === clave) mostrar(inst);
       });
   };
 
-  // Precargar inmediatamente el compacto GLB (Chevrolet Onix Meshopt) para que aparezca sin demora
-  activarGLB('auto_compacto');
+  activar('auto_deportivo', 'auto');
 
   return {
     grupo,
-    puertaConductor,
-    abrirPuerta(anguloRad = 1.12, duracion = 0.28) {
-      gsap.killTweensOf(puertaConductor.rotation);
-      // En el costado izquierdo (-X), un ángulo negativo abre la puerta hacia afuera
-      gsap.to(puertaConductor.rotation, {
-        y: -Math.abs(anguloRad),
-        duration: duracion,
-        ease: anguloRad > 0.05 ? 'power2.out' : 'power2.in',
-      });
-      // Hundimiento físico de suspensión al subir/bajar del vehículo GLB
-      if (glbActivo) {
-        gsap.to(chasis.rotation, { z: -0.042, duration: duracion * 0.75, ease: 'power2.out' });
-      }
+    abrirPuerta(_angulo = 1.12, duracion = 0.28) {
+      gsap.to(chasis.rotation, { z: -0.042, duration: duracion * 0.75, ease: 'power2.out' });
     },
     cerrarPuerta(duracion = 0.24) {
-      gsap.killTweensOf(puertaConductor.rotation);
-      gsap.to(puertaConductor.rotation, {
-        y: 0,
-        duration: duracion,
-        ease: 'power2.in',
-      });
-      if (glbActivo) {
-        gsap.to(chasis.rotation, { z: 0, duration: duracion * 1.1, ease: 'back.out(1.8)' });
-      }
-    },
-    establecerConductorVisible(visible) {
-      grupoConductor.visible = Boolean(visible) && !glbActivo;
+      gsap.to(chasis.rotation, { z: 0, duration: duracion * 1.1, ease: 'back.out(1.8)' });
     },
     aplicarEstiloVehiculo(estilo = {}) {
-      colorActualHex = estilo.color !== undefined ? estilo.color : 0xf7f9fc;
-      mPintura.color.setHex(colorActualHex);
+      colorActual = estilo.color ?? 0xf7f9fc;
       letreroTaxi.visible = Boolean(estilo.esTaxi);
-      const esc = Array.isArray(estilo.escala) && estilo.escala.length === 3 ? estilo.escala : [1, 1, 1];
-      escalaFallback = [esc[0], esc[1], esc[2]];
-
-      const clave = resolverClaveGLB(estilo);
-      activarGLB(clave);
-      if (glbActivo && glbActivo.clave === clave) {
-        glbActivo.aplicarColor(colorActualHex);
-        letreroTaxi.position.set(0, glbActivo.alturaTechoTaxi, 0.12);
-        escalaBase = [1, 1, 1];
-        grupo.scale.set(1, 1, 1);
-      } else {
-        letreroTaxi.position.set(0, 1.59, 0.25);
-        escalaBase = [...escalaFallback];
-        grupo.scale.set(escalaBase[0], escalaBase[1], escalaBase[2]);
-      }
+      activar(resolverClave(estilo), estilo.perfil || 'auto');
     },
-    obtenerEscalaBase() {
-      return escalaBase;
+    establecerEntorno(env) {
+      envMapActual = env;
+      for (const inst of instancias.values()) inst.establecerEntorno(env);
     },
-    establecerEntorno(nuevoEnv) {
-      envMapActual = nuevoEnv;
-      for (const inst of instanciasGLB.values()) {
-        inst.establecerEntorno(nuevoEnv);
-      }
-    },
-    establecerLuces(nivelNoche) {
-      nivelNocheActual = nivelNoche || 0;
-      mFaro.emissiveIntensity = 1.8 + nivelNocheActual * 2.2;
-      mDrl.emissiveIntensity = 2.0 + nivelNocheActual * 1.8;
-      mHazLuz.opacity = nivelNocheActual > 0.1 ? Math.min(0.62, nivelNocheActual * 0.58) : 0.0;
-      if (glbActivo) {
-        glbActivo.establecerLuces(nivelNocheActual, false);
-      }
+    establecerLuces(n) {
+      nivelNoche = n || 0;
+      mHazLuz.opacity = nivelNoche > 0.1 ? Math.min(0.62, nivelNoche * 0.58) : 0;
+      for (const h of haces) h.visible = mHazLuz.opacity > 0 && !h.userData.oculta;
+      if (activo) activo.establecerLuces(nivelNoche, false);
     },
     animar(dt, velocidad, tiempo, giro) {
-      rotRuedas -= velocidad * dt * 2.95;
-
-      const angDir = THREE.MathUtils.clamp((giro || 0) * 0.44, -0.46, 0.46);
-      if (!glbActivo) {
-        rDI.eje.rotation.x = rotRuedas;
-        rDD.eje.rotation.x = rotRuedas;
-        rTI.eje.rotation.x = rotRuedas;
-        rTD.eje.rotation.x = rotRuedas;
-        rDI.pivote.rotation.y = THREE.MathUtils.lerp(rDI.pivote.rotation.y, angDir, Math.min(1, dt * 11));
-        rDD.pivote.rotation.y = THREE.MathUtils.lerp(rDD.pivote.rotation.y, angDir, Math.min(1, dt * 11));
-        volante.rotation.z = THREE.MathUtils.lerp(volante.rotation.z, angDir * 2.1, Math.min(1, dt * 12));
-      }
-
       const acel = THREE.MathUtils.clamp((velocidad - velPrev) / Math.max(0.016, dt), -25, 25);
       velPrev = velocidad;
-      // Suspensión dinámica (balanceo en curva + cabeceo al acelerar/frenar + vibración sutil de motor/asfalto)
       const vib = Math.abs(velocidad) > 0.4
         ? Math.sin(tiempo * 22) * Math.min(0.014, Math.abs(velocidad) * 0.0007)
         : Math.sin(tiempo * 34) * 0.0018;
+      const moto = activo?.clave === 'proc_moto';
       chasis.position.y = THREE.MathUtils.lerp(chasis.position.y, vib, Math.min(1, dt * 14));
-      chasis.rotation.z = THREE.MathUtils.lerp(
-        chasis.rotation.z,
-        -(giro || 0) * Math.min(1, Math.abs(velocidad) / 14) * 0.058,
-        Math.min(1, dt * 7)
-      );
-      chasis.rotation.x = THREE.MathUtils.lerp(
-        chasis.rotation.x,
-        acel * 0.0021,
-        Math.min(1, dt * 6)
-      );
-
-      const frenando = velocidad < -0.2 || acel < -4.0;
-      mStop.emissiveIntensity = frenando ? 3.0 : 1.25;
-      if (glbActivo) {
-        glbActivo.establecerLuces(nivelNocheActual, frenando);
-      }
+      chasis.rotation.z = THREE.MathUtils.lerp(chasis.rotation.z, -(giro || 0) * Math.min(1, Math.abs(velocidad) / 14) * (moto ? -0.3 : 0.058), Math.min(1, dt * 7));
+      chasis.rotation.x = THREE.MathUtils.lerp(chasis.rotation.x, acel * 0.0021, Math.min(1, dt * 6));
+      if (activo) activo.establecerLuces(nivelNoche, velocidad < -0.2 || acel < -4.0);
     },
     disponer() {
-      activo = false;
-      contenedorGLB.parent?.remove(contenedorGLB);
-      for (const inst of instanciasGLB.values()) {
-        inst.disponer();
-      }
-      instanciasGLB.clear();
+      vivo = false;
+      contenedor.parent?.remove(contenedor);
+      for (const inst of instancias.values()) inst.disponer();
+      instancias.clear();
     },
   };
 }
@@ -1119,6 +709,7 @@ function crearAvioneta() {
       o.receiveShadow = true;
     }
   });
+  fusionarJerarquia(grupo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.2 }));
 
   return {
     grupo,
@@ -1205,7 +796,7 @@ export function crearNpcExpulsado(escena, x, y, z, yawAuto, envMap = null) {
   };
 }
 
-export function crearGestorPersonajes(_gradiente, texturas) {
+export function crearGestorPersonajes(texturas) {
   const texSombra = texturas?.sombraContacto || null;
   const texTela = texturas?.telaElegante || null;
   const texTelaRelieve = texturas?.telaRelieve || null;
@@ -1239,18 +830,10 @@ export function crearGestorPersonajes(_gradiente, texturas) {
       for (const id of ['a_pie', 'bicicleta', 'avioneta']) {
         modelos[id].grupo.visible = id === actual;
       }
-      if (actual === 'auto') {
-        autoGrupo.visible = true;
-        modelos.auto.establecerConductorVisible(true);
-      } else if (!mantenerAutoVisible) {
-        autoGrupo.visible = false;
-      }
+      autoGrupo.visible = actual === 'auto' || mantenerAutoVisible;
       if (cambio && animarPop && modelos[actual]) {
         const g = modelos[actual].grupo;
-        const escObj =
-          actual === 'auto' && modelos.auto.obtenerEscalaBase
-            ? modelos.auto.obtenerEscalaBase()
-            : [1, 1, 1];
+        const escObj = [1, 1, 1];
         gsap.killTweensOf(g.scale);
         gsap.fromTo(
           g.scale,
@@ -1267,9 +850,6 @@ export function crearGestorPersonajes(_gradiente, texturas) {
     },
     aplicarEstiloAuto(estilo) {
       modelos.auto.aplicarEstiloVehiculo(estilo);
-    },
-    establecerConductorAutoVisible(visible) {
-      modelos.auto.establecerConductorVisible(visible);
     },
     colocarAutoMundo(x, y, z, yaw, visible = true, pitch = 0, roll = 0) {
       autoGrupo.position.set(x, y, z);

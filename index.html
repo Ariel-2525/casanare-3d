@@ -2,26 +2,23 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       name="description"
       content="Casanare 3D: visor cartográfico 3D y juego de exploración urbana con datos abiertos para Tauramena, Aguazul y Yopal (Casanare, Colombia)."
     />
     <title>Casanare 3D — Tauramena, Aguazul y Yopal</title>
-    <meta name="theme-color" content="#0e261c" />
+    <meta name="theme-color" content="#1a0f2e" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./icono-192.png" />
     <link rel="stylesheet" href="./src/estilos.css" />
   </head>
   <body>
     <div id="escenario" class="escenario" aria-live="off"></div>
 
-    <!-- Error fatal (ej. sin WebGL 2 o sin datos cartográficos) -->
     <section id="error-fatal" class="pantalla-error" hidden role="alert">
       <div class="tarjeta-error">
         <p class="ceja">Casanare · Colombia</p>
@@ -30,355 +27,273 @@
       </div>
     </section>
 
-    <!-- Portada de selección de municipio -->
+    <!-- Menú principal -->
     <main id="portada" class="portada">
+      <div class="portada-fondo" aria-hidden="true">
+        <div class="portada-sol"></div>
+        <svg class="portada-horizonte" viewBox="0 0 1440 320" preserveAspectRatio="xMidYMax slice">
+          <path d="M0 210 L120 170 L230 195 L360 140 L470 185 L600 160 L720 200 L860 150 L990 190 L1120 145 L1260 185 L1440 160 L1440 320 L0 320 Z" fill="#3b1a5c" />
+          <path d="M0 250 C240 225 420 245 720 238 C1020 230 1200 250 1440 236 L1440 320 L0 320 Z" fill="#1a0f2e" />
+          <g stroke="#1a0f2e" stroke-linecap="round" fill="none">
+            <path d="M180 250 C186 190 192 150 188 110" stroke-width="9" />
+            <path d="M188 110 C160 92 130 98 112 118 M188 110 C214 90 246 94 262 116 M188 110 C170 80 146 72 124 76 M188 110 C208 80 232 72 254 78" stroke-width="8" />
+            <path d="M1240 250 C1232 180 1226 130 1232 86" stroke-width="11" />
+            <path d="M1232 86 C1198 64 1162 72 1140 96 M1232 86 C1264 62 1302 68 1322 94 M1232 86 C1210 50 1180 40 1154 46 M1232 86 C1256 50 1286 40 1312 48" stroke-width="10" />
+            <path d="M1330 250 C1326 210 1324 180 1328 156" stroke-width="7" />
+            <path d="M1328 156 C1308 144 1288 148 1276 162 M1328 156 C1348 142 1370 146 1380 160 M1328 156 C1316 136 1300 130 1284 134 M1328 156 C1342 136 1358 130 1374 134" stroke-width="6" />
+          </g>
+        </svg>
+      </div>
       <div class="portada-interior">
         <header class="portada-encabezado">
           <p class="ceja">Casanare · Colombia</p>
-          <h1 class="portada-titulo">Casanare 3D</h1>
+          <h1 class="portada-titulo"><span>Casanare</span> <em>3D</em></h1>
           <p class="portada-lema">
             Recorre las calles reales de Tauramena, Aguazul y Yopal a pie, en bicicleta,
-            en Spark GT o en avioneta, o inspecciona cada casco urbano desde el visor aéreo.
+            en auto o en avioneta, o explora cada municipio desde el aire.
           </p>
         </header>
 
-        <section
-          id="lista-ciudades"
-          class="lista-ciudades"
-          aria-label="Seleccionar municipio de Casanare"
-        >
-          <p class="portada-cargando">Cargando índice de municipios…</p>
+        <section id="lista-ciudades" class="lista-ciudades" aria-label="Seleccionar municipio de Casanare">
+          <p class="portada-cargando">Cargando municipios…</p>
         </section>
 
         <footer class="portada-atribucion">
           <p>
-            <strong>Datos abiertos independientes (sin claves ni APIs de pago):</strong>
-            OpenStreetMap (© colaboradores de OpenStreetMap, licencia ODbL),
-            Microsoft Global ML Building Footprints,
-            Google Open Buildings v3 (confianza ≥ 0,70) y
-            relieve Terrarium (SRTM NASA/USGS y fuentes abiertas).
-            Modelos 3D locales: Quaternius (CC0), Kenney Car Kit (CC0) y vehículos Meshopt CC-BY 4.0
-            (uzb_rx7, tiunov.se, David_Holiday, rifdanzz).
+            Datos abiertos: © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (ODbL),
+            Microsoft Global ML Building Footprints, Google Open Buildings v3 y relieve Terrarium (SRTM NASA/USGS).
+            Modelos 3D: Quaternius (CC0), Kenney Car Kit (CC0) y vehículos
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>:
+            <a href="https://sketchfab.com/3d-models/nissan-frontiernavara-144b72c190b54463a29e0fe0075824fa" target="_blank" rel="noopener">Nissan Frontier/Navara</a> de David_Holiday y
+            <a href="https://sketchfab.com/3d-models/1991-honda-civic-eg6-f81da34570b145deb463fa091604d251" target="_blank" rel="noopener">1991 Honda Civic EG6</a> de rifdanzz
+            (simplificados y recoloreados).
           </p>
         </footer>
       </div>
     </main>
 
-    <!-- HUD en sesión -->
+    <!-- HUD -->
     <div id="hud" class="hud" hidden>
-      <!-- Barra superior -->
-      <header class="hud-barra-superior">
-        <div class="hud-grupo-izq">
-          <button
-            id="btn-municipios"
-            type="button"
-            class="btn-hud btn-primario"
-          >
-            Municipios
+      <header class="hud-superior">
+        <div class="hud-marca">
+          <button id="btn-menu" type="button" class="btn-icono" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu-juego" title="Menú (Esc)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
           </button>
-          <span id="hud-nombre-ciudad" class="badge-ciudad">Municipio</span>
-          <button
-            id="btn-modo"
-            type="button"
-            class="btn-hud btn-oro"
-          >
-            Visor aéreo
-          </button>
-          <button
-            id="btn-sonido"
-            type="button"
-            class="btn-hud btn-sonido activo"
-            aria-pressed="true"
-            title="Activar o silenciar efectos de sonido"
-          >
-            Sonido
-          </button>
-          <button
-            id="btn-ambiente-movil"
-            type="button"
-            class="btn-hud solo-movil"
-            title="Cambiar entre Día, Atardecer, Noche y Ciclo automático"
-          >
-            Día
-          </button>
+          <div class="hud-ciudad">
+            <span class="hud-ceja">Casanare</span>
+            <span id="hud-nombre-ciudad" class="hud-nombre">Municipio</span>
+          </div>
         </div>
 
-        <div class="hud-grupo-der solo-escritorio">
-          <div class="selector-calidad" role="group" aria-label="Hora del día">
-            <button type="button" class="btn-seg activo" data-ambiente="dia" aria-pressed="true">Día</button>
-            <button type="button" class="btn-seg" data-ambiente="manana" aria-pressed="false">Mañana</button>
-            <button type="button" class="btn-seg" data-ambiente="atardecer" aria-pressed="false">Atardecer</button>
-            <button type="button" class="btn-seg" data-ambiente="noche" aria-pressed="false">Noche</button>
-            <button type="button" class="btn-seg" data-ambiente="ciclo" aria-pressed="false">Ciclo</button>
-          </div>
-          <div class="selector-calidad" role="group" aria-label="Calidad gráfica">
-            <button type="button" class="btn-seg" data-calidad="bajo" aria-pressed="false">Bajo</button>
-            <button type="button" class="btn-seg activo" data-calidad="medio" aria-pressed="true">Medio</button>
-            <button type="button" class="btn-seg" data-calidad="alto" aria-pressed="false">Alto</button>
-          </div>
-          <button
-            id="btn-ayuda"
-            type="button"
-            class="btn-hud"
-            aria-expanded="false"
-            aria-controls="panel-ayuda"
-          >
-            Controles
+        <div class="hud-accesos">
+          <button id="btn-ambiente-rapido" type="button" class="chip-hud" aria-haspopup="true" aria-expanded="false" aria-controls="pop-ambiente" title="Hora del día">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+            <span id="lbl-ambiente">Día</span>
           </button>
+          <button id="btn-calidad-rapido" type="button" class="chip-hud" aria-haspopup="true" aria-expanded="false" aria-controls="pop-calidad" title="Calidad gráfica">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18v-4M10 18V9M16 18V5M22 18H2" /></svg>
+            <span id="lbl-calidad">Medio</span>
+          </button>
+          <button id="btn-modo" type="button" class="chip-hud chip-acento" title="Cambiar de vista (M)">Vista aérea</button>
         </div>
       </header>
 
-      <!-- Panel de ayuda (solo escritorio) -->
-      <aside id="panel-ayuda" class="panel-ayuda solo-escritorio" hidden>
-        <h2>Controles de escritorio</h2>
-        <ul>
-          <li><strong>W A S D / Flechas:</strong> moverse, conducir o desplazar el visor aéreo</li>
-          <li><strong>F / E:</strong> abrir puerta y entrar, tomar cualquier vehículo cercano o salir</li>
-          <li><strong>H:</strong> bocina del vehículo o timbre de bicicleta</li>
-          <li><strong>Arrastrar ratón / Rueda:</strong> girar cámara y acercar o alejar</li>
-          <li><strong>C:</strong> cambiar ángulo de cámara (Seguimiento / Cercana / Panorámica)</li>
-          <li><strong>Mayús:</strong> correr a pie</li>
-          <li><strong>R / Espacio · F / Ctrl:</strong> subir y bajar en avioneta</li>
-          <li><strong>Clic / Doble clic aéreo:</strong> inspeccionar edificio / bajar a la calle</li>
-          <li><strong>1, 2, 3 · M · Escape:</strong> cambiar municipio · alternar modo · cerrar ficha</li>
-        </ul>
-        <p class="panel-rendimiento">
-          <strong>Rendimiento en vivo:</strong>
-          <span id="tel-rendimiento">Midiendo…</span>
-        </p>
-      </aside>
-
-      <!-- Columna izquierda: ubicación + puntos clave (solo escritorio) -->
-      <div class="hud-columna-izq">
-        <section class="tarjeta-ubicacion" aria-label="Ubicación actual">
-          <div class="ubicacion-fila">
-            <span class="ubicacion-clave">Coords</span>
-            <span id="tel-coords" class="ubicacion-valor">—</span>
-          </div>
-          <div class="ubicacion-fila ubicacion-doble">
-            <div>
-              <span class="ubicacion-clave">Altura</span>
-              <span id="tel-altura" class="ubicacion-valor">—</span>
-            </div>
-            <div>
-              <span class="ubicacion-clave">Celda</span>
-              <span id="tel-celda" class="ubicacion-valor">—</span>
-            </div>
-          </div>
-          <div id="fila-velocidad" class="ubicacion-fila ubicacion-velocidad">
-            <span class="ubicacion-clave">Velocidad y rumbo</span>
-            <span id="tel-velocidad" class="ubicacion-valor">0 km/h · N</span>
-          </div>
-        </section>
-
-        <section
-          class="tarjeta-puntos solo-escritorio"
-          aria-label="Saltar a puntos clave"
-        >
-          <p class="puntos-titulo">Puntos clave</p>
-          <div id="lista-puntos" class="lista-puntos"></div>
-        </section>
+      <div id="pop-ambiente" class="popover" hidden role="group" aria-label="Hora del día">
+        <p class="popover-titulo">Hora del día</p>
+        <button type="button" class="opcion activo" data-ambiente="dia" aria-pressed="true">Día</button>
+        <button type="button" class="opcion" data-ambiente="manana" aria-pressed="false">Mañana</button>
+        <button type="button" class="opcion" data-ambiente="atardecer" aria-pressed="false">Atardecer</button>
+        <button type="button" class="opcion" data-ambiente="noche" aria-pressed="false">Noche</button>
+        <button type="button" class="opcion" data-ambiente="ciclo" aria-pressed="false">Ciclo automático</button>
       </div>
 
-      <!-- Minimapa 2D -->
-      <aside class="tarjeta-minimapa" aria-label="Minimapa urbano">
-        <canvas id="minimapa-canvas" width="168" height="168"></canvas>
+      <div id="pop-calidad" class="popover" hidden role="group" aria-label="Calidad gráfica">
+        <p class="popover-titulo">Calidad gráfica</p>
+        <button type="button" class="opcion" data-calidad="auto" aria-pressed="false">Automática</button>
+        <button type="button" class="opcion" data-calidad="bajo" aria-pressed="false">Bajo</button>
+        <button type="button" class="opcion" data-calidad="medio" aria-pressed="false">Medio</button>
+        <button type="button" class="opcion" data-calidad="alto" aria-pressed="false">Alto</button>
+      </div>
+
+      <!-- Radar -->
+      <aside class="radar" aria-label="Minimapa urbano">
+        <div class="radar-aro">
+          <canvas id="minimapa-canvas" width="180" height="180"></canvas>
+        </div>
+        <div class="radar-info solo-escritorio">
+          <div id="fila-velocidad" class="radar-vel"><span id="tel-velocidad">0 km/h · N</span></div>
+          <div class="radar-datos">
+            <span id="tel-coords">—</span>
+            <span><span id="tel-altura">—</span> · Celda <span id="tel-celda">—</span></span>
+          </div>
+        </div>
       </aside>
 
-      <!-- Aviso de carga de celdas y avisos breves -->
-      <div id="aviso-carga" class="aviso-carga" hidden role="status">
-        Cargando celdas…
-      </div>
+      <div id="aviso-carga" class="aviso-carga" hidden role="status">Cargando celdas…</div>
       <div id="toast" class="toast" hidden role="status"></div>
+      <div id="rotulo-ciudad" class="rotulo-ciudad" hidden aria-hidden="true">
+        <span class="rotulo-ceja">Bienvenido a</span>
+        <span id="rotulo-nombre" class="rotulo-nombre"></span>
+      </div>
 
-      <!-- Botón contextual estilo GTA para tomar o entrar a un vehículo cercano -->
-      <button
-        id="btn-accion-vehiculo"
-        type="button"
-        class="btn-accion-vehiculo"
-        hidden
-      >
-        Tomar vehículo
-      </button>
+      <button id="btn-accion-vehiculo" type="button" class="btn-accion" hidden>Tomar vehículo</button>
 
-      <!-- Tablero interactivo de conducción (visible en modo auto) -->
-      <section
-        id="panel-conduccion"
-        class="panel-conduccion"
-        hidden
-        aria-label="Tablero de conducción"
-      >
-        <div
-          id="timon-conduccion"
-          class="timon-wrap"
-          role="slider"
-          aria-label="Timón de dirección"
-          aria-valuemin="-100"
-          aria-valuemax="100"
-          aria-valuenow="0"
-        >
-          <span class="timon-flecha timon-flecha-izq" aria-hidden="true">◀</span>
-          <span class="timon-flecha timon-flecha-der" aria-hidden="true">▶</span>
+      <!-- Tablero de conducción -->
+      <section id="panel-conduccion" class="conduccion" hidden aria-label="Tablero de conducción">
+        <div id="timon-conduccion" class="timon" role="group" aria-label="Timón de dirección">
           <svg id="timon-svg" class="timon-svg" viewBox="0 0 120 120" aria-hidden="true">
-            <!-- Aro grueso de cuero exterior con sombra y agarres laterales -->
-            <circle cx="60" cy="60" r="49" fill="none" stroke="#0c1216" stroke-width="15" />
-            <circle cx="60" cy="60" r="49" fill="none" stroke="#26313a" stroke-width="11" />
-            <circle cx="60" cy="60" r="49" fill="none" stroke="#465460" stroke-width="3.2" stroke-dasharray="22 18" />
-            <!-- Empuñaduras ergonómicas a las 9 y 3 en punto -->
-            <path d="M 12 46 A 49 49 0 0 0 12 74" fill="none" stroke="#161e24" stroke-width="14.5" stroke-linecap="round" />
-            <path d="M 108 46 A 49 49 0 0 1 108 74" fill="none" stroke="#161e24" stroke-width="14.5" stroke-linecap="round" />
-            <!-- Marca superior dorada de centrado (12 en punto) -->
-            <path d="M 52 11.7 A 49 49 0 0 1 68 11.7" fill="none" stroke="#f2be3d" stroke-width="9" stroke-linecap="round" />
-            <!-- 3 radios deportivos metálicos -->
-            <path d="M 16 58 L 46 56 L 46 66 L 18 68 Z" fill="#596875" stroke="#151d23" stroke-width="2" />
-            <path d="M 104 58 L 74 56 L 74 66 L 102 68 Z" fill="#596875" stroke="#151d23" stroke-width="2" />
-            <path d="M 52 72 L 68 72 L 65 106 L 55 106 Z" fill="#4c5b67" stroke="#151d23" stroke-width="2" />
-            <!-- Centro de bocina y emblema -->
-            <circle cx="60" cy="62" r="19" fill="#182026" stroke="#e5b342" stroke-width="2.6" />
-            <circle cx="60" cy="62" r="12" fill="#232f37" stroke="#7d8f9e" stroke-width="1.2" />
-            <circle cx="60" cy="62" r="5" fill="#e5b342" />
+            <circle cx="60" cy="60" r="49" fill="none" stroke="#1a0f2e" stroke-width="14" />
+            <circle cx="60" cy="60" r="49" fill="none" stroke="#3a2a55" stroke-width="9" />
+            <path d="M 52 11.7 A 49 49 0 0 1 68 11.7" fill="none" stroke="#ff5c8a" stroke-width="9" stroke-linecap="round" />
+            <path d="M 16 58 L 46 56 L 46 66 L 18 68 Z M 104 58 L 74 56 L 74 66 L 102 68 Z M 52 72 L 68 72 L 65 106 L 55 106 Z" fill="#3a2a55" />
+            <circle cx="60" cy="62" r="17" fill="#1a0f2e" stroke="#3fe0d0" stroke-width="2.5" />
+            <circle cx="60" cy="62" r="5" fill="#ffd166" />
           </svg>
-          <span class="timon-etiqueta">Timón</span>
         </div>
 
-        <div class="tablero-velocimetro">
+        <div class="velocimetro">
           <svg class="velocimetro-svg" viewBox="0 0 140 84" aria-hidden="true">
-            <path
-              d="M 18 72 A 52 52 0 0 1 122 72"
-              fill="none"
-              stroke="rgba(223,208,178,0.18)"
-              stroke-width="9"
-              stroke-linecap="round"
-            />
-            <path
-              id="vel-arco-rpm"
-              d="M 18 72 A 52 52 0 0 1 122 72"
-              fill="none"
-              stroke="#e5b342"
-              stroke-width="9"
-              stroke-linecap="round"
-              stroke-dasharray="164"
-              stroke-dashoffset="164"
-            />
+            <defs>
+              <linearGradient id="grad-rpm" x1="0" x2="1">
+                <stop offset="0" stop-color="#3fe0d0" />
+                <stop offset="0.6" stop-color="#ffd166" />
+                <stop offset="1" stop-color="#ff5c8a" />
+              </linearGradient>
+            </defs>
+            <path d="M 18 72 A 52 52 0 0 1 122 72" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="8" stroke-linecap="round" />
+            <path id="vel-arco-rpm" d="M 18 72 A 52 52 0 0 1 122 72" fill="none" stroke="url(#grad-rpm)" stroke-width="8" stroke-linecap="round" stroke-dasharray="164" stroke-dashoffset="164" />
             <g id="vel-aguja" transform="rotate(-90 70 72)">
-              <line x1="70" y1="72" x2="70" y2="26" stroke="#ff523d" stroke-width="3" stroke-linecap="round" />
-              <circle cx="70" cy="72" r="5.5" fill="#f8f2e4" />
+              <line x1="70" y1="72" x2="70" y2="30" stroke="#fff4ec" stroke-width="3" stroke-linecap="round" />
+              <circle cx="70" cy="72" r="5" fill="#fff4ec" />
             </g>
           </svg>
           <div class="vel-lectura">
             <span id="vel-kmh" class="vel-numero">0</span>
             <span class="vel-unidad">km/h</span>
-          </div>
-          <div class="vel-meta">
             <span id="vel-marcha" class="vel-marcha">N</span>
-            <span id="vel-vehiculo" class="vel-vehiculo">Spark GT</span>
           </div>
+          <span id="vel-vehiculo" class="vel-vehiculo">Spark GT</span>
         </div>
 
-        <div class="tablero-pedales">
-          <div class="tablero-acciones-sup">
-            <button id="btn-bocina" type="button" class="btn-tablero-mini">Bocina</button>
-            <button id="btn-salir-auto" type="button" class="btn-tablero-mini btn-tablero-salir">Salir</button>
+        <div class="pedales">
+          <div class="pedales-sup">
+            <button id="btn-bocina" type="button" class="btn-mini">Bocina</button>
+            <button id="btn-salir-auto" type="button" class="btn-mini btn-mini-salir">Salir</button>
           </div>
-          <div class="tablero-pedales-fila">
-            <button id="btn-pedal-freno" type="button" class="btn-pedal btn-pedal-freno">
-              <span class="pedal-rayas" aria-hidden="true"></span>
-              <span>FRENO</span>
-            </button>
-            <button id="btn-pedal-acelerar" type="button" class="btn-pedal btn-pedal-acelerar">
-              <span class="pedal-rayas" aria-hidden="true"></span>
-              <span>ACELERAR</span>
-            </button>
+          <div class="pedales-fila">
+            <button id="btn-pedal-freno" type="button" class="pedal pedal-freno">Freno</button>
+            <button id="btn-pedal-acelerar" type="button" class="pedal pedal-acelerar">Acelerar</button>
           </div>
         </div>
       </section>
 
-      <!-- Selector de desplazamiento y ángulo de cámara (solo en modo explorador) -->
-      <nav
-        id="barra-vehiculos"
-        class="barra-inferior barra-vehiculos"
-        aria-label="Modo de desplazamiento"
-      >
-        <button type="button" class="btn-modo-veh activo" data-vehiculo="a_pie" aria-pressed="true">
+      <!-- Selector de desplazamiento -->
+      <nav id="barra-vehiculos" class="rueda" aria-label="Modo de desplazamiento">
+        <button type="button" class="btn-veh activo" data-vehiculo="a_pie" aria-pressed="true">
           <svg class="ico-veh" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2.2"/><path d="M9 21l1.5-6-2-2.2 1.8-3.8c.5-1 1.6-1.5 2.7-1.1l2.8 1.2 1.7 3.2-1.8 1-1.2-2.2-1.2-.5-1.1 2.7 2.8 3.2V21h-2.1v-4.2l-1.9-2.1L11.2 21H9z"/></svg>
           <span>A pie</span>
         </button>
-        <button type="button" class="btn-modo-veh" data-vehiculo="bicicleta" aria-pressed="false">
+        <button type="button" class="btn-veh" data-vehiculo="bicicleta" aria-pressed="false">
           <svg class="ico-veh" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="17" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="17" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 17l4.5-7h5.2L18 17M10.5 10l2.2 7M14 7h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Bicicleta</span>
         </button>
-        <button type="button" class="btn-modo-veh" data-vehiculo="auto" aria-pressed="false">
+        <button type="button" class="btn-veh" data-vehiculo="auto" aria-pressed="false">
           <svg class="ico-veh" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14l1.7-4.8A2.5 2.5 0 018.1 7.5h7.8a2.5 2.5 0 012.4 1.7L20 14v4h-2v-1.5H6V18H4v-4zm3.2-2h9.6l-.9-2.5H8.1L7.2 12z"/><circle cx="7.5" cy="14.5" r="1.2"/><circle cx="16.5" cy="14.5" r="1.2"/></svg>
-          <span>Spark GT</span>
+          <span>Auto</span>
         </button>
-        <button type="button" class="btn-modo-veh" data-vehiculo="avioneta" aria-pressed="false">
+        <button type="button" class="btn-veh" data-vehiculo="avioneta" aria-pressed="false">
           <svg class="ico-veh" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14v-2l-8-4.5V3.5a1.5 1.5 0 00-3 0v4L2 12v2l8-2.2v5.4L7.5 19v1.5L12 19.2l4.5 1.3V19L14 17.2v-5.4L21 14z"/></svg>
           <span>Avioneta</span>
         </button>
-        <button id="btn-camara" type="button" class="btn-modo-veh btn-camara-hud">
-          Cámara: Seguimiento
-        </button>
+        <button id="btn-camara" type="button" class="btn-veh btn-camara" title="Cambiar cámara (C)">Cámara</button>
       </nav>
 
-      <!-- Barra aérea compacta (solo en visor aéreo) -->
-      <nav
-        id="barra-aerea"
-        class="barra-inferior barra-aerea"
-        hidden
-        aria-label="Herramientas del visor aéreo"
-      >
-        <button id="btn-aereo-arrastrar" type="button" class="btn-aereo activo" aria-pressed="true">Arrastrar</button>
-        <button id="btn-aereo-orbitar" type="button" class="btn-aereo" aria-pressed="false">Orbitar</button>
-        <button id="btn-aereo-zoom-mas" type="button" class="btn-aereo">Zoom +</button>
-        <button id="btn-aereo-zoom-menos" type="button" class="btn-aereo">Zoom −</button>
-        <button id="btn-aereo-norte" type="button" class="btn-aereo">Norte</button>
-        <button id="btn-aereo-inspeccionar" type="button" class="btn-aereo btn-aereo-oro">Inspeccionar</button>
+      <nav id="barra-aerea" class="rueda barra-aerea" hidden aria-label="Herramientas del visor aéreo">
+        <button id="btn-aereo-arrastrar" type="button" class="btn-veh activo" aria-pressed="true">Mover</button>
+        <button id="btn-aereo-orbitar" type="button" class="btn-veh" aria-pressed="false">Orbitar</button>
+        <button id="btn-aereo-zoom-mas" type="button" class="btn-veh" aria-label="Acercar">+</button>
+        <button id="btn-aereo-zoom-menos" type="button" class="btn-veh" aria-label="Alejar">−</button>
+        <button id="btn-aereo-norte" type="button" class="btn-veh">Norte</button>
+        <button id="btn-aereo-inspeccionar" type="button" class="btn-veh btn-camara">Inspeccionar</button>
       </nav>
 
-      <!-- Controles táctiles exclusivos de celular -->
+      <!-- Controles táctiles -->
       <div id="joystick-wrap" class="joystick-wrap solo-movil" aria-hidden="true">
         <div id="joystick-base" class="joystick-base">
           <div id="joystick-perilla" class="joystick-perilla"></div>
         </div>
       </div>
-
+      <button id="btn-correr" type="button" class="btn-tactil btn-correr solo-movil" aria-pressed="false" hidden>Correr</button>
       <div id="controles-altura" class="controles-altura solo-movil" hidden>
-        <button id="btn-subir" type="button" class="btn-altura">Subir</button>
-        <button id="btn-bajar" type="button" class="btn-altura">Bajar</button>
+        <button id="btn-subir" type="button" class="btn-tactil">Subir</button>
+        <button id="btn-bajar" type="button" class="btn-tactil">Bajar</button>
       </div>
     </div>
 
-    <!-- Modal de inspección de edificio -->
-    <div
-      id="modal-edificio"
-      class="modal-fondo"
-      hidden
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="modal-titulo"
-    >
+    <!-- Menú de pausa -->
+    <div id="menu-juego" class="menu" hidden role="dialog" aria-modal="true" aria-labelledby="menu-titulo">
+      <div class="menu-panel">
+        <header class="menu-cabecera">
+          <div>
+            <p class="ceja">Casanare 3D</p>
+            <h2 id="menu-titulo">Menú</h2>
+          </div>
+          <button id="menu-cerrar" type="button" class="btn-icono" aria-label="Cerrar menú">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
+
+        <section class="menu-seccion">
+          <h3>Lugares</h3>
+          <div id="lista-puntos" class="lista-puntos"></div>
+        </section>
+
+        <section class="menu-seccion">
+          <h3>Ajustes</h3>
+          <div class="menu-fila">
+            <button id="btn-sonido" type="button" class="opcion activo" aria-pressed="true">Sonido activado</button>
+            <button id="btn-municipios" type="button" class="opcion">Cambiar municipio</button>
+          </div>
+        </section>
+
+        <section class="menu-seccion">
+          <h3>Controles</h3>
+          <ul class="controles solo-escritorio">
+            <li><kbd>W A S D</kbd> Moverse o conducir</li>
+            <li><kbd>F</kbd> Entrar, tomar o salir de un vehículo</li>
+            <li><kbd>H</kbd> Bocina o timbre</li>
+            <li><kbd>Mayús</kbd> Correr</li>
+            <li><kbd>C</kbd> Cambiar cámara</li>
+            <li><kbd>R</kbd> / <kbd>Q</kbd> Subir y bajar en avioneta</li>
+            <li><kbd>M</kbd> Alternar vista aérea</li>
+            <li><kbd>1 2 3</kbd> Cambiar municipio</li>
+            <li><kbd>Clic</kbd> Inspeccionar · doble clic para bajar a la calle</li>
+          </ul>
+          <ul class="controles solo-movil">
+            <li>Joystick para moverte y arrastra en la pantalla para mirar.</li>
+            <li>En auto, usa el timón y los pedales.</li>
+            <li>En vista aérea, toca un edificio para inspeccionarlo y toca dos veces para bajar.</li>
+          </ul>
+        </section>
+
+        <p class="menu-rendimiento"><span id="tel-rendimiento">Midiendo rendimiento…</span></p>
+      </div>
+    </div>
+
+    <!-- Ficha de edificio -->
+    <div id="modal-edificio" class="modal-fondo" hidden role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
       <div class="modal-caja">
         <div class="modal-encabezado">
-          <h2 id="modal-titulo">Edificación</h2>
-          <button
-            id="modal-cerrar"
-            type="button"
-            class="modal-cerrar"
-            aria-label="Cerrar ficha"
-          >
-            ×
+          <div>
+            <p class="ceja">Edificio</p>
+            <h2 id="modal-titulo">Edificación</h2>
+          </div>
+          <button id="modal-cerrar" type="button" class="btn-icono" aria-label="Cerrar ficha">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
         <dl id="modal-detalles" class="modal-detalles"></dl>
-        <div class="modal-acciones">
-          <button
-            id="modal-explorar-aqui"
-            type="button"
-            class="btn-modal-explorar"
-          >
-            Explorar aquí
-          </button>
-        </div>
+        <button id="modal-explorar-aqui" type="button" class="btn-principal">Explorar aquí</button>
       </div>
     </div>
 

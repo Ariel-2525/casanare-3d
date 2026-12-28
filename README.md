@@ -13,7 +13,7 @@ El proyecto es completamente independiente y estático: no utiliza Google Maps, 
   - **Andenes continuos con losetas de concreto y sardinel elevado**, acoplados al borde exacto de la calzada y a manzanas pavimentadas sin brechas.
   - **Depuración vial automática**: las fachadas se ajustan al paramento para evitar edificaciones atravesadas sobre las calles.
   - **Fachadas arquitectónicas HD, parasoles y antejardines colombianos** (atlas 1024 px con 4 variantes residenciales y 4 comerciales), orientación hacia la vía, muros medianeros limpios, marquesinas 3D, **parasoles / toldos inclinados a rayas** (terracota/crema y verde/oro), **antejardines típicos colombianos** (murete de ladrillo, reja, escalón y flores), reflejos en vidrios y cubiertas variadas (teja de barro con cumbrera, zinc acanalado y losa moderna con parapeto y equipos de azotea).
-  - **Alumbrado público nocturno con cables aéreos y ciclo Día / Noche**: postes y **faroles en todas las cuadras** conectados por **tendido aéreo de cables con catenaria**, luminarias que se encienden automáticamente al ocultarse el sol proyectando halos cálidos sobre las calles y luces puntuales dinámicas en las cuadras cercanas, pipeline con **`postprocessing`** (**SMAA** en Medio/Alto y **FXAA** ligero en Bajo, **Bloom** con `mipmapBlur`, **ACES Filmic Tone Mapping**), domo de cielo atmosférico con sol, nubes y estrellas, selector `Día`, `Mañana`, `Atardecer`, `Noche` y **`Ciclo`** automático continuo (también accesible desde celular).
+  - **Alumbrado público nocturno con cables aéreos y ciclo Día / Noche**: postes y **faroles en todas las cuadras** conectados por **tendido aéreo de cables con catenaria**, luminarias que se encienden automáticamente al ocultarse el sol proyectando halos cálidos sobre las calles y luces puntuales dinámicas en las cuadras cercanas, pipeline con **`postprocessing`** (**SMAA** en Alto, **FXAA** en Medio y render directo en Bajo, **Bloom** con `mipmapBlur`, **ACES Filmic Tone Mapping**), domo de cielo atmosférico con sol, nubes y estrellas, selector `Día`, `Mañana`, `Atardecer`, `Noche` y **`Ciclo`** automático continuo (también accesible desde celular).
 - **Escenas urbanas, parques equipados, flora florecida, deporte, basura y publicidad**:
   - **Concha Acústica y canchas reales**: la Concha Acústica de Aguazul y las canchas deportivas OSM se modelan como complejos abiertos con **canchas reglamentarias de microfútbol y baloncesto** (piso demarcado, arcos con red, tableros con aro y escenario abierto).
   - **Flora elegante del Llano, decoración arbórea y mobiliario PBR HD**: mayor densidad de árboles florecidos (**Araguaney dorado**, **Ocobo rosa/magenta**, **Acacia coral** y **Guayacán lila**) con **alcorques decorativos con flores** en andenes, palmas de 12 pencas, arbustos con flores, jardineras hexagonales, césped procedural HD, **bancas y sillas de parque con mesas**, **parques infantiles**, **canecas ecológicas**, **dispensadores de agua** y terrazas con sombrillas tropicales.
@@ -26,12 +26,13 @@ El proyecto es completamente independiente y estático: no utiliza Google Maps, 
 - **Modo Explorador, conducción estilo GTA y audio procedural (Web Audio)**:
   - **A pie**: protagonista Llanero 3D real (`llanero.glb`, esqueleto de 49 huesos con caminado y carrera dinámicos en columna, piernas y brazos), sombrero llanero, camisa blanca marfil, pañuelo carmesí, jean índigo y botas (`7,2 m/s`, `Mayús` para correr con sonido rítmico de pasos).
   - **Bicicleta**: llanero sentado agarrando exactamente los manubrios y pedaleando (`12,5 m/s`, timbre en tecla `H`).
-  - **Conducción estilo GTA (`Spark GT` y toma de cualquier vehículo del tráfico)**: puerta del conductor articulada que se abre al entrar y se cierra al conducir; al tomar un vehículo del tráfico, el conductor anterior sale corriendo de la cabina; al bajarse (`F` / `E` / `Salir`), el vehículo permanece estacionado en la calle. Incluye **tablero de conducción interactivo en pantalla** con **timón giratorio grande y ergonómico (`136 px` en escritorio / `104 px` en celular)**, **velocímetro y tacómetro RPM con marcha (`R`/`N`/`1`–`5`)**, pedales táctiles/visuales de **`FRENO`** y **`ACELERAR`**, botón **`Bocina`** y **`Salir`**.
-  - **Motor de sonido procedural (`src/motor/sonido.js`)**: sin archivos externos, sintetiza en tiempo real un **motor de combustión grave y realista** (subgraves + cuerpo cálido filtrado + escape modulado por pulsos, sin zumbidos agudos), arranque, aceleración, frenado, apertura/cierre de puerta, pasos al caminar/correr y bocinas propias y del tráfico (con botón **Sonido / Silencio** en la barra superior).
+  - **Conducción estilo GTA (`Spark GT` y toma de cualquier vehículo del tráfico)**: animación de entrada y salida por el lado del conductor; al tomar un vehículo del tráfico, el conductor anterior sale corriendo de la cabina; al bajarse (`F` / `E` / `Salir`), el vehículo permanece estacionado en la calle. Incluye **tablero de conducción interactivo en pantalla** con **timón giratorio grande y ergonómico (`136 px` en escritorio / `104 px` en celular)**, **velocímetro con marcha (`R`/`N`/`1`–`5`)**, pedales táctiles/visuales de **`FRENO`** y **`ACELERAR`**, botón **`Bocina`** y **`Salir`**.
+  - **Motor de sonido procedural (`src/motor/sonido.js`)**: sin archivos externos, sintetiza en tiempo real un **motor de combustión grave y realista** (subgraves + cuerpo cálido filtrado + escape modulado por pulsos, sin zumbidos agudos), arranque, aceleración, frenado, apertura/cierre de puerta, pasos al caminar/correr y bocinas propias y del tráfico (con control de **Sonido** en el menú).
   - **Avioneta**: vuelo entre `16` y `220 m` sobre el terreno (`36 m/s`), con hélice giratoria, sonido de motor aéreo e inclinación al virar.
 - **Visor aéreo** con `OrbitControls`, arrastre natural del mapa, órbita, zoom, recentrado al norte geográfico (`-Z`), inspección de edificios y descenso suave a la calle con doble clic o doble toque.
 - **Inspección de edificios** con resaltado sobre el techo y ficha con nombre (si OpenStreetMap lo trae), uso, altura (indicando si es estimada), pisos estimados, área aproximada en m², municipio, coordenadas, fuente y botón **Explorar aquí**.
-- **HUD y minimapa 2D** con coordenadas, altura, celda activa, velocidad y rumbo, puntos clave, radar discreto de tráfico, calidad gráfica en escritorio (`Bajo`, `Medio`, `Alto`) y controles táctiles dedicados en celular (joystick virtual, tablero interactivo de conducción con timón y pedales en modo auto, y botones `Subir`/`Bajar` en avioneta).
+- **HUD estilo videojuego de mundo abierto** con radar circular giratorio (vías, zonas verdes, agua, lugares, tráfico y auto estacionado), selectores rápidos de **hora del día** y **calidad gráfica** (`Automática`, `Bajo`, `Medio`, `Alto`) en escritorio y celular, y un **menú de pausa** con lugares, sonido, cambio de municipio, controles y telemetría. En escritorio se muestran velocidad, rumbo, coordenadas, altura y celda sobre el radar; en celular ese recuadro se omite para liberar pantalla.
+- **Rendimiento adaptable**: la calidad automática elige un perfil según la GPU, ajusta la resolución dinámica y baja de perfil si el rendimiento sigue siendo bajo. La geometría estática se fusiona por bloques con un nivel de detalle lejano, el mobiliario y los árboles se dibujan por lotes instanciados y las alturas del suelo se consultan con un índice espacial.
 
 ## Cobertura actual pregenerada (`public/datos/`)
 
@@ -61,6 +62,12 @@ npm run build
 npm run preview
 ```
 
+Pruebas unitarias:
+
+```bash
+npm test
+```
+
 Regenerar la cartografía de los tres municipios (o uno solo):
 
 ```bash
@@ -81,16 +88,16 @@ Consulta [source/LEEME.md](source/LEEME.md) para ver el detalle completo del pip
 - Rueda del ratón: acercar o alejar la cámara.
 - `C`: alternar preset de cámara (`Seguimiento` / `Cercana` / `Panorámica`).
 - `Mayús`: correr a pie.
-- `R` / `Espacio` y `F` / `Ctrl`: subir y bajar en avioneta.
+- `R` / `Espacio` y `Q` / `F`: subir y bajar en avioneta.
 - Clic en un edificio (visor aéreo): abre la ficha de inspección.
 - Doble clic (visor aéreo): baja al modo explorador en la vía libre más cercana.
-- `1` Tauramena, `2` Aguazul, `3` Yopal · `M` alterna Explorador / Visor aéreo · `Escape` cierra la ficha.
+- `1` Tauramena, `2` Aguazul, `3` Yopal · `M` alterna Explorador / Visor aéreo · `Escape` cierra paneles o abre el menú.
 
 ### Celular
 - Calidad inicial automática en **Bajo** (puntero grueso o ancho menor a `820 px`).
 - Joystick virtual y arrastre sobre el lienzo para mirar a pie, en bicicleta o avioneta.
 - En modo auto: tablero táctil con timón arrastrable, velocímetro, pedales **`FRENO`** y **`ACELERAR`**, **`Bocina`** y **`Salir`**, además del botón contextual para tomar cualquier vehículo cercano.
-- Selector de desplazamiento (`A pie`, `Bicicleta`, `Spark GT`, `Avioneta`), control de **Sonido** y botones `Subir` / `Bajar` visibles únicamente en avioneta.
+- Selector de desplazamiento (`A pie`, `Bicicleta`, `Auto`, `Avioneta`), botón **Correr**, selectores de hora y calidad en la parte superior, menú con lugares y sonido, y botones `Subir` / `Bajar` visibles únicamente en avioneta.
 - En Visor aéreo: un dedo desplaza (o orbita), pellizco hace zoom, toque corto inspecciona edificios, doble toque baja a la calle y barra aérea compacta en la parte inferior.
 
 ## Despliegue estático gratuito
@@ -121,13 +128,15 @@ El repositorio incluye [`vercel.json`](vercel.json) ya configurado (`npm run bui
 ├── public/
 │   ├── favicon.svg
 │   ├── manifest.webmanifest # Manifiesto PWA instalable en Android y escritorio
-│   ├── sw.js                # Service Worker con caché inteligente (Cache-First GLB + LRU 120 celdas)
-│   ├── modelos/             # 13 personajes/fauna GLB (CC0) + 4 vehículos héroe Meshopt (CC-BY) + 4 tráfico GLB (CC0)
+│   ├── icono-192.png, icono-512.png
+│   ├── sw.js                # Service Worker con precarga del app shell y caché acotada de celdas
+│   ├── modelos/             # 13 personajes/fauna GLB (CC0) + 2 vehículos héroe Meshopt (CC-BY) + 4 tráfico GLB (CC0)
 │   └── datos/               # Cartografía pregenerada (indice.json, manifest, minimapa y celdas .json.gz)
 ├── source/
 │   ├── construir.py       # Pipeline cartográfico abierto con depuración vial y cebras
 │   ├── requirements.txt
 │   └── LEEME.md           # Documentación detallada del pipeline
+├── tests/                 # Pruebas unitarias (node:test)
 └── src/
     ├── main.js            # Arranque de la app y registro del Service Worker PWA
     ├── estilos.css
@@ -139,15 +148,19 @@ El repositorio incluye [`vercel.json`](vercel.json) ya configurado (`npm run bui
         ├── entrada.js     # Teclado, ratón, joystick táctil, timón/pedales y gestos aéreos
         ├── estilo.js      # Paleta urbana/llanera, cielo atmosférico y entorno HDRI/PMREM local
         ├── fauna.js       # Mascotas corriendo, zorros, caballos GLB y capibaras articulados
+        ├── fusion.js      # Fusión de piezas de un modelo en una sola malla
+        ├── lotes.js       # Lotes instanciados y bloques estáticos con LOD lejano
         ├── mallas.js      # Calles PBR, fachadas 3D (balcones, cornisas, pilastras, AO) y flora orgánica
-        ├── minimapa.js    # Minimapa 2D en canvas con vías, manzanas y tráfico cercano
-        ├── modelos3d.js   # Cargador GLTF con MeshoptDecoder + DRACOLoader, vehículos GLB y rig humano
+        ├── minimapa.js    # Radar circular giratorio en canvas
+        ├── modelos3d.js   # Cargador GLTF con MeshoptDecoder, vehículos GLB y rig humano
         ├── mundo.js       # Streaming de celdas, LOD de mobiliario, colisiones 2D y resaltado
         ├── peatones.js    # Peatones 3D reales con esqueleto sobre andenes y parques
         ├── personajes.js  # Llanero, bicicleta, vehículos héroe GLB con clearcoat, NPCs y avioneta
         ├── proyeccion.js  # Proyección métrica local (X este, Z sur, Y arriba)
+        ├── redVial.js     # Grafo vial continuo entre celdas
         ├── rendimiento.js # Detección de capacidades GPU, Resolución Dinámica (DRS) y telemetría FPS
         ├── sonido.js      # Motor de audio procedural Web Audio (motor, pasos, puertas, bocinas)
+        ├── superficie.js  # Índice espacial de alturas del suelo y rejilla de búsqueda
         ├── texturas.js    # Texturas procedurales HD (1024 px), mapas de relieve y rugosidad
         └── trafico.js     # Tráfico vehicular instanciado GLB capturable estilo GTA sobre grafo real
 ```
@@ -155,9 +168,10 @@ El repositorio incluye [`vercel.json`](vercel.json) ya configurado (`npm run bui
 ## PWA y caché local inteligente
 
 Casanare 3D incluye manifiesto web (`public/manifest.webmanifest`) y Service Worker (`public/sw.js`) diseñados para Android y escritorio:
-- **App Shell y recursos de interfaz**: estrategia *Stale-While-Revalidate* para arranque rápido y actualizaciones limpias.
+- **App Shell y recursos compilados**: se precargan al instalar el Service Worker (versionado en cada compilación). La navegación usa *Network-First* y los recursos con hash *Cache-First*.
+- **Índice, manifiestos y minimapas**: se precargan y se mantienen en una caché permanente.
 - **Modelos 3D GLB y texturas locales (`/modelos/`)**: estrategia *Cache-First*, evitando descargas repetidas de vehículos, personajes y fauna.
-- **Celdas cartográficas (`/datos/`)**: estrategia *Network-First* con caché **LRU acotada a 120 celdas**, permitiendo revisitas offline sin saturar el almacenamiento con todo el mapa 3D.
+- **Celdas cartográficas (`/datos/`)**: estrategia *Network-First* con caché **acotada a 160 celdas**, permitiendo revisitas offline sin saturar el almacenamiento con todo el mapa 3D.
 
 ## Fuentes de datos y atribución
 
@@ -173,7 +187,5 @@ Casanare 3D utiliza únicamente datos geográficos abiertos y modelos 3D locales
 - **Personajes y fauna animada (13 modelos GLB)** — Quaternius (licencia CC0 1.0).
 - **Flota de tráfico urbano instanciado (`trafico_sedan.glb`, `trafico_suv.glb`, `trafico_deportivo.glb`, `trafico_furgon.glb` + `Textures/colormap.png`)** — Kenney Car Kit (licencia CC0 1.0).
 - **Vehículos héroe comprimidos con Meshopt (licencia CC-BY 4.0)**:
-  - `auto_compacto.glb` (Chevrolet Onix) — autor `uzb_rx7`, optimizado vía `pedrosoandre/carros` (CC Attribution).
-  - `auto_sedan.glb` (Renault Logan) — autor `tiunov.se`, optimizado vía `pedrosoandre/carros` (CC Attribution).
   - `auto_camioneta.glb` (Nissan Frontier Crew Cab) — autor `David_Holiday`, optimizado vía `pedrosoandre/carros` (CC Attribution).
   - `auto_deportivo.glb` (Honda Civic) — autor `rifdanzz`, optimizado vía `pedrosoandre/carros` (CC Attribution).

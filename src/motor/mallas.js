@@ -15,7 +15,7 @@ import {
   puntoEnAnillo,
   puntoMasCercanoEnSegmento,
 } from './proyeccion.js';
-import { crearSpriteEtiqueta } from './texturas.js';
+import { crearSpriteEtiqueta, liberarSpriteEtiqueta } from './texturas.js';
 
 export const ANCHO_VIA_3D = {
   primaria: 10.6,
@@ -28,7 +28,7 @@ export const ANCHO_VIA_3D = {
 
 const _colorTmp = new THREE.Color();
 
-export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = null) {
+export function crearMaterialesMundo(texturas, calidad, envMap = null) {
   const alto = calidad.id === 'alto';
   const conRelieve = Boolean(calidad.mapasRelieve);
 
@@ -621,6 +621,7 @@ function crearFollajeOrganico(radio, detalle = 2, seed = 1.0, rugosidad = 0.24) 
   const geo = new THREE.IcosahedronGeometry(radio, detalle);
   const pos = geo.attributes.position;
   const colores = new Float32Array(pos.count * 3);
+  const normales = new Float32Array(pos.count * 3);
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
@@ -649,9 +650,13 @@ function crearFollajeOrganico(radio, detalle = 2, seed = 1.0, rugosidad = 0.24) 
     colores[i * 3] = ao;
     colores[i * 3 + 1] = ao * (0.98 + Math.max(0, ny) * 0.04);
     colores[i * 3 + 2] = ao * 0.94;
+    // Normales radiales: aspecto suave con pocos polígonos
+    normales[i * 3] = nx;
+    normales[i * 3 + 1] = ny;
+    normales[i * 3 + 2] = nz;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colores, 3));
-  geo.computeVertexNormals();
+  geo.setAttribute('normal', new THREE.BufferAttribute(normales, 3));
   return geo;
 }
 
@@ -659,35 +664,35 @@ export function crearGeometriasFloraYMobiliario() {
   // 1. Tronco esculpido con raíces abiertas y 4 ramas elegantes (sombreado suave HD)
   const trPartes = [
     {
-      geo: new THREE.CylinderGeometry(0.24, 0.42, 0.75, 12),
+      geo: new THREE.CylinderGeometry(0.24, 0.42, 0.75, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.37, 0),
     },
     {
-      geo: new THREE.CylinderGeometry(0.17, 0.28, 2.75, 12),
+      geo: new THREE.CylinderGeometry(0.17, 0.28, 2.75, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.85, 0),
     },
     {
-      geo: new THREE.CylinderGeometry(0.085, 0.145, 1.75, 10),
+      geo: new THREE.CylinderGeometry(0.085, 0.145, 1.75, 6),
       matriz: new THREE.Matrix4()
         .makeTranslation(0.48, 3.35, 0.24)
         .multiply(new THREE.Matrix4().makeRotationZ(-0.56))
         .multiply(new THREE.Matrix4().makeRotationX(0.22)),
     },
     {
-      geo: new THREE.CylinderGeometry(0.085, 0.145, 1.65, 10),
+      geo: new THREE.CylinderGeometry(0.085, 0.145, 1.65, 6),
       matriz: new THREE.Matrix4()
         .makeTranslation(-0.46, 3.28, -0.22)
         .multiply(new THREE.Matrix4().makeRotationZ(0.58))
         .multiply(new THREE.Matrix4().makeRotationX(-0.20)),
     },
     {
-      geo: new THREE.CylinderGeometry(0.075, 0.125, 1.52, 10),
+      geo: new THREE.CylinderGeometry(0.075, 0.125, 1.52, 6),
       matriz: new THREE.Matrix4()
         .makeTranslation(-0.20, 3.36, 0.44)
         .multiply(new THREE.Matrix4().makeRotationX(0.52)),
     },
     {
-      geo: new THREE.CylinderGeometry(0.075, 0.125, 1.48, 10),
+      geo: new THREE.CylinderGeometry(0.075, 0.125, 1.48, 6),
       matriz: new THREE.Matrix4()
         .makeTranslation(0.22, 3.32, -0.42)
         .multiply(new THREE.Matrix4().makeRotationX(-0.50)),
@@ -700,14 +705,14 @@ export function crearGeometriasFloraYMobiliario() {
   const construirCopa = (tonosVerde, coloresFlor = null) => {
     const partes = [
       {
-        geo: crearFollajeOrganico(1.88, 2, 1.1, 0.24),
+        geo: crearFollajeOrganico(1.88, 1, 1.1, 0.24),
         matriz: new THREE.Matrix4()
           .makeTranslation(0, 4.58, 0)
           .multiply(new THREE.Matrix4().makeScale(1.32, 0.66, 1.24)),
         color: tonosVerde[0],
       },
       {
-        geo: crearFollajeOrganico(1.36, 2, 2.3, 0.26),
+        geo: crearFollajeOrganico(1.36, 0, 2.3, 0.26),
         matriz: new THREE.Matrix4()
           .makeTranslation(1.48, 4.02, 0.62)
           .multiply(new THREE.Matrix4().makeRotationY(0.6))
@@ -715,7 +720,7 @@ export function crearGeometriasFloraYMobiliario() {
         color: tonosVerde[1],
       },
       {
-        geo: crearFollajeOrganico(1.34, 2, 3.7, 0.25),
+        geo: crearFollajeOrganico(1.34, 0, 3.7, 0.25),
         matriz: new THREE.Matrix4()
           .makeTranslation(-1.42, 4.08, -0.54)
           .multiply(new THREE.Matrix4().makeRotationY(1.9))
@@ -723,7 +728,7 @@ export function crearGeometriasFloraYMobiliario() {
         color: tonosVerde[2],
       },
       {
-        geo: crearFollajeOrganico(1.24, 2, 5.1, 0.26),
+        geo: crearFollajeOrganico(1.24, 0, 5.1, 0.26),
         matriz: new THREE.Matrix4()
           .makeTranslation(-0.54, 4.16, 1.32)
           .multiply(new THREE.Matrix4().makeRotationY(2.8))
@@ -731,7 +736,7 @@ export function crearGeometriasFloraYMobiliario() {
         color: tonosVerde[1],
       },
       {
-        geo: crearFollajeOrganico(1.2, 2, 6.4, 0.25),
+        geo: crearFollajeOrganico(1.2, 0, 6.4, 0.25),
         matriz: new THREE.Matrix4()
           .makeTranslation(0.62, 4.12, -1.24)
           .multiply(new THREE.Matrix4().makeRotationY(4.1))
@@ -739,7 +744,7 @@ export function crearGeometriasFloraYMobiliario() {
         color: tonosVerde[2],
       },
       {
-        geo: crearFollajeOrganico(1.26, 2, 7.9, 0.24),
+        geo: crearFollajeOrganico(1.26, 0, 7.9, 0.24),
         matriz: new THREE.Matrix4()
           .makeTranslation(-0.1, 5.38, 0.16)
           .multiply(new THREE.Matrix4().makeRotationY(1.2))
@@ -747,7 +752,7 @@ export function crearGeometriasFloraYMobiliario() {
         color: tonosVerde[3],
       },
       {
-        geo: crearFollajeOrganico(0.95, 1, 9.2, 0.28),
+        geo: crearFollajeOrganico(0.95, 0, 9.2, 0.28),
         matriz: new THREE.Matrix4()
           .makeTranslation(1.12, 4.88, -0.78)
           .multiply(new THREE.Matrix4().makeScale(1.12, 0.55, 1.04)),
@@ -778,10 +783,10 @@ export function crearGeometriasFloraYMobiliario() {
         [1.54, 3.68, 1.38, 0.32],
         [-1.54, 3.7, -1.34, 0.32],
       ];
-      for (let i = 0; i < puntosFlor.length; i++) {
+      for (let i = 0; i < puntosFlor.length; i += 2) {
         const [fx, fy, fz, fr] = puntosFlor[i];
         partes.push({
-          geo: crearFollajeOrganico(fr, 1, 11.3 + i * 1.7, 0.32),
+          geo: crearFollajeOrganico(fr * 1.25, 0, 11.3 + i * 1.7, 0.32),
           matriz: new THREE.Matrix4()
             .makeTranslation(fx, fy, fz)
             .multiply(new THREE.Matrix4().makeRotationY(i * 0.9))
@@ -816,17 +821,42 @@ export function crearGeometriasFloraYMobiliario() {
     [0xb274e8, 0xcca0f4, 0x8f4fd4]
   );
 
+  // Versión lejana de cada copa: un solo volumen teñido con el color dominante
+  const copaLejana = (verde, flor) => {
+    const geo = crearFollajeOrganico(2.3, 0, 1.1, 0.18);
+    geo.scale(1.35, 0.62, 1.25);
+    geo.translate(0, 4.6, 0);
+    const c1 = new THREE.Color(verde);
+    const c2 = new THREE.Color(flor ?? verde);
+    const col = geo.attributes.color;
+    const pos = geo.attributes.position;
+    for (let i = 0; i < col.count; i++) {
+      const t = flor ? THREE.MathUtils.clamp((pos.getY(i) - 4.2) / 1.4, 0, 0.75) : 0;
+      _colorTmp.copy(c1).lerp(c2, t);
+      col.setXYZ(i, col.getX(i) * _colorTmp.r, col.getY(i) * _colorTmp.g, col.getZ(i) * _colorTmp.b);
+    }
+    geo.computeBoundingSphere();
+    return geo;
+  };
+  const copasLejanas = {
+    copaArbol: copaLejana(0x437c3d),
+    copaAraguaney: copaLejana(0x487f3e, 0xf2c12e),
+    copaOcobo: copaLejana(0x437a40, 0xea6aa9),
+    copaAcacia: copaLejana(0x467e3e, 0xe85a3a),
+    copaGuayacan: copaLejana(0x447b41, 0xb274e8),
+  };
+
   // Alcorque decorativo circular con ladrillo y florecillas alrededor del tronco
   const alcPartes = [
     {
-      geo: new THREE.TorusGeometry(0.76, 0.11, 7, 14),
+      geo: new THREE.TorusGeometry(0.76, 0.11, 4, 10),
       matriz: new THREE.Matrix4()
         .makeTranslation(0, 0.10, 0)
         .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
       color: 0xc26942,
     },
     {
-      geo: new THREE.CylinderGeometry(0.68, 0.68, 0.08, 12),
+      geo: new THREE.CylinderGeometry(0.68, 0.68, 0.08, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.05, 0),
       color: 0x4d3828,
     },
@@ -834,7 +864,7 @@ export function crearGeometriasFloraYMobiliario() {
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     alcPartes.push({
-      geo: new THREE.SphereGeometry(0.11, 7, 6),
+      geo: new THREE.OctahedronGeometry(0.11, 0),
       matriz: new THREE.Matrix4().makeTranslation(Math.cos(a) * 0.52, 0.18, Math.sin(a) * 0.52),
       color: i % 3 === 0 ? 0xffcf36 : i % 3 === 1 ? 0xff5a9c : 0xfbf4d8,
     });
@@ -843,7 +873,7 @@ export function crearGeometriasFloraYMobiliario() {
   alcPartes.forEach((p) => p.geo.dispose());
 
   // 2. Palma real / moriche elegante con 12 pencas arqueadas en dos pisos
-  const troncoPalma = new THREE.CylinderGeometry(0.13, 0.27, 7.0, 8, 8);
+  const troncoPalma = new THREE.CylinderGeometry(0.13, 0.27, 7.0, 5, 4);
   troncoPalma.translate(0, 3.5, 0);
   const posTr = troncoPalma.attributes.position;
   for (let i = 0; i < posTr.count; i++) {
@@ -906,11 +936,11 @@ export function crearGeometriasFloraYMobiliario() {
   // Poste de alumbrado público con cruceta para cableado aéreo + brazo de farol LED
   const farolaPartes = [
     {
-      geo: new THREE.CylinderGeometry(0.14, 0.19, 0.58, 8),
+      geo: new THREE.CylinderGeometry(0.14, 0.19, 0.58, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.29, 0),
     },
     {
-      geo: new THREE.CylinderGeometry(0.068, 0.115, 6.5, 8),
+      geo: new THREE.CylinderGeometry(0.068, 0.115, 6.5, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 3.68, 0),
     },
     // Cruceta de aisladores para tendido de cables eléctricos entre postes
@@ -928,7 +958,7 @@ export function crearGeometriasFloraYMobiliario() {
     },
     // Brazo curvo hacia la calzada
     {
-      geo: new THREE.CylinderGeometry(0.045, 0.055, 1.65, 7),
+      geo: new THREE.CylinderGeometry(0.045, 0.055, 1.65, 6),
       matriz: new THREE.Matrix4()
         .makeTranslation(0.72, 7.02, 0)
         .multiply(new THREE.Matrix4().makeRotationZ(-1.38)),
@@ -1038,12 +1068,12 @@ export function crearGeometriasFloraYMobiliario() {
     },
     // Tanque elevado clásico colombiano (polietileno azul oscuro con tapa)
     {
-      geo: new THREE.CylinderGeometry(0.56, 0.62, 1.12, 12),
+      geo: new THREE.CylinderGeometry(0.56, 0.62, 1.12, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.95, 1.22, 0.22),
       color: 0x1e5c8a,
     },
     {
-      geo: new THREE.CylinderGeometry(0.32, 0.54, 0.2, 12),
+      geo: new THREE.CylinderGeometry(0.32, 0.54, 0.2, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.95, 1.86, 0.22),
       color: 0x184b72,
     },
@@ -1102,7 +1132,7 @@ export function crearGeometriasFloraYMobiliario() {
   // 2 motos de domicilios estacionadas listas en la bahía (naranja y verde)
   for (const [mx, colCaja] of [[0.18, 0xff5e1a], [1.26, 0x18b360]]) {
     for (const wz of [-0.52, 0.48]) {
-      const gr = new THREE.CylinderGeometry(0.24, 0.24, 0.12, 10);
+      const gr = new THREE.CylinderGeometry(0.24, 0.24, 0.12, 6);
       gr.rotateZ(Math.PI * 0.5);
       domPartes.push({
         geo: gr,
@@ -1136,17 +1166,17 @@ export function crearGeometriasFloraYMobiliario() {
   // Repartidor esperando pedido junto al casillero (con maleta térmica en la espalda)
   domPartes.push(
     {
-      geo: new THREE.CylinderGeometry(0.16, 0.14, 0.52, 8),
+      geo: new THREE.CylinderGeometry(0.16, 0.14, 0.52, 6),
       matriz: new THREE.Matrix4().makeTranslation(-0.48, 1.15, -0.20),
       color: 0xff621f,
     },
     {
-      geo: new THREE.CylinderGeometry(0.14, 0.12, 0.80, 8),
+      geo: new THREE.CylinderGeometry(0.14, 0.12, 0.80, 6),
       matriz: new THREE.Matrix4().makeTranslation(-0.48, 0.45, -0.20),
       color: 0x22364a,
     },
     {
-      geo: new THREE.SphereGeometry(0.145, 10, 8),
+      geo: new THREE.SphereGeometry(0.145, 6, 4),
       matriz: new THREE.Matrix4().makeTranslation(-0.48, 1.56, -0.20),
       color: 0x1e242c,
     },
@@ -1166,17 +1196,17 @@ export function crearGeometriasFloraYMobiliario() {
   // 7. Semáforo moderno de brazo en voladizo (mástil + cabezal + 3 luces LED)
   const semPostePartes = [
     {
-      geo: new THREE.CylinderGeometry(0.14, 0.18, 0.48, 8),
+      geo: new THREE.CylinderGeometry(0.14, 0.18, 0.48, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.24, 0),
       color: 0x2a3138,
     },
     {
-      geo: new THREE.CylinderGeometry(0.09, 0.13, 5.4, 8),
+      geo: new THREE.CylinderGeometry(0.09, 0.13, 5.4, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 2.9, 0),
       color: 0x262c33,
     },
     {
-      geo: new THREE.CylinderGeometry(0.065, 0.085, 3.6, 8),
+      geo: new THREE.CylinderGeometry(0.065, 0.085, 3.6, 6),
       matriz: new THREE.Matrix4()
         .makeTranslation(1.75, 5.48, 0)
         .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
@@ -1201,19 +1231,19 @@ export function crearGeometriasFloraYMobiliario() {
   const construirLenteSemaforo = (yOff) => {
     const partes = [
       {
-        geo: new THREE.SphereGeometry(0.11, 8, 6),
+        geo: new THREE.OctahedronGeometry(0.11, 0),
         matriz: new THREE.Matrix4().makeTranslation(2.95, 5.20 + yOff, -0.18),
       },
       {
-        geo: new THREE.SphereGeometry(0.11, 8, 6),
+        geo: new THREE.OctahedronGeometry(0.11, 0),
         matriz: new THREE.Matrix4().makeTranslation(2.95, 5.20 + yOff, 0.18),
       },
       {
-        geo: new THREE.SphereGeometry(0.088, 8, 6),
+        geo: new THREE.SphereGeometry(0.088, 6, 4),
         matriz: new THREE.Matrix4().makeTranslation(0.24, 3.45 + yOff * 0.85, 0.15),
       },
       {
-        geo: new THREE.SphereGeometry(0.088, 8, 6),
+        geo: new THREE.SphereGeometry(0.088, 6, 4),
         matriz: new THREE.Matrix4().makeTranslation(0.24, 3.45 + yOff * 0.85, -0.15),
       },
     ];
@@ -1228,12 +1258,12 @@ export function crearGeometriasFloraYMobiliario() {
   // Poste metálico y placa frontal para señales verticales reglamentarias colombianas
   const senalPostePartes = [
     {
-      geo: new THREE.CylinderGeometry(0.07, 0.10, 0.24, 8),
+      geo: new THREE.CylinderGeometry(0.07, 0.10, 0.24, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.12, 0),
       color: 0x7b8288,
     },
     {
-      geo: new THREE.CylinderGeometry(0.036, 0.040, 2.55, 8),
+      geo: new THREE.CylinderGeometry(0.036, 0.040, 2.55, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.38, 0),
       color: 0xbac3cb,
     },
@@ -1288,7 +1318,7 @@ export function crearGeometriasFloraYMobiliario() {
   // 9. Terraza callejera / sombrilla tropical con mesa y sillas (escenas de plaza estilo GTA VI)
   const terPartes = [
     {
-      geo: new THREE.CylinderGeometry(0.045, 0.055, 2.45, 8),
+      geo: new THREE.CylinderGeometry(0.045, 0.055, 2.45, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.22, 0),
       color: 0xd8dce0,
     },
@@ -1298,12 +1328,12 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0xf46052,
     },
     {
-      geo: new THREE.CylinderGeometry(0.56, 0.56, 0.07, 12),
+      geo: new THREE.CylinderGeometry(0.56, 0.56, 0.07, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.78, 0),
       color: 0xf2ebe0,
     },
     {
-      geo: new THREE.CylinderGeometry(0.28, 0.34, 0.08, 10),
+      geo: new THREE.CylinderGeometry(0.28, 0.34, 0.08, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.04, 0),
       color: 0x2a3038,
     },
@@ -1352,12 +1382,12 @@ export function crearGeometriasFloraYMobiliario() {
   // 11. Hidrante rojo urbano y caneca moderna
   const hidrPartes = [
     {
-      geo: new THREE.CylinderGeometry(0.14, 0.17, 0.64, 8),
+      geo: new THREE.CylinderGeometry(0.14, 0.17, 0.64, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.32, 0),
       color: 0xd92824,
     },
     {
-      geo: new THREE.SphereGeometry(0.15, 8, 6),
+      geo: new THREE.SphereGeometry(0.15, 6, 4),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.66, 0),
       color: 0xd92824,
     },
@@ -1376,12 +1406,12 @@ export function crearGeometriasFloraYMobiliario() {
   const sillaPartes = [
     // Mesa circular central de concreto pulido
     {
-      geo: new THREE.CylinderGeometry(0.14, 0.18, 0.74, 8),
+      geo: new THREE.CylinderGeometry(0.14, 0.18, 0.74, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.37, 0),
       color: 0x3b434b,
     },
     {
-      geo: new THREE.CylinderGeometry(0.56, 0.56, 0.08, 12),
+      geo: new THREE.CylinderGeometry(0.56, 0.56, 0.08, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.76, 0),
       color: 0xe3dcd0,
     },
@@ -1482,14 +1512,14 @@ export function crearGeometriasFloraYMobiliario() {
   ];
   for (const [px, pz] of [[-2.35, -0.70], [-0.95, -0.70], [-2.35, 0.70], [-0.95, 0.70]]) {
     infPartes.push({
-      geo: new THREE.CylinderGeometry(0.065, 0.065, 2.95, 8),
+      geo: new THREE.CylinderGeometry(0.065, 0.065, 2.95, 6),
       matriz: new THREE.Matrix4().makeTranslation(px, 1.48, pz),
       color: 0x1d6fc4,
     });
   }
   // Pórtico de columpio doble (+1.35, 0)
   infPartes.push({
-    geo: new THREE.CylinderGeometry(0.065, 0.065, 2.9, 8),
+    geo: new THREE.CylinderGeometry(0.065, 0.065, 2.9, 6),
     matriz: new THREE.Matrix4()
       .makeTranslation(1.45, 2.55, 0)
       .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
@@ -1498,7 +1528,7 @@ export function crearGeometriasFloraYMobiliario() {
   for (const sx of [0.10, 2.80]) {
     for (const [sz, rotX] of [[-0.65, 0.26], [0.65, -0.26]]) {
       infPartes.push({
-        geo: new THREE.CylinderGeometry(0.055, 0.06, 2.7, 8),
+        geo: new THREE.CylinderGeometry(0.055, 0.06, 2.7, 6),
         matriz: new THREE.Matrix4()
           .makeTranslation(sx, 1.32, sz)
           .multiply(new THREE.Matrix4().makeRotationX(rotX)),
@@ -1552,12 +1582,12 @@ export function crearGeometriasFloraYMobiliario() {
   for (const [cx, col] of [[-0.44, 0x239b56], [0, 0xeef2f5], [0.44, 0x242a30]]) {
     canPartes.push(
       {
-        geo: new THREE.CylinderGeometry(0.18, 0.15, 0.74, 10),
+        geo: new THREE.CylinderGeometry(0.18, 0.15, 0.74, 6),
         matriz: new THREE.Matrix4().makeTranslation(cx, 0.44, 0.04),
         color: col,
       },
       {
-        geo: new THREE.CylinderGeometry(0.19, 0.19, 0.07, 10),
+        geo: new THREE.CylinderGeometry(0.19, 0.19, 0.07, 6),
         matriz: new THREE.Matrix4().makeTranslation(cx, 0.84, 0.04),
         color: 0x1c2228,
       }
@@ -1569,30 +1599,30 @@ export function crearGeometriasFloraYMobiliario() {
   // 15. Dispensador / bebedero público de agua (acero inoxidable con doble poceta)
   const bebPartes = [
     {
-      geo: new THREE.CylinderGeometry(0.32, 0.36, 0.08, 12),
+      geo: new THREE.CylinderGeometry(0.32, 0.36, 0.08, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.04, 0),
       color: 0x707880,
     },
     // Columna principal de acero inoxidable
     {
-      geo: new THREE.CylinderGeometry(0.16, 0.18, 0.96, 12),
+      geo: new THREE.CylinderGeometry(0.16, 0.18, 0.96, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.52, 0),
       color: 0xcfd6dc,
     },
     // Poceta superior y espejo de agua azul
     {
-      geo: new THREE.CylinderGeometry(0.28, 0.19, 0.14, 12),
+      geo: new THREE.CylinderGeometry(0.28, 0.19, 0.14, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.02, 0),
       color: 0xdce2e8,
     },
     {
-      geo: new THREE.CylinderGeometry(0.21, 0.21, 0.04, 12),
+      geo: new THREE.CylinderGeometry(0.21, 0.21, 0.04, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.08, 0),
       color: 0x3ec6e8,
     },
     // Grifo vertical y boquilla
     {
-      geo: new THREE.CylinderGeometry(0.025, 0.03, 0.18, 8),
+      geo: new THREE.CylinderGeometry(0.025, 0.03, 0.18, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.16, -0.14),
       color: 0xe6ecf0,
     },
@@ -1603,12 +1633,12 @@ export function crearGeometriasFloraYMobiliario() {
     },
     // Poceta lateral baja accesible (niños / mascotas)
     {
-      geo: new THREE.CylinderGeometry(0.20, 0.15, 0.12, 10),
+      geo: new THREE.CylinderGeometry(0.20, 0.15, 0.12, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.32, 0.56, 0),
       color: 0xdce2e8,
     },
     {
-      geo: new THREE.CylinderGeometry(0.14, 0.14, 0.03, 10),
+      geo: new THREE.CylinderGeometry(0.14, 0.14, 0.03, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.32, 0.62, 0),
       color: 0x3ec6e8,
     },
@@ -1624,14 +1654,14 @@ export function crearGeometriasFloraYMobiliario() {
   // 16. Arbusto tropical ornamental orgánico de parque (follaje esculpido con AO horneado)
   const arbPartes = [
     {
-      geo: crearFollajeOrganico(0.56, 2, 21.4, 0.28),
+      geo: crearFollajeOrganico(0.56, 0, 21.4, 0.28),
       matriz: new THREE.Matrix4()
         .makeTranslation(0, 0.36, 0)
         .multiply(new THREE.Matrix4().makeScale(1.28, 0.68, 1.18)),
       color: 0x336932,
     },
     {
-      geo: crearFollajeOrganico(0.42, 1, 22.9, 0.3),
+      geo: crearFollajeOrganico(0.42, 0, 22.9, 0.3),
       matriz: new THREE.Matrix4()
         .makeTranslation(0.44, 0.28, 0.18)
         .multiply(new THREE.Matrix4().makeRotationY(1.1))
@@ -1639,7 +1669,7 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0x457d3b,
     },
     {
-      geo: crearFollajeOrganico(0.39, 1, 24.3, 0.28),
+      geo: crearFollajeOrganico(0.39, 0, 24.3, 0.28),
       matriz: new THREE.Matrix4()
         .makeTranslation(-0.38, 0.26, -0.22)
         .multiply(new THREE.Matrix4().makeRotationY(2.6))
@@ -1647,7 +1677,7 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0x2a592b,
     },
     {
-      geo: crearFollajeOrganico(0.32, 1, 25.8, 0.32),
+      geo: crearFollajeOrganico(0.32, 0, 25.8, 0.32),
       matriz: new THREE.Matrix4()
         .makeTranslation(-0.18, 0.44, 0.28)
         .multiply(new THREE.Matrix4().makeScale(1.14, 0.56, 1.05)),
@@ -1660,7 +1690,7 @@ export function crearGeometriasFloraYMobiliario() {
     [0.48, 0.5, 0.26, 0xe46244, 34.2],
   ]) {
     arbPartes.push({
-      geo: crearFollajeOrganico(0.11, 1, sF, 0.35),
+      geo: crearFollajeOrganico(0.11, 0, sF, 0.35),
       matriz: new THREE.Matrix4()
         .makeTranslation(fx, fy, fz)
         .multiply(new THREE.Matrix4().makeScale(1.25, 0.55, 1.2)),
@@ -1675,17 +1705,17 @@ export function crearGeometriasFloraYMobiliario() {
   const arcoPartes = [
     // Postes frontales y travesaño blancos
     {
-      geo: new THREE.CylinderGeometry(0.055, 0.055, 2.05, 8),
+      geo: new THREE.CylinderGeometry(0.055, 0.055, 2.05, 6),
       matriz: new THREE.Matrix4().makeTranslation(-1.50, 1.02, 0),
       color: 0xf4f6f8,
     },
     {
-      geo: new THREE.CylinderGeometry(0.055, 0.055, 2.05, 8),
+      geo: new THREE.CylinderGeometry(0.055, 0.055, 2.05, 6),
       matriz: new THREE.Matrix4().makeTranslation(1.50, 1.02, 0),
       color: 0xf4f6f8,
     },
     {
-      geo: new THREE.CylinderGeometry(0.055, 0.055, 3.10, 8),
+      geo: new THREE.CylinderGeometry(0.055, 0.055, 3.10, 6),
       matriz: new THREE.Matrix4()
         .makeTranslation(0, 2.02, 0)
         .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
@@ -1754,7 +1784,7 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0x3b434b,
     },
     {
-      geo: new THREE.CylinderGeometry(0.095, 0.11, 3.65, 8),
+      geo: new THREE.CylinderGeometry(0.095, 0.11, 3.65, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.90, -0.75),
       color: 0x222830,
     },
@@ -1782,14 +1812,14 @@ export function crearGeometriasFloraYMobiliario() {
     },
     // Aro naranja y red blanca
     {
-      geo: new THREE.TorusGeometry(0.24, 0.025, 6, 14),
+      geo: new THREE.TorusGeometry(0.24, 0.025, 4, 10),
       matriz: new THREE.Matrix4()
         .makeTranslation(0, 3.06, 0.62)
         .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
       color: 0xf0561e,
     },
     {
-      geo: new THREE.CylinderGeometry(0.22, 0.13, 0.42, 10, 1, true),
+      geo: new THREE.CylinderGeometry(0.22, 0.13, 0.42, 6, 1, true),
       matriz: new THREE.Matrix4().makeTranslation(0, 2.84, 0.62),
       color: 0xf0f2f5,
     },
@@ -1801,7 +1831,7 @@ export function crearGeometriasFloraYMobiliario() {
   const conchaPartes = [
     // Tarima elevada de concreto claro
     {
-      geo: new THREE.CylinderGeometry(8.5, 9.2, 1.05, 14, 1, false, -Math.PI * 0.5, Math.PI),
+      geo: new THREE.CylinderGeometry(8.5, 9.2, 1.05, 10, 1, false, -Math.PI * 0.5, Math.PI),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.52, 0),
       color: 0xdcd4c6,
     },
@@ -1823,23 +1853,23 @@ export function crearGeometriasFloraYMobiliario() {
     },
     // Bóveda acústica curva abierta (arcos blancos escalonados que miran hacia +Z)
     {
-      geo: new THREE.TorusGeometry(8.2, 0.42, 8, 18, Math.PI),
+      geo: new THREE.TorusGeometry(8.2, 0.42, 4, 10, Math.PI),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.0, 3.2),
       color: 0xf6f3eb,
     },
     {
-      geo: new THREE.TorusGeometry(7.0, 0.36, 8, 16, Math.PI),
+      geo: new THREE.TorusGeometry(7.0, 0.36, 4, 10, Math.PI),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.0, 0.8),
       color: 0xede8dc,
     },
     {
-      geo: new THREE.TorusGeometry(5.6, 0.32, 8, 14, Math.PI),
+      geo: new THREE.TorusGeometry(5.6, 0.32, 4, 10, Math.PI),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.0, -1.6),
       color: 0xe4ddd0,
     },
     // Cubierta acústica superior curvada conectando los arcos
     {
-      geo: new THREE.CylinderGeometry(7.9, 6.1, 6.2, 14, 1, true, -Math.PI * 0.5, Math.PI),
+      geo: new THREE.CylinderGeometry(7.9, 6.1, 6.2, 10, 1, true, -Math.PI * 0.5, Math.PI),
       matriz: new THREE.Matrix4()
         .makeTranslation(0, 1.1, 0.7)
         .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
@@ -1864,12 +1894,12 @@ export function crearGeometriasFloraYMobiliario() {
   const vallaEstPartes = [
     // Pedestal y monoposte metálico
     {
-      geo: new THREE.CylinderGeometry(0.46, 0.56, 0.55, 10),
+      geo: new THREE.CylinderGeometry(0.46, 0.56, 0.55, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 0.275, 0),
       color: 0x525a62,
     },
     {
-      geo: new THREE.CylinderGeometry(0.28, 0.34, 6.2, 10),
+      geo: new THREE.CylinderGeometry(0.28, 0.34, 6.2, 6),
       matriz: new THREE.Matrix4().makeTranslation(0, 3.4, 0),
       color: 0x262d36,
     },
@@ -1936,7 +1966,7 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0x5c4330,
     },
     {
-      geo: new THREE.SphereGeometry(0.68, 14, 10),
+      geo: new THREE.SphereGeometry(0.68, 6, 4),
       matriz: new THREE.Matrix4()
         .makeTranslation(0, 0.62, 0)
         .multiply(new THREE.Matrix4().makeScale(1.22, 0.56, 1.22)),
@@ -1954,7 +1984,7 @@ export function crearGeometriasFloraYMobiliario() {
   ];
   for (const [fx, fy, fz, fr, colF] of floresJar) {
     jarPartes.push({
-      geo: new THREE.SphereGeometry(fr, 10, 8),
+      geo: new THREE.SphereGeometry(fr, 6, 4),
       matriz: new THREE.Matrix4().makeTranslation(fx, fy, fz),
       color: colF,
     });
@@ -1975,33 +2005,33 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0x7d4c26,
     },
     {
-      geo: new THREE.CylinderGeometry(0.032, 0.032, 0.68, 8),
+      geo: new THREE.CylinderGeometry(0.032, 0.032, 0.68, 6),
       matriz: new THREE.Matrix4()
         .makeTranslation(-1.12, 0.78, -0.36)
         .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
       color: 0x262e37,
     },
     {
-      geo: new THREE.CylinderGeometry(0.032, 0.032, 0.68, 8),
+      geo: new THREE.CylinderGeometry(0.032, 0.032, 0.68, 6),
       matriz: new THREE.Matrix4()
         .makeTranslation(-1.12, 0.78, 0.36)
         .multiply(new THREE.Matrix4().makeRotationZ(Math.PI * 0.5)),
       color: 0x262e37,
     },
     {
-      geo: new THREE.CylinderGeometry(0.035, 0.035, 0.56, 8),
+      geo: new THREE.CylinderGeometry(0.035, 0.035, 0.56, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.72, 0.28, -0.38),
       color: 0x262e37,
     },
     {
-      geo: new THREE.CylinderGeometry(0.035, 0.035, 0.56, 8),
+      geo: new THREE.CylinderGeometry(0.035, 0.035, 0.56, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.72, 0.28, 0.38),
       color: 0x262e37,
     },
   ];
   // 2 ruedas grandes con llanta toroidal y 8 rayos cromados
   for (const sz of [-0.56, 0.56]) {
-    const gr = new THREE.TorusGeometry(0.32, 0.048, 8, 20);
+    const gr = new THREE.TorusGeometry(0.32, 0.048, 4, 10);
     carPartes.push({
       geo: gr,
       matriz: new THREE.Matrix4().makeTranslation(-0.12, 0.37, sz),
@@ -2020,7 +2050,7 @@ export function crearGeometriasFloraYMobiliario() {
   // 4 tubos cromados y toldo rayado colorido con cenefa elegante
   for (const [tx, tz] of [[-0.82, -0.46], [0.82, -0.46], [-0.82, 0.46], [0.82, 0.46]]) {
     carPartes.push({
-      geo: new THREE.CylinderGeometry(0.028, 0.028, 1.48, 8),
+      geo: new THREE.CylinderGeometry(0.028, 0.028, 1.48, 6),
       matriz: new THREE.Matrix4().makeTranslation(tx, 1.62, tz),
       color: 0xd6dce2,
     });
@@ -2056,7 +2086,7 @@ export function crearGeometriasFloraYMobiliario() {
   ];
   for (const [fx, fy, fz, fr, colF] of frutas) {
     carPartes.push({
-      geo: new THREE.SphereGeometry(fr, 10, 8),
+      geo: new THREE.SphereGeometry(fr, 6, 4),
       matriz: new THREE.Matrix4().makeTranslation(fx, fy, fz),
       color: colF,
     });
@@ -2064,17 +2094,17 @@ export function crearGeometriasFloraYMobiliario() {
   // Vendedor ambulante llanero elegante (liquiliqui marfil, pañuelo rojo, delantal esmeralda y sombrero con cinta)
   carPartes.push(
     {
-      geo: new THREE.CylinderGeometry(0.14, 0.12, 0.80, 12),
+      geo: new THREE.CylinderGeometry(0.14, 0.12, 0.80, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.05, 0.44, -0.84),
       color: 0x1e3447,
     },
     {
-      geo: new THREE.CylinderGeometry(0.18, 0.15, 0.56, 14),
+      geo: new THREE.CylinderGeometry(0.18, 0.15, 0.56, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.05, 1.12, -0.84),
       color: 0xf8f3e6,
     },
     {
-      geo: new THREE.TorusGeometry(0.095, 0.024, 8, 14),
+      geo: new THREE.TorusGeometry(0.095, 0.024, 4, 10),
       matriz: new THREE.Matrix4()
         .makeTranslation(0.05, 1.40, -0.84)
         .multiply(new THREE.Matrix4().makeRotationX(Math.PI * 0.5)),
@@ -2086,22 +2116,22 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0x1d7a4f,
     },
     {
-      geo: new THREE.SphereGeometry(0.138, 14, 10),
+      geo: new THREE.SphereGeometry(0.138, 6, 4),
       matriz: new THREE.Matrix4().makeTranslation(0.05, 1.54, -0.84),
       color: 0xd1966c,
     },
     {
-      geo: new THREE.CylinderGeometry(0.30, 0.32, 0.045, 18),
+      geo: new THREE.CylinderGeometry(0.30, 0.32, 0.045, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.05, 1.66, -0.84),
       color: 0xeee0ba,
     },
     {
-      geo: new THREE.CylinderGeometry(0.135, 0.155, 0.13, 16),
+      geo: new THREE.CylinderGeometry(0.135, 0.155, 0.13, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.05, 1.73, -0.84),
       color: 0xeee0ba,
     },
     {
-      geo: new THREE.CylinderGeometry(0.156, 0.160, 0.032, 16),
+      geo: new THREE.CylinderGeometry(0.156, 0.160, 0.032, 6),
       matriz: new THREE.Matrix4().makeTranslation(0.05, 1.69, -0.84),
       color: 0x1a1512,
     }
@@ -2204,7 +2234,7 @@ export function crearGeometriasFloraYMobiliario() {
       },
       // Arbusto ornamental tupido
       {
-        geo: new THREE.SphereGeometry(0.46, 10, 8),
+        geo: new THREE.IcosahedronGeometry(0.46, 0),
         matriz: new THREE.Matrix4()
           .makeTranslation(sx, 0.72, 0.82)
           .multiply(new THREE.Matrix4().makeScale(1.18, 0.68, 1.24)),
@@ -2218,9 +2248,9 @@ export function crearGeometriasFloraYMobiliario() {
       }
     );
     // Barrotes verticales de la reja
-    for (let bx = -0.52; bx <= 0.53; bx += 0.26) {
+    for (let bx = -0.52; bx <= 0.53; bx += 0.52) {
       antPartes.push({
-        geo: new THREE.CylinderGeometry(0.016, 0.016, 0.40, 5),
+        geo: new THREE.CylinderGeometry(0.016, 0.016, 0.40, 3, 1, true),
         matriz: new THREE.Matrix4().makeTranslation(sx + bx, 0.68, 1.56),
         color: 0x252d36,
       });
@@ -2233,7 +2263,7 @@ export function crearGeometriasFloraYMobiliario() {
       [-0.18, 0.90, 1.08, 0xfaf0d2],
     ]) {
       antPartes.push({
-        geo: new THREE.SphereGeometry(0.11, 8, 6),
+        geo: new THREE.OctahedronGeometry(0.11, 0),
         matriz: new THREE.Matrix4().makeTranslation(sx + fx, fy, fz),
         color: colF,
       });
@@ -2282,7 +2312,7 @@ export function crearGeometriasFloraYMobiliario() {
     },
     // Bolsas de basura anudadas (negras y blancas) apiladas en el acopio
     {
-      geo: new THREE.SphereGeometry(0.27, 10, 8),
+      geo: new THREE.SphereGeometry(0.27, 6, 4),
       matriz: new THREE.Matrix4()
         .makeTranslation(0.92, 0.25, 0.14)
         .multiply(new THREE.Matrix4().makeScale(1.05, 0.88, 1.0)),
@@ -2294,7 +2324,7 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0x1b2025,
     },
     {
-      geo: new THREE.SphereGeometry(0.24, 10, 8),
+      geo: new THREE.SphereGeometry(0.24, 6, 4),
       matriz: new THREE.Matrix4()
         .makeTranslation(0.62, 0.23, 0.34)
         .multiply(new THREE.Matrix4().makeScale(1.1, 0.82, 0.95)),
@@ -2306,14 +2336,14 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0xe9eef2,
     },
     {
-      geo: new THREE.SphereGeometry(0.23, 10, 8),
+      geo: new THREE.SphereGeometry(0.23, 6, 4),
       matriz: new THREE.Matrix4()
         .makeTranslation(0.12, 0.22, 0.36)
         .multiply(new THREE.Matrix4().makeScale(1.0, 0.85, 1.08)),
       color: 0x20262c,
     },
     {
-      geo: new THREE.SphereGeometry(0.20, 10, 8),
+      geo: new THREE.SphereGeometry(0.20, 6, 4),
       matriz: new THREE.Matrix4()
         .makeTranslation(0.84, 0.48, -0.18)
         .multiply(new THREE.Matrix4().makeScale(1.0, 0.82, 1.0)),
@@ -2329,7 +2359,7 @@ export function crearGeometriasFloraYMobiliario() {
     },
     // Poste y letrero vertical de identificación del punto de acopio
     {
-      geo: new THREE.CylinderGeometry(0.04, 0.045, 2.05, 8),
+      geo: new THREE.CylinderGeometry(0.04, 0.045, 2.05, 6),
       matriz: new THREE.Matrix4().makeTranslation(-1.18, 1.02, -0.46),
       color: 0x2e3640,
     },
@@ -2345,7 +2375,7 @@ export function crearGeometriasFloraYMobiliario() {
     },
   ];
   for (const [wx, wz] of [[-0.96, -0.34], [-0.16, -0.34], [-0.96, 0.26], [-0.16, 0.26]]) {
-    const gr = new THREE.CylinderGeometry(0.09, 0.09, 0.07, 8);
+    const gr = new THREE.CylinderGeometry(0.09, 0.09, 0.07, 6);
     gr.rotateZ(Math.PI * 0.5);
     basPartes.push({
       geo: gr,
@@ -2355,6 +2385,10 @@ export function crearGeometriasFloraYMobiliario() {
   }
   const acopioBasura = combinarGeometriasSimples(basPartes, true);
   basPartes.forEach((p) => p.geo.dispose());
+
+  for (const g of [alcorqueArbol, bancaParque, sillaParque, canecaBasura, dispensadorAgua, arbustoParque, jardinFloral, equipoTecho, hidrante, antejardinCasa, acopioBasura, parasolCasa, parasolComercio, carretaAmbulante, terrazaSombrilla]) {
+    g.userData.menor = true;
+  }
 
   return {
     troncoArbol,
@@ -2400,6 +2434,7 @@ export function crearGeometriasFloraYMobiliario() {
     totemBase,
     totemPanel,
     hidrante,
+    copasLejanas,
   };
 }
 
@@ -2407,6 +2442,7 @@ export function disponerGeometriasFloraYMobiliario(geo) {
   if (!geo) return;
   for (const g of Object.values(geo)) {
     if (g && typeof g.dispose === 'function') g.dispose();
+    else if (g && typeof g === 'object') disponerGeometriasFloraYMobiliario(g);
   }
 }
 
@@ -2672,13 +2708,53 @@ function agregarPoligonoPlano(acc, anillo, alturaFn, offsetY, escalaUv = 0.12, m
   }
 }
 
-function agregarBordeAcera(accSardinel, anillo, alturaFn, yTopOff, yBotOff) {
+function claveBordeRecto(a, b) {
+  if (Math.abs(a[0] - b[0]) < 0.05 && Math.abs(a[1] - b[1]) > 0.5) return `x${a[0].toFixed(1)}`;
+  if (Math.abs(a[1] - b[1]) < 0.05 && Math.abs(a[0] - b[0]) > 0.5) return `z${a[1].toFixed(1)}`;
+  return null;
+}
+
+/** Cuenta los bordes rectos alineados a los ejes que comparten varios polígonos. */
+export function contarCortesInternos(anillos) {
+  const mapa = new Map();
+  for (const an of anillos) {
+    const vistos = new Set();
+    for (let i = 0; i < an.length; i++) {
+      const k = claveBordeRecto(an[i], an[(i + 1) % an.length]);
+      if (k && !vistos.has(k)) {
+        vistos.add(k);
+        mapa.set(k, (mapa.get(k) || 0) + 1);
+      }
+    }
+  }
+  return mapa;
+}
+
+/** Indica si un borde coincide con el corte artificial de una celda. */
+export function esCorteDeCelda(a, b, corte) {
+  if (!corte) return false;
+  const { x0, z0, x1, z1, internos } = corte;
+  const cerca = (v, l) => Math.abs(v - l) < 0.25;
+  if (internos) {
+    const k = claveBordeRecto(a, b);
+    if (k && internos.get(k) > 1) return true;
+  }
+  return (
+    (cerca(a[0], x0) && cerca(b[0], x0)) ||
+    (cerca(a[0], x1) && cerca(b[0], x1)) ||
+    (cerca(a[1], z0) && cerca(b[1], z0)) ||
+    (cerca(a[1], z1) && cerca(b[1], z1))
+  );
+}
+
+function agregarBordeAcera(accSardinel, anillo, alturaFn, yTopOff, yBotOff, corte = null) {
   if (!anillo || anillo.length < 3) return;
   const ord = orientarAnilloExterior(anillo);
   const n = ord.length;
   for (let i = 0; i < n; i++) {
     const a = ord[i];
     const b = ord[(i + 1) % n];
+    if (esCorteDeCelda(a, b, corte)) continue;
     const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (segLen < 0.05) continue;
     const pasos = Math.max(1, Math.ceil(segLen / 12));
@@ -2949,29 +3025,25 @@ function elegirPaletaEdificio(uso, cx, cz) {
   return elegirDeLista(FACHADAS_VIVIENDA, cx, cz);
 }
 
+const _m4Inst = new THREE.Matrix4();
+const _qInst = new THREE.Quaternion();
+const _pInst = new THREE.Vector3();
+const _eInst = new THREE.Vector3();
+const _ejeY = new THREE.Vector3(0, 1, 0);
+
+/** Registra instancias que el mundo dibuja agrupadas con las de las demás celdas. */
 function montarInstanciado(grupo, geo, mat, lista, sombras = false, recibe = false) {
   if (!lista || lista.length === 0) return;
-  const inst = new THREE.InstancedMesh(geo, mat, lista.length);
-  inst.castShadow = sombras;
-  inst.receiveShadow = recibe;
-  const mat4 = new THREE.Matrix4();
-  const quat = new THREE.Quaternion();
-  const posV = new THREE.Vector3();
-  const escV = new THREE.Vector3();
-  const ejeY = new THREE.Vector3(0, 1, 0);
-
+  const matrices = new Float32Array(lista.length * 16);
   for (let i = 0; i < lista.length; i++) {
     const p = lista[i];
-    posV.set(p.x, p.y, p.z);
-    quat.setFromAxisAngle(ejeY, p.rot || 0);
+    _pInst.set(p.x, p.y, p.z);
+    _qInst.setFromAxisAngle(_ejeY, p.rot || 0);
     const e = p.esc ?? 1;
-    escV.set(e, e, e);
-    mat4.compose(posV, quat, escV);
-    inst.setMatrixAt(i, mat4);
+    _eInst.set(e, e, e);
+    _m4Inst.compose(_pInst, _qInst, _eInst).toArray(matrices, i * 16);
   }
-  inst.instanceMatrix.needsUpdate = true;
-  inst.computeBoundingSphere();
-  grupo.add(inst);
+  grupo.userData.instancias.push({ geo, mat, matrices, sombras, recibe, menor: Boolean(geo.userData.menor) });
 }
 
 function calcularEjePrincipalAnillo(anillo) {
@@ -3121,6 +3193,28 @@ function contraerAnilloLejosDeVias(anillo, segViasAncho) {
   return out;
 }
 
+export function ejeDeAngulo(ang) {
+  return Math.abs(Math.sin(ang)) >= Math.abs(Math.cos(ang)) ? 'NS' : 'EO';
+}
+
+/** Agrupa los pasos cebra que pertenecen a una misma intersección. */
+export function agruparCruces(pasos) {
+  const cruces = [];
+  for (const item of pasos) {
+    const [px, pz, ang, ancho] = item;
+    const d = ancho * 0.5 + 2.8;
+    const cx = px - Math.cos(ang) * d;
+    const cz = pz - Math.sin(ang) * d;
+    let c = cruces.find((k) => Math.hypot(k.x - cx, k.z - cz) < 9);
+    if (!c) {
+      c = { x: cx, z: cz, ramas: [] };
+      cruces.push(c);
+    }
+    c.ramas.push(item);
+  }
+  return cruces;
+}
+
 export function construirCelda3D(
   datos,
   manifest,
@@ -3133,9 +3227,15 @@ export function construirCelda3D(
   const grupo = new THREE.Group();
   grupo.name = `celda_${datos.cx}_${datos.cz}`;
 
+  grupo.userData.instancias = [];
   const grupoDetalle = new THREE.Group();
   grupoDetalle.name = `detalle_${datos.cx}_${datos.cz}`;
+  grupoDetalle.userData.instancias = [];
   grupo.add(grupoDetalle);
+  const grupoLejano = new THREE.Group();
+  grupoLejano.userData.instancias = [];
+  const grupoArboles = new THREE.Group();
+  grupoArboles.userData.instancias = [];
 
   const alturaFn = (x, z) => muestrearAlturaCelda(datos, celdaM, muestras, x, z);
 
@@ -3148,7 +3248,7 @@ export function construirCelda3D(
     materiales.terreno,
     calidad.sombras
   );
-  grupo.add(terrenoMesh);
+  const capas = [terrenoMesh];
 
   // 2. Capas urbanas y naturales adaptadas a la curvatura del terreno
   const accAgua = new AcumuladorMalla(false, true);
@@ -3198,14 +3298,28 @@ export function construirCelda3D(
   for (const anillo of datos.m || []) {
     agregarPoligonoPlano(accManzana, anillo, alturaFn, 0.14, 0.11, 14);
   }
+  const corteArea = {
+    x0: datos.cx * celdaM - 2, z0: datos.cz * celdaM - 2,
+    x1: (datos.cx + 1) * celdaM + 2, z1: (datos.cz + 1) * celdaM + 2,
+    internos: contarCortesInternos((datos.a || []).map((e) => e[1])),
+  };
+  const corteAcera = {
+    x0: datos.cx * celdaM - 1, z0: datos.cz * celdaM - 1,
+    x1: (datos.cx + 1) * celdaM + 1, z1: (datos.cz + 1) * celdaM + 1,
+    internos: contarCortesInternos(datos.k || []),
+  };
   for (const [tipo, anillo] of datos.a || []) {
     if (tipo === 'plaza') {
       agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.24, 0.18, 13);
-      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.24, 0.06);
+      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.24, 0.06, corteArea);
+    } else if (tipo === 'concha_canchas' && areaAnillo(anillo) < 4000) {
+      // Fragmentos menores del recinto recortado entre celdas: solo plazoleta
+      agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.23, 0.16, 13);
+      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.23, 0.06, corteArea);
     } else if (tipo === 'concha_canchas') {
       // Complejo Concha Acústica: plazoleta pavimentada con canchas reales de microfútbol y baloncesto
       agregarPoligonoPlano(accPlaza, anillo, alturaFn, 0.23, 0.16, 13);
-      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.23, 0.06);
+      agregarBordeAcera(accSardinel, anillo, alturaFn, 0.23, 0.06, corteArea);
 
       const centroC = centroideAnillo(anillo);
       const { ux, uz, ang } = calcularEjePrincipalAnillo(anillo);
@@ -3351,11 +3465,11 @@ export function construirCelda3D(
     } else if (tipo === 'parque') {
       const anilloLimpio = contraerAnilloLejosDeVias(anillo, segViasAncho);
       agregarPoligonoPlano(accParque, anilloLimpio, alturaFn, 0.21, 0.048, 12);
-      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.23, 0.04);
+      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.23, 0.04, corteArea);
     } else {
       const anilloLimpio = contraerAnilloLejosDeVias(anillo, segViasAncho);
       agregarPoligonoPlano(accVerde, anilloLimpio, alturaFn, 0.18, 0.042, 13);
-      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.20, 0.04);
+      agregarBordeAcera(accSardinel, anilloLimpio, alturaFn, 0.20, 0.04, corteArea);
     }
   }
 
@@ -3368,7 +3482,7 @@ export function construirCelda3D(
   // Andenes continuos con losetas de 60 cm y sardinel elevado (6.5–8 cm reales sobre la calzada)
   for (const anillo of datos.k || []) {
     agregarPoligonoPlano(accAcera, anillo, alturaFn, 0.385, 0.21, 11);
-    agregarBordeAcera(accSardinel, anillo, alturaFn, 0.385, 0.16);
+    agregarBordeAcera(accSardinel, anillo, alturaFn, 0.385, 0.16, corteAcera);
   }
 
   const superficiesSuelo = [terrenoMesh];
@@ -3387,7 +3501,8 @@ export function construirCelda3D(
     const mesh = new THREE.Mesh(geo, mat);
     mesh.receiveShadow = calidad.sombras && recibeSombra;
     mesh.castShadow = calidad.sombras && proyectaSombra;
-    destino.add(mesh);
+    if (destino === grupo) capas.push(mesh);
+    else destino.add(mesh);
     if (tipoSuperficie === 'suelo' || tipoSuperficie === 'calzada') {
       superficiesSuelo.push(mesh);
     }
@@ -3464,6 +3579,8 @@ export function construirCelda3D(
   const accTeja = new AcumuladorMalla(true, true);
   const accZinc = new AcumuladorMalla(true, true);
   const accTechoMod = new AcumuladorMalla(true, true);
+  const accDetTecho = new AcumuladorMalla(true, true);
+  const accDetZocalo = new AcumuladorMalla(true, false);
 
   const edificiosMeta = [];
   const posEquiposTecho = [];
@@ -3643,7 +3760,7 @@ export function construirCelda3D(
         const cbMold = cCornisa.b * 0.89;
 
         // 1. Cornisa superior 3D de remate bajo el techo / parapeto
-        accTechoMod.prismaFachada(
+        accDetTecho.prismaFachada(
           a[0], a[1], b[0], b[1], nx, nz,
           yTecho - 0.24, yTecho + 0.02, 0.0, 0.22,
           crMold, cgMold, cbMold
@@ -3657,7 +3774,7 @@ export function construirCelda3D(
             const dC = tPil * segLen;
             const dA = Math.max(0.02, dC - wPil * 0.5);
             const dB = Math.min(segLen - 0.02, dC + wPil * 0.5);
-            accZocalo.prismaFachada(
+            accDetZocalo.prismaFachada(
               a[0] + uxDir * dA, a[1] + uzDir * dA,
               a[0] + uxDir * dB, a[1] + uzDir * dB,
               nx, nz,
@@ -3671,7 +3788,7 @@ export function construirCelda3D(
         const esDosOMas = hPared >= 4.45;
         if (esComercial && segLen >= 4.2) {
           const yMarq = esDosOMas ? yZocalo + Math.min(3.35, hPared * 0.49) : yTecho - 0.34;
-          accTechoMod.prismaFachada(
+          accDetTecho.prismaFachada(
             a[0], a[1], b[0], b[1], nx, nz,
             yMarq - 0.14, yMarq + 0.04, 0.0, 0.68,
             crMold * 0.86, cgMold * 0.86, cbMold * 0.85
@@ -3679,7 +3796,7 @@ export function construirCelda3D(
         } else if (esDosOMas) {
           // Losa saliente de entrepiso en edificios de 2+ pisos
           const yEntre = yZocalo + (hPared > 7.8 ? 3.25 : hPared * 0.5);
-          accTechoMod.prismaFachada(
+          accDetTecho.prismaFachada(
             a[0], a[1], b[0], b[1], nx, nz,
             yEntre - 0.16, yEntre + 0.04, 0.0, 0.2,
             crMold, cgMold, cbMold
@@ -3701,7 +3818,7 @@ export function construirCelda3D(
               const bx1 = a[0] + uxDir * (segLen * frac1);
               const bz1 = a[1] + uzDir * (segLen * frac1);
               // Losa de concreto saliente del balcón (0.72 m)
-              accTechoMod.prismaFachada(
+              accDetTecho.prismaFachada(
                 bx0, bz0, bx1, bz1, nx, nz,
                 yLosa - 0.12, yLosa + 0.08, 0.0, 0.74,
                 crMold, cgMold, cbMold
@@ -3711,25 +3828,25 @@ export function construirCelda3D(
               const brR = barOscura ? 0.2 : fr * 0.88;
               const brG = barOscura ? 0.24 : fg * 0.88;
               const brB = barOscura ? 0.28 : fb * 0.86;
-              accZocalo.prismaFachada(
+              accDetZocalo.prismaFachada(
                 bx0, bz0, bx1, bz1, nx, nz,
                 yLosa + 0.08, yLosa + 0.94, 0.62, 0.74,
                 brR, brG, brB
               );
               // Pasamanos superior metálico del balcón
-              accZocalo.prismaFachada(
+              accDetZocalo.prismaFachada(
                 bx0, bz0, bx1, bz1, nx, nz,
                 yLosa + 0.94, yLosa + 1.02, 0.58, 0.76,
                 0.18, 0.21, 0.24
               );
               // Costados de la baranda cerrando hacia la fachada
               const pLen = 0.12;
-              accZocalo.prismaFachada(
+              accDetZocalo.prismaFachada(
                 bx0, bz0, bx0 + uxDir * pLen, bz0 + uzDir * pLen, nx, nz,
                 yLosa + 0.08, yLosa + 0.94, 0.0, 0.62,
                 brR, brG, brB
               );
-              accZocalo.prismaFachada(
+              accDetZocalo.prismaFachada(
                 bx1 - uxDir * pLen, bz1 - uzDir * pLen, bx1, bz1, nx, nz,
                 yLosa + 0.08, yLosa + 0.94, 0.0, 0.62,
                 brR, brG, brB
@@ -3940,6 +4057,12 @@ export function construirCelda3D(
     });
   }
 
+  for (const c of capas) {
+    const m = c.material;
+    if (m === materiales.sardinel || m === materiales.pasoCebra || m === materiales.acera || m === materiales.viaJunta || m === materiales.viaPeatonal) {
+      c.userData.omitirLejos = true;
+    }
+  }
   montarCapa(accZocalo, materiales.zocalo, true, true);
   montarCapa(accMedianera, materiales.medianera, true, true);
   montarCapa(accFachadas.vivienda, materiales.fachadaVivienda, true, true);
@@ -3949,6 +4072,11 @@ export function construirCelda3D(
   montarCapa(accTeja, materiales.teja, true, true);
   montarCapa(accZinc, materiales.cubiertaZinc, true, true);
   montarCapa(accTechoMod, materiales.techoModerno, true, true);
+  for (const [acc, mat] of [[accDetTecho, materiales.techoModerno], [accDetZocalo, materiales.zocalo]]) {
+    const n0 = capas.length;
+    montarCapa(acc, mat, true, false);
+    if (capas.length > n0) capas[n0].userData.omitirLejos = true;
+  }
 
   const sobreEdificio = (x, z, margen = 1.4) => {
     for (let i = 0; i < edificiosMeta.length; i++) {
@@ -4178,64 +4306,67 @@ export function construirCelda3D(
       }
     }
 
-    // Semáforos funcionales (sincronizados en ejes NS / EO) y señales PARE / Giro en intersecciones
-    const maxSemaforos = densUrb > 0.6 ? 16 : 10;
+    // Semáforos en ambos ejes de cada cruce principal y señales PARE / Giro en el resto
+    const maxCrucesSem = densUrb > 0.6 ? 6 : 4;
     const maxSenales = densUrb > 0.6 ? 34 : 20;
-    for (const item of datos.x || []) {
+    const cruces = agruparCruces(datos.x || []);
+    let crucesSem = 0;
+    const colocar = (item, lado, retroceso) => {
       const [px, pz, ang, anchoV] = item;
-      const tx = Math.cos(ang);
-      const tz = Math.sin(ang);
-      const nx = -tz;
-      const nz = tx;
-      const offLat = anchoV * 0.5 + 0.88;
-      const sx = px + nx * offLat - tx * 1.45;
-      const sz = pz + nz * offLat - tz * 1.45;
-
-      if (
-        anchoV >= 6.8 &&
-        posSemaforosTodos.length < maxSemaforos &&
-        !sobreEdificio(sx, sz, 0.9) &&
-        !muyCercaDeCalzada(sx, sz, 0.12) &&
-        estaLejosDeLista(posSemaforosTodos, sx, sz, 20)
-      ) {
-        // Clasificar el eje de tránsito controlado por este semáforo (Norte-Sur o Este-Oeste)
-        const eje = Math.abs(tz) >= Math.abs(tx) ? 'NS' : 'EO';
-        const rotSem = Math.atan2(nz, -nx);
-        const semObj = {
-          x: sx,
-          y: alturaFn(sx, sz) + 0.43,
-          z: sz,
-          rot: rotSem,
-          esc: 1,
-        };
-        posSemaforosTodos.push(semObj);
-        if (eje === 'NS') posSemaforosNS.push(semObj);
-        else posSemaforosEO.push(semObj);
-        semaforosMeta.push({ x: px, z: pz, sx, sz, eje });
-      } else if (
-        posSenalesTodas.length < maxSenales &&
-        !sobreEdificio(sx, sz, 0.8) &&
-        !muyCercaDeCalzada(sx, sz, 0.15) &&
-        estaLejosDeLista(posSenalesTodas, sx, sz, 16) &&
-        estaLejosDeLista(posSemaforosTodos, sx, sz, 6)
-      ) {
-        // Señal vertical PARE o GIRO IZQUIERDA / DERECHA mirando hacia los vehículos que se acercan
-        const rs = hashCoordenada(sx * 1.17 + 3.1, sz * 0.89 - 2.3);
-        const senalObj = {
-          x: sx,
-          y: alturaFn(sx, sz) + 0.43,
-          z: sz,
-          rot: Math.atan2(-tx, -tz),
-          esc: 1,
-        };
-        posSenalesTodas.push(senalObj);
-        if (rs < 0.52) {
-          posSenalPare.push(senalObj);
-        } else if (rs < 0.76) {
-          posSenalGiroIzq.push(senalObj);
-        } else {
-          posSenalGiroDer.push(senalObj);
+      const tx = Math.cos(ang), tz = Math.sin(ang);
+      const offLat = (anchoV * 0.5 + 0.88) * lado;
+      return [px - tz * offLat + tx * retroceso, pz + tx * offLat + tz * retroceso];
+    };
+    for (const cruce of cruces) {
+      const ejes = new Set(cruce.ramas.map((r) => ejeDeAngulo(r[2])));
+      const principal = cruce.ramas.some((r) => r[3] >= 6.8);
+      if (principal && ejes.size === 2 && crucesSem < maxCrucesSem) {
+        const puestos = [];
+        for (const item of cruce.ramas) {
+          const [px, pz, ang] = item;
+          const tx = Math.cos(ang), tz = Math.sin(ang);
+          // Lado derecho del tráfico que se aproxima al cruce
+          let pos = colocar(item, -1, -1.45);
+          let lado = -1;
+          if (sobreEdificio(pos[0], pos[1], 0.9) || muyCercaDeCalzada(pos[0], pos[1], 0.12)) {
+            pos = colocar(item, 1, -1.45);
+            lado = 1;
+            if (sobreEdificio(pos[0], pos[1], 0.9) || muyCercaDeCalzada(pos[0], pos[1], 0.12)) continue;
+          }
+          const nx = -tz * lado, nz = tx * lado;
+          puestos.push({
+            obj: { x: pos[0], y: alturaFn(pos[0], pos[1]) + 0.43, z: pos[1], rot: Math.atan2(nz, -nx), esc: 1 },
+            meta: { x: px, z: pz, sx: pos[0], sz: pos[1], eje: ejeDeAngulo(ang) },
+          });
         }
+        if (new Set(puestos.map((p) => p.meta.eje)).size === 2) {
+          crucesSem++;
+          for (const { obj, meta } of puestos) {
+            posSemaforosTodos.push(obj);
+            (meta.eje === 'NS' ? posSemaforosNS : posSemaforosEO).push(obj);
+            semaforosMeta.push(meta);
+          }
+          continue;
+        }
+      }
+      for (const item of cruce.ramas) {
+        if (posSenalesTodas.length >= maxSenales) break;
+        const ang = item[2];
+        const tx = Math.cos(ang), tz = Math.sin(ang);
+        const [sx, sz] = colocar(item, -1, 1.45);
+        if (
+          sobreEdificio(sx, sz, 0.8) ||
+          muyCercaDeCalzada(sx, sz, 0.15) ||
+          !estaLejosDeLista(posSenalesTodas, sx, sz, 16) ||
+          !estaLejosDeLista(posSemaforosTodos, sx, sz, 6)
+        ) continue;
+        // La cara de la señal mira hacia los vehículos que se acercan al cruce
+        const rs = hashCoordenada(sx * 1.17 + 3.1, sz * 0.89 - 2.3);
+        const senalObj = { x: sx, y: alturaFn(sx, sz) + 0.43, z: sz, rot: Math.atan2(tx, tz), esc: 1 };
+        posSenalesTodas.push(senalObj);
+        if (rs < 0.52) posSenalPare.push(senalObj);
+        else if (rs < 0.76) posSenalGiroIzq.push(senalObj);
+        else posSenalGiroDer.push(senalObj);
       }
     }
 
@@ -4899,12 +5030,17 @@ export function construirCelda3D(
       }
     }
 
-    montarInstanciado(grupo, geoFlora.troncoArbol, materiales.tronco, posArboles, calidad.sombras, calidad.sombras);
-    montarInstanciado(grupo, geoFlora.copaArbol, materiales.copaArbol, posCopaVerde, calidad.sombras, calidad.sombras);
-    montarInstanciado(grupo, geoFlora.copaAraguaney, materiales.copaArbol, posCopaAraguaney, calidad.sombras, calidad.sombras);
-    montarInstanciado(grupo, geoFlora.copaOcobo, materiales.copaArbol, posCopaOcobo, calidad.sombras, calidad.sombras);
-    montarInstanciado(grupo, geoFlora.copaAcacia, materiales.copaArbol, posCopaAcacia, calidad.sombras, calidad.sombras);
-    montarInstanciado(grupo, geoFlora.copaGuayacan, materiales.copaArbol, posCopaGuayacan, calidad.sombras, calidad.sombras);
+    montarInstanciado(grupoArboles, geoFlora.troncoArbol, materiales.tronco, posArboles, calidad.sombras, calidad.sombras);
+    for (const [clave, lista] of [
+      ['copaArbol', posCopaVerde],
+      ['copaAraguaney', posCopaAraguaney],
+      ['copaOcobo', posCopaOcobo],
+      ['copaAcacia', posCopaAcacia],
+      ['copaGuayacan', posCopaGuayacan],
+    ]) {
+      montarInstanciado(grupoArboles, geoFlora[clave], materiales.copaArbol, lista, calidad.sombras, calidad.sombras);
+      montarInstanciado(grupoLejano, geoFlora.copasLejanas[clave], materiales.copaArbol, lista, false, false);
+    }
     montarInstanciado(grupo, geoFlora.troncoPalma, materiales.troncoPalma, posPalmas, calidad.sombras, false);
     montarInstanciado(grupo, geoFlora.copaPalma, materiales.copaPalma, posPalmas, calidad.sombras, false);
 
@@ -4998,6 +5134,11 @@ export function construirCelda3D(
     datos,
     grupo,
     grupoDetalle,
+    capas,
+    instancias: grupo.userData.instancias,
+    instanciasDetalle: grupoDetalle.userData.instancias,
+    instanciasArboles: grupoArboles.userData.instancias,
+    instanciasLejanas: grupoLejano.userData.instancias,
     terrenoMesh,
     superficiesSuelo,
     superficiesCalzada,
@@ -5012,13 +5153,14 @@ export function construirCelda3D(
 
 export function disponerCelda3D(celdaObj) {
   if (!celdaObj || !celdaObj.grupo) return;
+  for (const c of celdaObj.capas || []) c.geometry.dispose();
+  celdaObj.indiceSuelo = null;
   celdaObj.grupo.traverse((obj) => {
-    if ((obj.isMesh && !obj.isInstancedMesh || obj.isLineSegments) && obj.geometry) {
+    if (obj.isInstancedMesh) {
+      obj.dispose();
+    } else if ((obj.isMesh || obj.isLineSegments) && obj.geometry) {
       obj.geometry.dispose();
     }
-    if (obj.isSprite && obj.material) {
-      if (obj.material.map) obj.material.map.dispose();
-      obj.material.dispose();
-    }
+    if (obj.isSprite) liberarSpriteEtiqueta(obj);
   });
 }

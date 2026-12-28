@@ -72,6 +72,14 @@ export class SistemaSonido {
     }
   }
 
+  pausar() {
+    if (this.ctx && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+  }
+
+  reanudar() {
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  }
+
   alternar() {
     this.desbloquear();
     this.establecerHabilitado(!this.habilitado);
@@ -219,6 +227,8 @@ export class SistemaSonido {
    */
   actualizarMotor(activo, velocidad, acelerando, perfil = 'auto') {
     if (!this.ctx || !this._gananciaMotor || !this.habilitado) return;
+    if (!activo && this._motorApagado) return;
+    this._motorApagado = !activo;
     const ahora = this.ctx.currentTime;
 
     if (!activo) {

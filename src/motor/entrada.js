@@ -20,6 +20,7 @@ export class ControladorEntrada {
     this.joyY = 0; // -1 arriba (adelante), +1 abajo (atrás)
     this.botonSubir = false;
     this.botonBajar = false;
+    this.correrTactil = false;
     this.pedalAcelerar = false;
     this.pedalFreno = false;
     this.timonValor = 0; // -1 izquierda, +1 derecha
@@ -50,6 +51,9 @@ export class ControladorEntrada {
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
     window.addEventListener('blur', this._onBlur);
+    window.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('pointercancel', this._onPointerUp);
+    document.addEventListener('visibilitychange', this._onBlur);
 
     this.vincularCanvas(this.obtenerCanvas());
   }
@@ -58,8 +62,6 @@ export class ControladorEntrada {
     if (this._canvasActual) {
       this._canvasActual.removeEventListener('pointerdown', this._onPointerDown);
       this._canvasActual.removeEventListener('pointermove', this._onPointerMove);
-      this._canvasActual.removeEventListener('pointerup', this._onPointerUp);
-      this._canvasActual.removeEventListener('pointercancel', this._onPointerUp);
       this._canvasActual.removeEventListener('dblclick', this._onDblClick);
       this._canvasActual.removeEventListener('wheel', this._onWheel);
       this._canvasActual.removeEventListener('contextmenu', this._onContextMenu);
@@ -71,8 +73,6 @@ export class ControladorEntrada {
     if (canvas) {
       canvas.addEventListener('pointerdown', this._onPointerDown);
       canvas.addEventListener('pointermove', this._onPointerMove);
-      canvas.addEventListener('pointerup', this._onPointerUp);
-      canvas.addEventListener('pointercancel', this._onPointerUp);
       canvas.addEventListener('dblclick', this._onDblClick);
       canvas.addEventListener('wheel', this._onWheel, { passive: false });
       canvas.addEventListener('contextmenu', this._onContextMenu);
@@ -141,6 +141,10 @@ export class ControladorEntrada {
       if (e.pointerId !== this._joyPointerId) return;
       soltar();
     });
+    baseEl.addEventListener('lostpointercapture', (e) => {
+      if (e.pointerId === this._joyPointerId) soltar();
+    });
+    this._soltarJoystick = soltar;
   }
 
   vincularBotonesAltura(btnSubir, btnBajar) {
@@ -276,13 +280,14 @@ export class ControladorEntrada {
     }
     const code = e.code;
     const repetida = e.repeat;
-    this.teclas.add(code);
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) this.teclas.add(code);
 
     if (code === 'Escape') {
       if (this.onEscape) this.onEscape();
       return;
     }
     if (this.estaModalAbierto && this.estaModalAbierto()) {
+      this.teclas.delete(code);
       return;
     }
     if (!e.ctrlKey && !e.metaKey && !e.altKey && !repetida) {
@@ -312,6 +317,7 @@ export class ControladorEntrada {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) {
       if (this.obtenerModo() !== 'portada') {
         e.preventDefault();
+        if (e.target?.tagName === 'BUTTON') e.target.blur();
       }
     }
   }
@@ -340,6 +346,8 @@ export class ControladorEntrada {
     this.pedalFreno = false;
     this.timonValor = 0;
     this._timonPointerId = null;
+    this._joyPointerId = null;
+    if (this._soltarJoystick) this._soltarJoystick();
     this._arrastreMirar = null;
     this._gestoAereo = null;
     this._punterosActivos.clear();
@@ -412,6 +420,11 @@ export class ControladorEntrada {
           ultimoX: e.clientX,
           ultimoY: e.clientY,
         };
+        try {
+          this._canvasActual.setPointerCapture(e.pointerId);
+        } catch {
+          // El evento global de soltar cubre este caso
+        }
       }
     }
   }
@@ -434,6 +447,10 @@ export class ControladorEntrada {
     }
 
     if (modo === 'explorador' && this._arrastreMirar && this._arrastreMirar.id === e.pointerId) {
+      if (e.pointerType === 'mouse' && e.buttons === 0) {
+        this._arrastreMirar = null;
+        return;
+      }
       const dx = e.clientX - this._arrastreMirar.ultimoX;
       const dy = e.clientY - this._arrastreMirar.ultimoY;
       this._arrastreMirar.ultimoX = e.clientX;
@@ -495,6 +512,9 @@ export class ControladorEntrada {
   }
 
   leerMovimiento() {
+    if (this.estaModalAbierto && this.estaModalAbierto()) {
+      return { adelante: 0, derecha: 0, correr: false, subir: 0, acelerando: false, frenando: false };
+    }
     let adelante = 0;
     let derecha = 0;
 
@@ -515,7 +535,7 @@ export class ControladorEntrada {
     adelante = Math.max(-1, Math.min(1, adelante));
     derecha = Math.max(-1, Math.min(1, derecha));
 
-    const correr = this.teclas.has('ShiftLeft') || this.teclas.has('ShiftRight');
+    const correr = this.teclas.has('ShiftLeft') || this.teclas.has('ShiftRight') || this.correrTactil;
     const acelerando = adelante > 0.08;
     const frenando =
       this.pedalFreno ||
@@ -526,8 +546,7 @@ export class ControladorEntrada {
     if (this.teclas.has('KeyR') || this.teclas.has('Space') || this.botonSubir) subir += 1;
     if (
       this.teclas.has('KeyF') ||
-      this.teclas.has('ControlLeft') ||
-      this.teclas.has('ControlRight') ||
+      this.teclas.has('KeyQ') ||
       this.botonBajar
     ) {
       subir -= 1;
@@ -540,6 +559,9 @@ export class ControladorEntrada {
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('blur', this._onBlur);
+    window.removeEventListener('pointerup', this._onPointerUp);
+    window.removeEventListener('pointercancel', this._onPointerUp);
+    document.removeEventListener('visibilitychange', this._onBlur);
     this.vincularCanvas(null);
     if (this._timerToque) clearTimeout(this._timerToque);
   }

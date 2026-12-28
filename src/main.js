@@ -14,11 +14,21 @@ const dom = {
   hudNombreCiudad: document.getElementById('hud-nombre-ciudad'),
   btnModo: document.getElementById('btn-modo'),
   btnSonido: document.getElementById('btn-sonido'),
-  btnAmbienteMovil: document.getElementById('btn-ambiente-movil'),
+  btnMenu: document.getElementById('btn-menu'),
+  menuJuego: document.getElementById('menu-juego'),
+  menuCerrar: document.getElementById('menu-cerrar'),
+  btnAmbienteRapido: document.getElementById('btn-ambiente-rapido'),
+  btnCalidadRapido: document.getElementById('btn-calidad-rapido'),
+  popAmbiente: document.getElementById('pop-ambiente'),
+  popCalidad: document.getElementById('pop-calidad'),
+  lblAmbiente: document.getElementById('lbl-ambiente'),
+  lblCalidad: document.getElementById('lbl-calidad'),
+  rotuloCiudad: document.getElementById('rotulo-ciudad'),
+  rotuloNombre: document.getElementById('rotulo-nombre'),
+  btnCorrer: document.getElementById('btn-correr'),
+  telRendimiento: document.getElementById('tel-rendimiento'),
   botonesCalidad: Array.from(document.querySelectorAll('[data-calidad]')),
   botonesAmbiente: Array.from(document.querySelectorAll('[data-ambiente]')),
-  btnAyuda: document.getElementById('btn-ayuda'),
-  panelAyuda: document.getElementById('panel-ayuda'),
 
   telCoords: document.getElementById('tel-coords'),
   telAltura: document.getElementById('tel-altura'),
@@ -73,10 +83,10 @@ const dom = {
 const app = new AplicacionCasanare(dom);
 app.iniciar();
 
-if ('serviceWorker' in navigator && window.isSecureContext) {
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      // Ignorar en entornos donde el Service Worker esté deshabilitado
+    navigator.serviceWorker.register('./sw.js').catch((err) => {
+      console.warn('No se pudo registrar el Service Worker:', err);
     });
   });
 }

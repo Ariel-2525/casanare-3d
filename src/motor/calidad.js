@@ -3,70 +3,76 @@ export const NIVELES_CALIDAD = {
     id: 'bajo',
     nombre: 'Bajo',
     pixelRatio: 1,
-    antialias: false,
     sombras: false,
     tamanoMapaSombras: 1024,
-    radioSombra: 80,
-    radio: 3,
-    radioDetalleCeldas: 2,
-    niebla: 1500,
-    segmentosTerreno: 12,
+    radioSombra: 70,
+    radio: 2,
+    radioDetalleCeldas: 0.45,
+    distCerca: 220,
+    distArboles: 90,
+    distArbolesLejos: 520,
+    niebla: 640,
+    segmentosTerreno: 8,
     detalleFachada: false,
     mapasRelieve: false,
     etiquetas: true,
     arboles: true,
-    densidadArboles: 0.55,
-    densidadUrbana: 0.45,
-    maxVehiculos: 16,
-    maxPeatones: 14,
-    maxFauna: 16,
+    densidadArboles: 0.5,
+    densidadUrbana: 0.4,
+    maxVehiculos: 12,
+    maxPeatones: 10,
+    maxFauna: 8,
     anisotropia: 2,
   },
   medio: {
     id: 'medio',
     nombre: 'Medio',
     pixelRatio: 1.25,
-    antialias: true,
     sombras: true,
     tamanoMapaSombras: 1024,
-    radioSombra: 110,
-    radio: 5,
-    radioDetalleCeldas: 3,
-    niebla: 1900,
-    segmentosTerreno: 22,
+    radioSombra: 90,
+    radio: 3,
+    radioDetalleCeldas: 0.8,
+    distCerca: 360,
+    distArboles: 150,
+    distArbolesLejos: 800,
+    niebla: 900,
+    segmentosTerreno: 16,
     detalleFachada: true,
     mapasRelieve: true,
     etiquetas: true,
     arboles: true,
-    densidadArboles: 0.85,
-    densidadUrbana: 0.82,
-    maxVehiculos: 36,
-    maxPeatones: 22,
-    maxFauna: 24,
-    anisotropia: 8,
+    densidadArboles: 0.75,
+    densidadUrbana: 0.7,
+    maxVehiculos: 24,
+    maxPeatones: 16,
+    maxFauna: 12,
+    anisotropia: 4,
   },
   alto: {
     id: 'alto',
     nombre: 'Alto',
     pixelRatio: 1.75,
-    antialias: true,
     sombras: true,
     tamanoMapaSombras: 2048,
-    radioSombra: 145,
-    radio: 7,
-    radioDetalleCeldas: 4,
-    niebla: 2400,
-    segmentosTerreno: 28,
+    radioSombra: 120,
+    radio: 4,
+    radioDetalleCeldas: 1.2,
+    distCerca: 520,
+    distArboles: 230,
+    distArbolesLejos: 1100,
+    niebla: 1150,
+    segmentosTerreno: 16,
     detalleFachada: true,
     mapasRelieve: true,
     etiquetas: true,
     arboles: true,
     densidadArboles: 1.0,
     densidadUrbana: 1.0,
-    maxVehiculos: 58,
-    maxPeatones: 32,
-    maxFauna: 32,
-    anisotropia: 12,
+    maxVehiculos: 36,
+    maxPeatones: 24,
+    maxFauna: 18,
+    anisotropia: 8,
   },
 };
 
@@ -78,8 +84,28 @@ export function esDispositivoMovil() {
   return punteroGrueso || window.innerWidth < 820;
 }
 
+const CLAVE_CALIDAD = 'casanare3d.calidad';
+
+export function calidadGuardada() {
+  try {
+    const v = window.localStorage.getItem(CLAVE_CALIDAD);
+    return NIVELES_CALIDAD[v] ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function guardarCalidad(id) {
+  try {
+    if (id) window.localStorage.setItem(CLAVE_CALIDAD, id);
+    else window.localStorage.removeItem(CLAVE_CALIDAD);
+  } catch {
+    // Almacenamiento no disponible (modo privado)
+  }
+}
+
 export function calidadInicial() {
-  return esDispositivoMovil() ? 'bajo' : 'medio';
+  return calidadGuardada() || (esDispositivoMovil() ? 'bajo' : 'medio');
 }
 
 export function obtenerCalidad(id) {
@@ -88,15 +114,16 @@ export function obtenerCalidad(id) {
 
 export function obtenerNiebla(calidad, vistaElevada, colorAereo = 0xd2e4e8, colorSuelo = 0xdfeadb) {
   if (vistaElevada) {
+    const alcance = calidad.radio * 256;
     return {
-      cercana: 3600,
-      lejana: 15000,
+      cercana: Math.max(1400, alcance * 1.6),
+      lejana: Math.max(4200, alcance * 4),
       color: colorAereo,
     };
   }
   return {
-    cercana: 420,
-    lejana: Math.max(1600, calidad.niebla),
+    cercana: calidad.niebla * 0.3,
+    lejana: calidad.niebla,
     color: colorSuelo,
   };
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 import { cargarGeometriaTraficoGLB } from './modelos3d.js';
+import { construirSegmentosViales } from './redVial.js';
 
 // Paletas automotrices tropicales y urbanas inspiradas en GTA VI / Casanare
 const COLORES_SEDAN = [
@@ -635,6 +636,14 @@ function crearGeometriaFurgon() {
   return { carroceria, detalle, luces };
 }
 
+export function crearGeometriaVehiculoProcedural(perfil) {
+  if (perfil === 'moto') return crearGeometriaMotoDelivery();
+  if (perfil === 'furgon') return crearGeometriaFurgon();
+  if (perfil === 'camioneta') return crearGeometriaCamioneta();
+  if (perfil === 'deportivo') return crearGeometriaDeportivo();
+  return crearGeometriaSedan();
+}
+
 function interpolarAngulo(a, b, t) {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (d < -Math.PI) d += Math.PI * 2;
@@ -672,6 +681,30 @@ export class SistemaTrafico {
       envMap,
       envMapIntensity: 1.45,
     });
+    this._uNocheTrafico = { value: 0 };
+    this.matTraficoGLB.customProgramCacheKey = () => 'casanare_trafico_glb_v1';
+    this.matTraficoGLB.onBeforeCompile = (shader) => {
+      shader.uniforms.uNocheTrafico = this._uNocheTrafico;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aMascara;\nvarying float vMascara;\nvarying vec3 vPintura;')
+        .replace('#include <color_vertex>', `#include <color_vertex>
+          vMascara = aMascara;
+          #ifdef USE_INSTANCING_COLOR
+            vPintura = instanceColor;
+            vColor = vec3(1.0);
+          #else
+            vPintura = vec3(1.0);
+          #endif`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uNocheTrafico;\nvarying float vMascara;\nvarying vec3 vPintura;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          if (vMascara > 0.5 && vMascara < 1.5) {
+            float brillo = clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 2.4, 0.72, 1.15);
+            diffuseColor.rgb = vPintura * brillo;
+          }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          if (vMascara > 1.5) totalEmissiveRadiance += vec3(1.0, 0.86, 0.6) * (0.15 + uNocheTrafico * 2.2);`);
+    };
     this.matDetalle = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
@@ -732,6 +765,7 @@ export class SistemaTrafico {
     this._centroRedCz = null;
     this._cooldownRed = 0;
     this._semilla = 1337;
+    this._cuadroTrafico = 0;
   }
 
   _cargarFlotaGLB() {
@@ -756,6 +790,9 @@ export class SistemaTrafico {
           iGlb.castShadow = Boolean(this.calidad.sombras);
           iGlb.receiveShadow = Boolean(this.calidad.sombras);
           iGlb.count = 0;
+          _cTmp.setHex(0xffffff);
+          for (let k = 0; k < this.capacidadMax; k++) iGlb.setColorAt(k, _cTmp);
+          batch.colores.fill(0xffffffff);
           this.grupo.add(iGlb);
           batch.iGlb = iGlb;
           batch.usaGLB = true;
@@ -790,6 +827,7 @@ export class SistemaTrafico {
     // Luces siempre nítidas de día y brillantes de noche
     const brillo = 0.92 + Math.min(1, nivelNoche || 0) * 0.45;
     this.matLuces.color.setRGB(brillo, brillo, brillo);
+    this._uNocheTrafico.value = Math.min(1, nivelNoche || 0);
   }
 
   cambiarCalidad(nuevaCalidad) {
@@ -815,6 +853,8 @@ export class SistemaTrafico {
     this._versionRed = -1;
     this._centroRedCx = null;
     this._centroRedCz = null;
+    this._cooldownRed = 0;
+    this._carrilesCercanos = null;
     for (const m of this.mallas) {
       m.iPint.count = 0;
       m.iDet.count = 0;
@@ -833,77 +873,48 @@ export class SistemaTrafico {
     this._centroRedCz = cz;
     this._versionRed = this.mundo.versionCeldas;
 
-    const aristasVistas = new Set();
-    const snap = 1.4;
-
-    for (let dx = -3; dx <= 3; dx++) {
-      for (let dz = -3; dz <= 3; dz++) {
+    const celdas = [];
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
         const celda = this.mundo.celdas.get(`${cx + dx}_${cz + dz}`);
-        if (!celda || !celda.vias) continue;
-
-        for (const [tipo, , pts] of celda.vias) {
-          if (!VEL_VIA[tipo] || !pts || pts.length < 2) continue;
-          const off = OFFSET_CARRIL[tipo] || 1.45;
-          const velBase = VEL_VIA[tipo];
-
-          for (let i = 0; i < pts.length - 1; i++) {
-            const ax = pts[i][0], az = pts[i][1];
-            const bx = pts[i + 1][0], bz = pts[i + 1][1];
-            const largo = Math.hypot(bx - ax, bz - az);
-            if (largo < 4.2) continue;
-
-            const na = `${Math.round(ax / snap)}_${Math.round(az / snap)}`;
-            const nb = `${Math.round(bx / snap)}_${Math.round(bz / snap)}`;
-            if (na === nb) continue;
-
-            const claveArista = na < nb ? `${na}|${nb}` : `${nb}|${na}`;
-            if (aristasVistas.has(claveArista)) continue;
-            aristasVistas.add(claveArista);
-
-            const ux = (bx - ax) / largo;
-            const uz = (bz - az) / largo;
-            const rx = -uz * off;
-            const rz = ux * off;
-
-            const cIda = {
-              id: this.carriles.length,
-              nodoIni: na,
-              nodoFin: nb,
-              x0: ax + rx,
-              z0: az + rz,
-              x1: bx + rx,
-              z1: bz + rz,
-              ux,
-              uz,
-              largo,
-              velMax: velBase,
-              ancho: ANCHO_VIA_3D[tipo] || 6.2,
-            };
-            this.carriles.push(cIda);
-            if (!this.salidasNodo.has(na)) this.salidasNodo.set(na, []);
-            this.salidasNodo.get(na).push(cIda);
-
-            const cVuelta = {
-              id: this.carriles.length,
-              nodoIni: nb,
-              nodoFin: na,
-              x0: bx - rx,
-              z0: bz - rz,
-              x1: ax - rx,
-              z1: az - rz,
-              ux: -ux,
-              uz: -uz,
-              largo,
-              velMax: velBase,
-              ancho: ANCHO_VIA_3D[tipo] || 6.2,
-            };
-            this.carriles.push(cVuelta);
-            if (!this.salidasNodo.has(nb)) this.salidasNodo.set(nb, []);
-            this.salidasNodo.get(nb).push(cVuelta);
-          }
-        }
+        if (celda) celdas.push(celda);
       }
     }
+    const segmentos = construirSegmentosViales(celdas, this.mundo.proyeccion.celda, (t) => Boolean(VEL_VIA[t]));
+    const porClave = new Map();
+    for (const s of segmentos) {
+      const off = OFFSET_CARRIL[s.tipo] || 1.45;
+      const velBase = VEL_VIA[s.tipo];
+      const { ax, az, bx, bz, na, nb, largo } = s;
+      const ux = (bx - ax) / largo;
+      const uz = (bz - az) / largo;
+      const rx = -uz * off;
+      const rz = ux * off;
+      const ancho = ANCHO_VIA_3D[s.tipo] || 6.2;
+      const cIda = {
+        id: this.carriles.length, nodoIni: na, nodoFin: nb,
+        x0: ax + rx, z0: az + rz, x1: bx + rx, z1: bz + rz,
+        ux, uz, largo, velMax: velBase, ancho,
+      };
+      const cVuelta = {
+        id: this.carriles.length + 1, nodoIni: nb, nodoFin: na,
+        x0: bx - rx, z0: bz - rz, x1: ax - rx, z1: az - rz,
+        ux: -ux, uz: -uz, largo, velMax: velBase, ancho,
+      };
+      for (const c of [cIda, cVuelta]) {
+        this.carriles.push(c);
+        porClave.set(`${c.nodoIni}>${c.nodoFin}`, c);
+        let sal = this.salidasNodo.get(c.nodoIni);
+        if (!sal) this.salidasNodo.set(c.nodoIni, (sal = []));
+        sal.push(c);
+      }
+    }
+    // Reasignar vehículos a los carriles equivalentes de la red nueva
+    for (const v of this.vehiculos) {
+      const nuevo = porClave.get(`${v.carril.nodoIni}>${v.carril.nodoFin}`);
+      if (nuevo) v.carril = nuevo;
+    }
+    this._carrilesCercanos = null;
   }
 
   _elegirSiguienteCarril(actual) {
@@ -911,8 +922,12 @@ export class SistemaTrafico {
     if (!salidas || salidas.length === 0) return null;
     if (salidas.length === 1) return salidas[0];
 
-    const sinRetorno = salidas.filter((c) => c.nodoFin !== actual.nodoIni);
-    const pool = sinRetorno.length > 0 ? sinRetorno : salidas;
+    const pool = this._pool || (this._pool = []);
+    pool.length = 0;
+    for (let i = 0; i < salidas.length; i++) {
+      if (salidas[i].nodoFin !== actual.nodoIni) pool.push(salidas[i]);
+    }
+    if (pool.length === 0) return salidas[0];
 
     let mejorRecto = null;
     let mejorDot = -2;
@@ -934,8 +949,22 @@ export class SistemaTrafico {
     const minD2 = inicial ? 14 * 14 : 44 * 44;
     const maxD2 = 260 * 260;
 
+    if (!this._carrilesCercanos || Math.hypot(focoX - this._cxCerc, focoZ - this._czCerc) > 40) {
+      this._cxCerc = focoX;
+      this._czCerc = focoZ;
+      this._carrilesCercanos = this.carriles.filter((c) => {
+        if (c.largo < 7) return false;
+        const mx = (c.x0 + c.x1) * 0.5 - focoX;
+        const mz = (c.z0 + c.z1) * 0.5 - focoZ;
+        const lim = 300 + c.largo * 0.5;
+        return mx * mx + mz * mz < lim * lim;
+      });
+    }
+    const candidatos = this._carrilesCercanos;
+    if (candidatos.length === 0) return null;
+
     for (let intento = 0; intento < 18; intento++) {
-      const carril = this.carriles[Math.floor(this._rand() * this.carriles.length)];
+      const carril = candidatos[Math.floor(this._rand() * candidatos.length)];
       if (carril.largo < 7) continue;
       const s = 1.5 + this._rand() * Math.max(1, carril.largo - 3.0);
       const x = carril.x0 + carril.ux * s;
@@ -996,21 +1025,21 @@ export class SistemaTrafico {
 
   _describirVehiculo(v) {
     if (v.tipo === 0 && v.color === 0xf2be22) {
-      return { nombre: 'Taxi Llanero', perfil: 'auto', velMax: 21.0, escala: [1.02, 1.0, 1.08], esTaxi: true };
+      return { nombre: 'Taxi Llanero', perfil: 'auto', velMax: 21.0, esTaxi: true };
     }
     if (v.tipo === 0) {
-      return { nombre: 'Sedán Urbano', perfil: 'auto', velMax: 21.0, escala: [1.02, 0.98, 1.08], esTaxi: false };
+      return { nombre: 'Sedán Urbano', perfil: 'auto', velMax: 21.0, esTaxi: false };
     }
     if (v.tipo === 1) {
-      return { nombre: 'Camioneta 4×4', perfil: 'camioneta', velMax: 20.5, escala: [1.14, 1.18, 1.24], esTaxi: false };
+      return { nombre: 'Camioneta 4×4', perfil: 'camioneta', velMax: 20.5, esTaxi: false };
     }
     if (v.tipo === 2) {
-      return { nombre: 'Coupé GT', perfil: 'deportivo', velMax: 26.5, escala: [1.08, 0.88, 1.12], esTaxi: false };
+      return { nombre: 'Coupé GT', perfil: 'deportivo', velMax: 26.5, esTaxi: false };
     }
     if (v.tipo === 3) {
-      return { nombre: 'Moto Express', perfil: 'moto', velMax: 23.0, escala: [0.85, 0.92, 0.92], esTaxi: false };
+      return { nombre: 'Moto Express', perfil: 'moto', velMax: 23.0, esTaxi: false };
     }
-    return { nombre: 'Furgón Urbano', perfil: 'furgon', velMax: 18.0, escala: [1.16, 1.32, 1.26], esTaxi: false };
+    return { nombre: 'Furgón Urbano', perfil: 'furgon', velMax: 18.0, esTaxi: false };
   }
 
   buscarVehiculoCercano(x, z, radioMax = 7.5) {
@@ -1081,14 +1110,16 @@ export class SistemaTrafico {
 
     if ((this._versionRed !== this.mundo.versionCeldas || cambioCelda) && this._cooldownRed <= 0) {
       this._reconstruirRed(focoX, focoZ);
-      this._cooldownRed = 0.45;
+      this._cooldownRed = 1.0;
     }
 
     if (this.carriles.length === 0) {
+      this.vehiculos.length = 0;
       for (const m of this.mallas) {
         m.iPint.count = 0;
         m.iDet.count = 0;
         m.iLuz.count = 0;
+        if (m.iGlb) m.iGlb.count = 0;
       }
       return;
     }
@@ -1117,12 +1148,15 @@ export class SistemaTrafico {
       let velDeseada = v.carril.velMax * v.factorVel;
 
       const restante = v.carril.largo - v.s;
-      if (restante < 6.5) {
+      if (restante < 6.5 && v.carril.largo > 12) {
         velDeseada *= 0.68 + (restante / 6.5) * 0.32;
       }
 
       // Respetar semáforos reales en las intersecciones (rojo detiene, amarillo frena si va despacio)
-      const luzSem = this.mundo.estadoSemaforoEn?.(v.x, v.z, fx, fz);
+      if (v._luzSem === undefined || (i + this._cuadroTrafico) % 4 === 0) {
+        v._luzSem = this.mundo.estadoSemaforoEn(v.x, v.z, fx, fz);
+      }
+      const luzSem = v._luzSem;
       if (luzSem === 'rojo' || (luzSem === 'amarillo' && v.vel < 8.5)) {
         velDeseada = 0;
       }
@@ -1196,13 +1230,9 @@ export class SistemaTrafico {
       v.yaw = interpolarAngulo(v.yaw, yawObj, Math.min(1, dt * 7.5));
 
       // Planimetría exacta sobre la calzada renderizada (refresco escalonado cada 3 cuadros por vehículo)
-      if (v._yObj === undefined || ((i + this._cuadroTrafico) % 3 === 0)) {
-        const yCentro = this.mundo.alturaSuperficie
-          ? this.mundo.alturaSuperficie(v.x, v.z, false)
-          : this.mundo.alturaTerreno(v.x, v.z) + 0.32;
-        const yAdel = this.mundo.alturaSuperficie
-          ? this.mundo.alturaSuperficie(v.x - Math.sin(v.yaw) * 1.65, v.z - Math.cos(v.yaw) * 1.65, false)
-          : this.mundo.alturaTerreno(v.x - Math.sin(v.yaw) * 1.65, v.z - Math.cos(v.yaw) * 1.65) + 0.32;
+      if (v._yObj === undefined || ((i + this._cuadroTrafico) % 4 === 0 && v.vel > 0.05)) {
+        const yCentro = this.mundo.alturaSuperficie(v.x, v.z, false);
+        const yAdel = this.mundo.alturaSuperficie(v.x - Math.sin(v.yaw) * 1.65, v.z - Math.cos(v.yaw) * 1.65, false);
         v._yObj = yCentro;
         v._pitchObj = Math.atan2(yAdel - yCentro, 1.65);
         if (v._yInit !== true) {
@@ -1217,7 +1247,8 @@ export class SistemaTrafico {
     this._cuadroTrafico = (this._cuadroTrafico || 0) + 1;
 
     const nModelos = this.mallas.length;
-    const conteos = new Int32Array(nModelos);
+    const conteos = this._conteos || (this._conteos = new Int32Array(nModelos));
+    conteos.fill(0);
     _esc.set(1, 1, 1);
 
     for (let i = 0; i < this.vehiculos.length; i++) {
@@ -1235,6 +1266,12 @@ export class SistemaTrafico {
       const batch = this.mallas[idxM];
       if (batch.usaGLB && batch.iGlb) {
         batch.iGlb.setMatrixAt(slot, _mat4);
+        if (batch.colores[slot] !== v.color) {
+          batch.colores[slot] = v.color;
+          _cTmp.setHex(v.color);
+          batch.iGlb.setColorAt(slot, _cTmp);
+          batch.iGlb.instanceColor.needsUpdate = true;
+        }
       } else {
         batch.iPint.setMatrixAt(slot, _mat4);
         batch.iDet.setMatrixAt(slot, _mat4);
@@ -1253,8 +1290,10 @@ export class SistemaTrafico {
       const c = conteos[m];
       if (batch.usaGLB && batch.iGlb) {
         batch.iGlb.count = c;
+        batch.iGlb.visible = c > 0;
         if (c > 0) batch.iGlb.instanceMatrix.needsUpdate = true;
       } else {
+        batch.iPint.visible = batch.iDet.visible = batch.iLuz.visible = c > 0;
         batch.iPint.count = c;
         batch.iDet.count = c;
         batch.iLuz.count = c;
@@ -1274,6 +1313,12 @@ export class SistemaTrafico {
       mod.carroceria.dispose();
       mod.detalle.dispose();
       mod.luces.dispose();
+    }
+    for (const m of this.mallas) {
+      m.iPint.dispose();
+      m.iDet.dispose();
+      m.iLuz.dispose();
+      if (m.iGlb) m.iGlb.dispose();
     }
     this.matPintura.dispose();
     this.matTraficoGLB.dispose();

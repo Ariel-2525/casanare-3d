@@ -13,7 +13,6 @@ import {
   ToneMappingMode,
   VignetteEffect,
 } from 'postprocessing';
-import { LoopSubdivision } from 'three-subdivide';
 
 /**
  * Uniforms globales compartidos para el sombreado cinematográfico de personajes y fauna
@@ -27,33 +26,6 @@ export const UNIFORMS_PERSONAJE = {
 };
 
 /**
- * Aplica subdivisión orgánica Loop (three-subdivide) a una geometría para eliminar
- * aristas duras y lograr siluetas suaves y esculpidas en personajes, ropa y fauna.
- */
-export function subdividirOrganico(geo, iteraciones = 1, opciones = {}) {
-  if (!geo || iteraciones <= 0) return geo;
-  try {
-    const sub = LoopSubdivision.modify(geo, iteraciones, {
-      split: false,
-      uvSmooth: true,
-      preserveEdges: false,
-      flatOnly: false,
-      maxTriangles: 32000,
-      ...opciones,
-    });
-    if (sub && sub.attributes?.position?.count > 0) {
-      sub.computeVertexNormals();
-      sub.computeBoundingSphere();
-      return sub;
-    }
-  } catch {
-    // Respaldo seguro: conservar la geometría original con normales suaves
-  }
-  if (!geo.attributes?.normal) geo.computeVertexNormals();
-  return geo;
-}
-
-/**
  * Inyecta iluminación cinematográfica estilo GTA VI (rim-light Fresnel direccional +
  * suavizado subsurface en piel/telas + gradiente sutil de profundidad) en materiales PBR.
  */
@@ -63,10 +35,12 @@ export function aplicarShaderPersonaje(material, opciones = {}) {
     fuerzaRim = 1.0,
     fuerzaWrap = 1.0,
     tinteSubsurface = 0xfff0dd,
+    paleta = null,
   } = opciones;
 
   const colorWrap = new THREE.Color(tinteSubsurface);
-  const claveCache = `casanare_personaje_v1_${fuerzaRim.toFixed(2)}_${fuerzaWrap.toFixed(2)}_${colorWrap.getHexString()}`;
+  const nPaleta = paleta ? paleta.length : 0;
+  const claveCache = `casanare_personaje_v2_${nPaleta}`;
 
   material.customProgramCacheKey = () => claveCache;
   material.onBeforeCompile = (shader) => {
@@ -77,6 +51,21 @@ export function aplicarShaderPersonaje(material, opciones = {}) {
     shader.uniforms.uRimEscala = { value: fuerzaRim };
     shader.uniforms.uWrapEscala = { value: fuerzaWrap };
     shader.uniforms.uWrapTinte = { value: colorWrap };
+    if (nPaleta > 0) {
+      shader.uniforms.uPaleta = { value: paleta };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+        attribute float aRanura;
+        uniform vec3 uPaleta[${nPaleta}];
+        varying vec3 vPaleta;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vPaleta = uPaleta[int(aRanura + 0.5)];`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+        varying vec3 vPaleta;`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb *= vPaleta;`);
+    }
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -186,9 +175,16 @@ export class GestorPostprocesado {
     this.disponer();
     this.calidad = calidad;
 
+    // En calidad baja se renderiza directo, sin pases de postprocesado
+    if (calidad.id === 'bajo') {
+      this.renderizador.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderizador.info.autoReset = false;
+      return;
+    }
+
     try {
       // SMAA / FXAA ya suaviza bordes sin duplicar el fillrate con MSAA en FBO
-      const multisampling = calidad.id === 'alto' ? 2 : 0;
+      const multisampling = 0;
 
       this.composer = new EffectComposer(this.renderizador, {
         frameBufferType: THREE.HalfFloatType,
@@ -198,18 +194,13 @@ export class GestorPostprocesado {
       const renderPass = new RenderPass(this.escena, this.camara);
       this.composer.addPass(renderPass);
 
-      const esBajo = calidad.id === 'bajo';
       const esNoche = ambiente?.esNoche ?? 0;
       const esAtardecer = ambiente?.id === 'atardecer';
 
       const efectos = [];
-      if (esBajo) {
-        // FXAA en un único pase ligero: elimina bordes pixelados manteniendo fluidez en celular
-        efectos.push(new FXAAEffect());
-        this.bloomEffect = null;
-      } else {
-        const presetSmaa = calidad.id === 'alto' ? SMAAPreset.HIGH : SMAAPreset.MEDIUM;
-        efectos.push(new SMAAEffect({ preset: presetSmaa }));
+      {
+        if (calidad.id === 'alto') efectos.push(new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
+        else efectos.push(new FXAAEffect());
         this.bloomEffect = new BloomEffect({
           mipmapBlur: true,
           luminanceThreshold: esNoche > 0.5 ? 0.60 : 1.06,
@@ -255,7 +246,7 @@ export class GestorPostprocesado {
       this.activo = false;
       this.composer = null;
       this.renderizador.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderizador.info.autoReset = true;
+      this.renderizador.info.autoReset = false;
     }
   }
 
@@ -301,7 +292,7 @@ export class GestorPostprocesado {
       this.composer = null;
     }
     if (this.renderizador) {
-      this.renderizador.info.autoReset = true;
+      this.renderizador.info.autoReset = false;
     }
     this.bloomEffect = null;
     this.hueSatEffect = null;

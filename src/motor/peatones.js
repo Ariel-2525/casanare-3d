@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
+import { fusionarJerarquia } from './fusion.js';
+import { construirSegmentosViales, orientarSegmentos } from './redVial.js';
 import {
   cargarPlantillaModelo,
   instanciarModeloAnimado,
@@ -71,12 +73,12 @@ function crearBolsa3D(colorHex) {
     metalness: 0.05,
   });
   const cuerpo = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.30, 0.26), mat);
-  const asa = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.011, 6, 12, Math.PI), mat);
+  const asa = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.011, 3, 6, Math.PI), mat);
   asa.rotation.y = Math.PI * 0.5;
   asa.position.y = 0.15;
   g.add(cuerpo, asa);
   g.position.set(0.32, 0.62, -0.08);
-  return g;
+  return hornearProp(g);
 }
 
 /**
@@ -99,7 +101,7 @@ function crearMaletaDelivery3D(colorHex) {
   franja.position.y = 0.08;
   g.add(caja, franja);
   g.position.set(0, 1.24, 0.26);
-  return g;
+  return hornearProp(g);
 }
 
 /**
@@ -128,7 +130,7 @@ function crearCarreta3D() {
   }
 
   for (const sx of [-0.48, 0.48]) {
-    const rueda = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.038, 8, 18), mMetal);
+    const rueda = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.038, 4, 10), mMetal);
     rueda.rotation.y = Math.PI * 0.5;
     rueda.position.set(sx, 0.32, -1.18);
     g.add(rueda);
@@ -136,9 +138,9 @@ function crearCarreta3D() {
 
   const mastil = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 1.56, 8), mCromo);
   mastil.position.set(0, 1.48, -1.24);
-  const toldo = new THREE.Mesh(new THREE.ConeGeometry(0.92, 0.34, 16), mToldo);
+  const toldo = new THREE.Mesh(new THREE.ConeGeometry(0.92, 0.34, 8), mToldo);
   toldo.position.set(0, 2.28, -1.24);
-  const volante = new THREE.Mesh(new THREE.TorusGeometry(0.90, 0.026, 6, 18), mVolante);
+  const volante = new THREE.Mesh(new THREE.TorusGeometry(0.90, 0.026, 3, 10), mVolante);
   volante.rotation.x = Math.PI * 0.5;
   volante.position.set(0, 2.12, -1.24);
   g.add(mastil, toldo, volante);
@@ -151,13 +153,24 @@ function crearCarreta3D() {
     [0.0, 1.01, -1.12, 0.13, 0xffd630],
   ]) {
     const fruta = new THREE.Mesh(
-      new THREE.SphereGeometry(fr, 10, 8),
+      new THREE.SphereGeometry(fr, 5, 4),
       new THREE.MeshStandardMaterial({ color: colF, roughness: 0.48 })
     );
     fruta.position.set(fx, fy, fz);
     g.add(fruta);
   }
-  return g;
+  return hornearProp(g);
+}
+
+const _matProp = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+/** Une las piezas de un accesorio en una sola malla con color por vértice. */
+function hornearProp(grupo) {
+  const mats = new Set();
+  grupo.traverse((o) => o.isMesh && mats.add(o.material));
+  fusionarJerarquia(grupo, _matProp);
+  for (const m of mats) m.dispose();
+  return grupo;
 }
 
 function disponerGrupoProp(grupo) {
@@ -165,7 +178,7 @@ function disponerGrupoProp(grupo) {
   grupo.traverse((o) => {
     if (o.isMesh) {
       if (o.geometry) o.geometry.dispose();
-      if (o.material) o.material.dispose();
+      if (o.material && o.material !== _matProp) o.material.dispose();
     }
   });
 }
@@ -210,10 +223,7 @@ export class SistemaPeatones {
   }
 
   _calcularObjetivo(calidad) {
-    if (!calidad) return 22;
-    if (calidad.id === 'alto') return 32;
-    if (calidad.id === 'medio') return 22;
-    return 14;
+    return calidad?.maxPeatones ?? 16;
   }
 
   establecerEntorno(envMap) {
@@ -270,12 +280,15 @@ export class SistemaPeatones {
     this._versionRed = -1;
     this._centroCx = null;
     this._centroCz = null;
+    this._cooldownRed = 0;
+    this._tramosCercanos = null;
   }
 
   _reconstruirRutas(focoX, focoZ) {
     this.tramos.length = 0;
     this.puertasComercio.length = 0;
     this.salidasNodo.clear();
+    this._tramosCercanos = null;
     if (!this.mundo.proyeccion || this.mundo.celdas.size === 0) return;
 
     const { cx, cz } = this.mundo.proyeccion.celdaDe(focoX, focoZ);
@@ -285,145 +298,98 @@ export class SistemaPeatones {
 
     const vistos = new Set();
     const snap = 2.2;
-
-    const registrarTramo = (x0, z0, x1, z1, yOff, esParque = false) => {
+    const nodo = (x, z) => `${Math.round(x / snap)}_${Math.round(z / snap)}`;
+    const registrarTramo = (x0, z0, x1, z1, yOff, esParque = false, na = nodo(x0, z0), nb = nodo(x1, z1)) => {
       const largo = Math.hypot(x1 - x0, z1 - z0);
-      if (largo < 4.0) return;
-      const mx = (x0 + x1) * 0.5;
-      const mz = (z0 + z1) * 0.5;
-      if (this.mundo.puntoDentroDeEdificio(mx, mz, 0.35)) return;
-
-      const na = `${Math.round(x0 / snap)}_${Math.round(z0 / snap)}`;
-      const nb = `${Math.round(x1 / snap)}_${Math.round(z1 / snap)}`;
-      if (na === nb) return;
-
+      if (largo < 1.0 || na === nb) return;
       const clave = na < nb ? `${na}|${nb}` : `${nb}|${na}`;
       if (vistos.has(clave)) return;
+      if (this.mundo.puntoDentroDeEdificio((x0 + x1) * 0.5, (z0 + z1) * 0.5, 0.35)) return;
       vistos.add(clave);
-
       const ux = (x1 - x0) / largo;
       const uz = (z1 - z0) / largo;
-
       const ida = { nodoIni: na, nodoFin: nb, x0, z0, x1, z1, ux, uz, largo, yOff, esParque };
-      const vuelta = {
-        nodoIni: nb,
-        nodoFin: na,
-        x0: x1,
-        z0: z1,
-        x1: x0,
-        z1: z0,
-        ux: -ux,
-        uz: -uz,
-        largo,
-        yOff,
-        esParque,
-      };
-      this.tramos.push(ida, vuelta);
-
-      if (!this.salidasNodo.has(na)) this.salidasNodo.set(na, []);
-      this.salidasNodo.get(na).push(ida);
-      if (!this.salidasNodo.has(nb)) this.salidasNodo.set(nb, []);
-      this.salidasNodo.get(nb).push(vuelta);
+      const vuelta = { nodoIni: nb, nodoFin: na, x0: x1, z0: z1, x1: x0, z1: z0, ux: -ux, uz: -uz, largo, yOff, esParque };
+      for (const t of [ida, vuelta]) {
+        this.tramos.push(t);
+        let sal = this.salidasNodo.get(t.nodoIni);
+        if (!sal) this.salidasNodo.set(t.nodoIni, (sal = []));
+        sal.push(t);
+      }
     };
 
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dz = -2; dz <= 2; dz++) {
+    const celdas = [];
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
         const celda = this.mundo.celdas.get(`${cx + dx}_${cz + dz}`);
         if (!celda) continue;
-
-        const tieneContextoUrbano =
-          (celda.edificios && celda.edificios.length > 0) ||
-          (celda.parques && celda.parques.length > 0);
-        if (!tieneContextoUrbano) continue;
-
-        for (const [tipo, , pts] of celda.vias || []) {
-          if (!pts || pts.length < 2) continue;
-          if (tipo === 'peatonal') {
-            for (let i = 0; i < pts.length - 1; i++) {
-              registrarTramo(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 0.28, true);
-            }
-          } else if (
-            tipo === 'primaria' ||
-            tipo === 'secundaria' ||
-            tipo === 'terciaria' ||
-            tipo === 'residencial'
-          ) {
-            const despl = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 0.92;
-            for (let i = 0; i < pts.length - 1; i++) {
-              const ax = pts[i][0], az = pts[i][1];
-              const bx = pts[i + 1][0], bz = pts[i + 1][1];
-              const l = Math.hypot(bx - ax, bz - az);
-              if (l < 4.5) continue;
-              const nx = (-(bz - az) / l) * despl;
-              const nz = ((bx - ax) / l) * despl;
-              registrarTramo(ax + nx, az + nz, bx + nx, bz + nz, 0.41, false);
-              registrarTramo(ax - nx, az - nz, bx - nx, bz - nz, 0.41, false);
-            }
-          }
-        }
-
-        for (const [tipoA, anillo] of celda.parques || []) {
-          if (tipoA !== 'parque' && tipoA !== 'plaza' && tipoA !== 'concha_canchas') continue;
-          if (!anillo || anillo.length < 3) continue;
-          let cxP = 0;
-          let czP = 0;
-          for (let k = 0; k < anillo.length; k++) {
-            cxP += anillo[k][0];
-            czP += anillo[k][1];
-          }
-          cxP /= anillo.length;
-          czP /= anillo.length;
-          const ptsInt = anillo.map((pt) => [
-            cxP + (pt[0] - cxP) * 0.76,
-            czP + (pt[1] - czP) * 0.76,
-          ]);
-          for (let k = 0; k < ptsInt.length; k++) {
-            const a = ptsInt[k];
-            const b = ptsInt[(k + 1) % ptsInt.length];
-            registrarTramo(a[0], a[1], b[0], b[1], 0.22, true);
-          }
-        }
-
-        if (this.puertasComercio.length < 180) {
-          for (const ed of celda.edificios || []) {
-            if (ed.u !== 'Comercio' && ed.u !== 'Edificación') continue;
-            if (ed.u === 'Edificación' && ed.area < 65) continue;
-            const ring = ed.anillo;
-            if (!ring || ring.length < 3) continue;
-            let mejorLen = 0;
-            let bestA = null;
-            let bestB = null;
-            for (let k = 0; k < ring.length; k++) {
-              const a = ring[k];
-              const b = ring[(k + 1) % ring.length];
-              const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-              if (l > mejorLen) {
-                mejorLen = l;
-                bestA = a;
-                bestB = b;
-              }
-            }
-            if (!bestA || mejorLen < 4.0) continue;
-            const mx = (bestA[0] + bestB[0]) * 0.5;
-            const mz = (bestA[1] + bestB[1]) * 0.5;
-            const dxE = bestB[0] - bestA[0];
-            const dzE = bestB[1] - bestA[1];
-            const nxE = -dzE / mejorLen;
-            const nzE = dxE / mejorLen;
-            const fx = mx + nxE * 1.15;
-            const fz = mz + nzE * 1.15;
-            if (this.mundo.puntoDentroDeEdificio(fx, fz, 0.2)) continue;
-            this.puertasComercio.push({
-              fx,
-              fz,
-              px: mx - nxE * 0.35,
-              pz: mz - nzE * 0.35,
-            });
-            if (this.puertasComercio.length >= 180) break;
-          }
-        }
+        if ((celda.edificios && celda.edificios.length > 0) || (celda.parques && celda.parques.length > 0)) celdas.push(celda);
       }
     }
+
+    const segmentos = orientarSegmentos(construirSegmentosViales(celdas, this.mundo.proyeccion.celda, (t) => t !== 'servicio'));
+    for (const sg of segmentos) {
+      if (sg.tipo === 'peatonal') {
+        registrarTramo(sg.ax, sg.az, sg.bx, sg.bz, 0.28, true, sg.na, sg.nb);
+        continue;
+      }
+      const despl = (ANCHO_VIA_3D[sg.tipo] || 6.2) * 0.5 + 0.92;
+      const ux = (sg.bx - sg.ax) / sg.largo, uz = (sg.bz - sg.az) / sg.largo;
+      const nx = -uz * despl, nz = ux * despl;
+      for (const lado of [1, -1]) {
+        registrarTramo(
+          sg.ax + nx * lado, sg.az + nz * lado, sg.bx + nx * lado, sg.bz + nz * lado,
+          0.41, false, `${sg.na}:${lado}`, `${sg.nb}:${lado}`
+        );
+      }
+    }
+
+    const puertas = [];
+    for (const celda of celdas) {
+      for (const [tipoA, anillo] of celda.parques || []) {
+        if (tipoA !== 'parque' && tipoA !== 'plaza' && tipoA !== 'concha_canchas') continue;
+        if (!anillo || anillo.length < 3) continue;
+        let cxP = 0, czP = 0;
+        for (const pt of anillo) { cxP += pt[0]; czP += pt[1]; }
+        cxP /= anillo.length;
+        czP /= anillo.length;
+        const ptsInt = anillo.map((pt) => [cxP + (pt[0] - cxP) * 0.76, czP + (pt[1] - czP) * 0.76]);
+        for (let k = 0; k < ptsInt.length; k++) {
+          const a = ptsInt[k];
+          const b = ptsInt[(k + 1) % ptsInt.length];
+          if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 4) continue;
+          registrarTramo(a[0], a[1], b[0], b[1], 0.22, true);
+        }
+      }
+
+      for (const ed of celda.edificios || []) {
+        if (ed.u !== 'Comercio' && ed.u !== 'Edificación') continue;
+        if (ed.u === 'Edificación' && ed.area < 65) continue;
+        const d2 = (ed.centroX - focoX) ** 2 + (ed.centroZ - focoZ) ** 2;
+        if (d2 > 260 * 260) continue;
+        const ring = ed.anillo;
+        let mejorLen = 0, bestA = null, bestB = null;
+        for (let k = 0; k < ring.length; k++) {
+          const a = ring[k];
+          const b = ring[(k + 1) % ring.length];
+          const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (l > mejorLen) { mejorLen = l; bestA = a; bestB = b; }
+        }
+        if (!bestA || mejorLen < 4.0) continue;
+        const mx = (bestA[0] + bestB[0]) * 0.5;
+        const mz = (bestA[1] + bestB[1]) * 0.5;
+        const nxE = -(bestB[1] - bestA[1]) / mejorLen;
+        const nzE = (bestB[0] - bestA[0]) / mejorLen;
+        const fx = mx + nxE * 1.15;
+        const fz = mz + nzE * 1.15;
+        if (this.mundo.puntoDentroDeEdificio(fx, fz, 0.2)) continue;
+        puertas.push({ fx, fz, px: mx - nxE * 0.35, pz: mz - nzE * 0.35, d2 });
+      }
+    }
+    puertas.sort((a, b) => a.d2 - b.d2);
+    this.puertasComercio = puertas.slice(0, 180);
+    this._focoRedX = focoX;
+    this._focoRedZ = focoZ;
   }
 
   _buscarAlmacenCercano(x, z) {
@@ -444,9 +410,12 @@ export class SistemaPeatones {
     const salidas = this.salidasNodo.get(actual.nodoFin);
     if (!salidas || salidas.length === 0) return null;
     if (salidas.length === 1) return salidas[0];
-    const adelante = salidas.filter((t) => t.nodoFin !== actual.nodoIni);
-    const pool = adelante.length > 0 ? adelante : salidas;
-    return pool[Math.floor(this._rand() * pool.length)];
+    const inicio = Math.floor(this._rand() * salidas.length);
+    for (let i = 0; i < salidas.length; i++) {
+      const t = salidas[(inicio + i) % salidas.length];
+      if (t.nodoFin !== actual.nodoIni) return t;
+    }
+    return salidas[0];
   }
 
   _elegirModeloYColores(rol) {
@@ -555,8 +524,18 @@ export class SistemaPeatones {
     const minD2 = inicial ? 5 * 5 : 18 * 18;
     const maxD2 = 115 * 115;
 
+    if (!this._tramosCercanos || Math.hypot(focoX - this._txC, focoZ - this._tzC) > 30) {
+      this._txC = focoX;
+      this._tzC = focoZ;
+      this._tramosCercanos = this.tramos.filter((t) => {
+        const lim = 145 + t.largo * 0.5;
+        return ((t.x0 + t.x1) * 0.5 - focoX) ** 2 + ((t.z0 + t.z1) * 0.5 - focoZ) ** 2 < lim * lim;
+      });
+    }
+    if (this._tramosCercanos.length === 0) return null;
+
     for (let intento = 0; intento < 20; intento++) {
-      const tramo = this.tramos[Math.floor(this._rand() * this.tramos.length)];
+      const tramo = this._tramosCercanos[Math.floor(this._rand() * this._tramosCercanos.length)];
       const s = this._rand() * tramo.largo;
       const x = tramo.x0 + tramo.ux * s;
       const z = tramo.z0 + tramo.uz * s;
@@ -639,6 +618,7 @@ export class SistemaPeatones {
 
       return {
         rol,
+        _fase: Math.floor(this._rand() * 4),
         instancia,
         propExtra,
         bolsaMesh,
@@ -699,10 +679,11 @@ export class SistemaPeatones {
     }
 
     // Optimización inteligente: los peatones lejanos (>55 m) actualizan esqueleto cada 2 cuadros
-    if (dist2 < 55 * 55) {
-      p.instancia.actualizar(dt);
-    } else if ((this._cuadro & 1) === 0) {
-      p.instancia.actualizar(dt * 2);
+    const paso = dist2 < 30 * 30 ? 1 : dist2 < 70 * 70 ? 2 : 4;
+    p._acumAnim = (p._acumAnim || 0) + dt;
+    if ((this._cuadro + (p._fase || 0)) % paso === 0) {
+      p.instancia.actualizar(p._acumAnim);
+      p._acumAnim = 0;
     }
   }
 
@@ -717,24 +698,24 @@ export class SistemaPeatones {
     this._cuadro++;
 
     this._cooldownRed -= dt;
-    const celdaFoco = this.mundo.proyeccion
-      ? this.mundo.proyeccion.celdaDe(focoX, focoZ)
-      : { cx: 0, cz: 0 };
     const cambioCelda =
       this._centroCx === null ||
-      Math.abs(celdaFoco.cx - this._centroCx) >= 1 ||
-      Math.abs(celdaFoco.cz - this._centroCz) >= 1;
+      Math.hypot(focoX - this._focoRedX, focoZ - this._focoRedZ) > 120;
 
     if ((this._versionRed !== this.mundo.versionCeldas || cambioCelda) && this._cooldownRed <= 0) {
       this._reconstruirRutas(focoX, focoZ);
-      this._cooldownRed = 0.65;
+      this._cooldownRed = 1.2;
     }
 
-    if (this.tramos.length === 0) return;
+    if (this.tramos.length === 0) {
+      for (const p of this.peatones) this._destruirPeaton(p);
+      this.peatones.length = 0;
+      return;
+    }
 
     const inicial = this.peatones.length < Math.min(10, this.objetivoActivos);
     let creados = 0;
-    while (this.peatones.length < this.objetivoActivos && creados < (inicial ? 6 : 2)) {
+    while (this.peatones.length < this.objetivoActivos && creados < (inicial ? 2 : 1)) {
       const p = this._crearPeaton(focoX, focoZ, inicial);
       if (!p) break;
       this.peatones.push(p);
@@ -868,10 +849,8 @@ export class SistemaPeatones {
       const suavPos = 1 - Math.exp(-Math.min(0.1, dt) * 12);
       p.x += (nx - p.x) * suavPos;
       p.z += (nz - p.z) * suavPos;
-      if (p._yObj === undefined || ((i + this._cuadro) % 3 === 0)) {
-        p._yObj = this.mundo.alturaSuperficie
-          ? this.mundo.alturaSuperficie(p.x, p.z, true)
-          : this.mundo.alturaTerreno(p.x, p.z) + p.tramo.yOff;
+      if (p._yObj === undefined || ((i + this._cuadro) % 4 === 0 && p.velSuave > 0.05)) {
+        p._yObj = this.mundo.alturaSuperficie(p.x, p.z, true);
         if (p._yInit !== true) {
           p.y = p._yObj;
           p._yInit = true;

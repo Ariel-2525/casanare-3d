@@ -504,7 +504,8 @@ def descargar_archivo(url: str, destino: Path, descripcion: str = "", timeout: i
 def extraer_osm_ciudad(ciudad: dict[str, Any], fuentes: dict[str, Any]) -> list[dict[str, Any]]:
     cid = ciudad["id"]
     r = ciudad["recorte"]
-    geojson_cache = DIR_CACHE / f"osm_{cid}.geojson"
+    huella = hashlib.sha1(json.dumps(r, sort_keys=True).encode()).hexdigest()[:8]
+    geojson_cache = DIR_CACHE / f"osm_{cid}_{huella}.geojson"
 
     if geojson_cache.exists() and geojson_cache.stat().st_size > 100:
         log(f"[{cid}] Usando OSM en caché: {geojson_cache.name}")
@@ -835,7 +836,8 @@ def clasificar_agua(tags: dict[str, Any]) -> str | None:
 # ---------------------------------------------------------------------------
 
 def preparar_cache_microsoft(fuentes: dict[str, Any], bbox_global: tuple[float, float, float, float]) -> Path:
-    cache_casanare = DIR_CACHE / "ms_casanare.jsonl"
+    huella = hashlib.sha1(json.dumps([bbox_global, fuentes["microsoftQuadkeys"]]).encode()).hexdigest()[:8]
+    cache_casanare = DIR_CACHE / f"ms_casanare_{huella}.jsonl"
     if cache_casanare.exists() and cache_casanare.stat().st_size > 10:
         return cache_casanare
 
@@ -849,7 +851,7 @@ def preparar_cache_microsoft(fuentes: dict[str, Any], bbox_global: tuple[float, 
         for row in reader:
             qk = (row.get("QuadKey") or row.get("quadkey") or "").strip().strip('"')
             url = (row.get("Url") or row.get("url") or "").strip().strip('"')
-            if qk in quadkeys and url:
+            if qk in quadkeys and url.startswith("https://"):
                 urls_qk.append((qk, url))
 
     # Quitar duplicados manteniendo orden
@@ -902,7 +904,10 @@ def preparar_cache_microsoft(fuentes: dict[str, Any], bbox_global: tuple[float, 
 
 
 def preparar_cache_open_buildings(fuentes: dict[str, Any], bbox_global: tuple[float, float, float, float]) -> Path:
-    cache_casanare = DIR_CACHE / "ob_casanare.jsonl"
+    huella = hashlib.sha1(
+        json.dumps([bbox_global, fuentes["openBuildingsTesela"], fuentes.get("openBuildingsConfianzaMin", 0.70)]).encode()
+    ).hexdigest()[:8]
+    cache_casanare = DIR_CACHE / f"ob_casanare_{huella}.jsonl"
     if cache_casanare.exists() and cache_casanare.stat().st_size > 10:
         return cache_casanare
 
@@ -2269,7 +2274,8 @@ def construir_municipio(
 
     # Muestrear relieve por celda y escribir .json.gz
     dir_ciudad = DIR_DATOS / cid
-    dir_celdas = dir_ciudad / "celdas"
+    dir_celdas_final = dir_ciudad / "celdas"
+    dir_celdas = dir_ciudad / "celdas.nuevo"
     if dir_celdas.exists():
         shutil.rmtree(dir_celdas)
     dir_celdas.mkdir(parents=True, exist_ok=True)
@@ -2295,6 +2301,11 @@ def construir_municipio(
             gz.write(raw)
         celdas_lista.append([cx, cz])
 
+    # Reemplazar las celdas anteriores solo cuando las nuevas están completas
+    if dir_celdas_final.exists():
+        shutil.rmtree(dir_celdas_final)
+    dir_celdas.rename(dir_celdas_final)
+
     # Minimapa global comprimido (vías principales/residenciales, manzanas, parques, agua)
     mini_vias = []
     for tipo, _, linea in vias:
@@ -2316,7 +2327,8 @@ def construir_municipio(
             continue
         anillo = anillo_redondeado(poly, decimales=0, simplificar=4.5)
         if anillo:
-            mini_verdes.append([tipo[0], anillo])
+            codigo = {"parque": "p", "plaza": "z", "verde": "v", "cancha": "c", "concha_canchas": "c"}.get(tipo, "v")
+            mini_verdes.append([codigo, anillo])
 
     mini_agua = []
     for poly in aguas:

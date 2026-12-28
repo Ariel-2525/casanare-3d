@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { aplicarShaderPersonaje } from './efectos.js';
@@ -30,30 +29,6 @@ export const CATALOGO_MODELOS = {
  * Todos se normalizan a metros reales (frente en -Z, base de llantas en y = 0).
  */
 export const CATALOGO_VEHICULOS = {
-  auto_compacto: {
-    archivo: './modelos/auto_compacto.glb',
-    largo: 4.18,
-    rotY: 0,
-    pintura: ['primary'],
-    vidrio: ['glass', 'frontbump.1', 'onix_90_8.0'],
-    faroDel: ['right_front_light', 'onix_90_4.1'],
-    faroTras: ['right_rear_light'],
-    cromo: ['onix_90_1.0', 'wheel.0', 'wheel.004'],
-    ruedas: /^wheel(_rf_dummy)?(\d{3})?$/i,
-    alturaTechoTaxi: 1.54,
-  },
-  auto_sedan: {
-    archivo: './modelos/auto_sedan.glb',
-    largo: 4.35,
-    rotY: 0,
-    pintura: ['kuzov'],
-    vidrio: ['stton'],
-    faroDel: ['fari'],
-    faroTras: ['sto1', 'material_6'],
-    cromo: ['hrom', 'disk'],
-    ruedas: /^wheel(\d{3})?$/i,
-    alturaTechoTaxi: 1.56,
-  },
   auto_camioneta: {
     archivo: './modelos/auto_camioneta.glb',
     largo: 5.05,
@@ -63,7 +38,6 @@ export const CATALOGO_VEHICULOS = {
     faroDel: [],
     faroTras: [],
     cromo: ['mat57', 'mat58', 'mat59'],
-    ruedas: null,
     alturaTechoTaxi: 1.88,
   },
   auto_deportivo: {
@@ -75,7 +49,6 @@ export const CATALOGO_VEHICULOS = {
     faroDel: ['lampu'],
     faroTras: [],
     cromo: ['velg', 'material.001'],
-    ruedas: /^circle(\d{3})?$/i,
     alturaTechoTaxi: 1.38,
   },
 };
@@ -84,17 +57,15 @@ export const CATALOGO_VEHICULOS = {
  * Catálogo de flota de tráfico instanciado (Kenney Car Kit, CC0 1.0, ultra ligero para Android/PC).
  */
 export const CATALOGO_TRAFICO_GLB = {
-  trafico_sedan: { archivo: './modelos/trafico_sedan.glb', largo: 4.32, rotY: Math.PI },
-  trafico_suv: { archivo: './modelos/trafico_suv.glb', largo: 4.65, rotY: Math.PI },
-  trafico_deportivo: { archivo: './modelos/trafico_deportivo.glb', largo: 4.38, rotY: Math.PI },
-  trafico_furgon: { archivo: './modelos/trafico_furgon.glb', largo: 5.12, rotY: Math.PI },
+  // `pintura` es la casilla [columna, fila] del atlas 8×4 que corresponde a la carrocería
+  trafico_sedan: { archivo: './modelos/trafico_sedan.glb', largo: 4.32, rotY: Math.PI, pintura: [5, 1] },
+  trafico_suv: { archivo: './modelos/trafico_suv.glb', largo: 4.65, rotY: Math.PI, pintura: [2, 1] },
+  trafico_deportivo: { archivo: './modelos/trafico_deportivo.glb', largo: 4.38, rotY: Math.PI, pintura: [5, 1] },
+  trafico_furgon: { archivo: './modelos/trafico_furgon.glb', largo: 5.12, rotY: Math.PI, pintura: [2, 1] },
 };
 
 const _loader = new GLTFLoader();
 _loader.setMeshoptDecoder(MeshoptDecoder);
-const _dracoLoader = new DRACOLoader();
-_dracoLoader.setDecoderPath('./draco/');
-_loader.setDRACOLoader(_dracoLoader);
 
 const _meshoptListo = MeshoptDecoder.ready || Promise.resolve();
 const _cache = new Map();
@@ -151,6 +122,113 @@ function suavizarNormalesMalla(geo) {
 }
 
 /**
+ * Fusiona todas las piezas con esqueleto de un modelo en una sola SkinnedMesh.
+ * Cada vértice guarda el índice de su material original (`aRanura`) y la instancia
+ * resuelve el color con una paleta uniforme, de modo que un personaje cuesta una
+ * sola llamada de dibujo y un único esqueleto.
+ */
+export function fusionarMallasEsqueleto(escena) {
+  escena.updateMatrixWorld(true);
+  const piezas = [];
+  escena.traverse((o) => {
+    if (o.isSkinnedMesh) piezas.push(o);
+  });
+  if (piezas.length < 2) return null;
+  const base = piezas[0];
+  const huesos = base.skeleton.bones;
+  const indiceHueso = new Map(huesos.map((h, i) => [h, i]));
+  for (const pz of piezas) {
+    const g = pz.geometry;
+    if (Array.isArray(pz.material) || pz.material.map || pz.material.transparent) return null;
+    if (!g.attributes.skinIndex || !g.attributes.skinWeight || !g.attributes.normal) return null;
+    for (let i = 0; i < pz.skeleton.bones.length; i++) {
+      const j = indiceHueso.get(pz.skeleton.bones[i]);
+      if (j === undefined) return null;
+      const a = pz.skeleton.boneInverses[i].elements;
+      const b = base.skeleton.boneInverses[j].elements;
+      for (let e = 0; e < 16; e++) if (Math.abs(a[e] - b[e]) > 1e-4) return null;
+    }
+  }
+
+  const ranuras = [];
+  const porNombre = new Map();
+  let nV = 0;
+  let nI = 0;
+  for (const pz of piezas) {
+    const g = pz.geometry;
+    nV += g.attributes.position.count;
+    nI += g.index ? g.index.count : g.attributes.position.count;
+  }
+  const pos = new Float32Array(nV * 3);
+  const nor = new Float32Array(nV * 3);
+  const sIdx = new Uint16Array(nV * 4);
+  const sW = new Float32Array(nV * 4);
+  const ranura = new Float32Array(nV);
+  const idx = new Uint32Array(nI);
+  const baseInv = base.bindMatrix.clone().invert();
+  const m = new THREE.Matrix4();
+  const nm = new THREE.Matrix3();
+  const v = new THREE.Vector3();
+  let ov = 0;
+  let oi = 0;
+  for (const pz of piezas) {
+    const g = pz.geometry;
+    const mat = pz.material;
+    const nombre = (mat.name || '').toLowerCase();
+    let r = porNombre.get(nombre);
+    if (r === undefined) {
+      r = ranuras.length;
+      porNombre.set(nombre, r);
+      ranuras.push({ nombre, color: mat.color.clone() });
+    }
+    m.multiplyMatrices(baseInv, pz.bindMatrix);
+    nm.getNormalMatrix(m);
+    const remap = pz.skeleton.bones.map((h) => indiceHueso.get(h));
+    const { position: P, normal: N, skinIndex: SI, skinWeight: SW } = g.attributes;
+    for (let i = 0; i < P.count; i++) {
+      const k = ov + i;
+      v.fromBufferAttribute(P, i).applyMatrix4(m).toArray(pos, k * 3);
+      v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize().toArray(nor, k * 3);
+      for (let c = 0; c < 4; c++) {
+        sIdx[k * 4 + c] = remap[SI.getComponent(i, c)] ?? 0;
+        sW[k * 4 + c] = SW.getComponent(i, c);
+      }
+      ranura[k] = r;
+    }
+    if (g.index) {
+      for (let i = 0; i < g.index.count; i++) idx[oi++] = g.index.getX(i) + ov;
+    } else {
+      for (let i = 0; i < P.count; i++) idx[oi++] = i + ov;
+    }
+    ov += P.count;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('skinIndex', new THREE.BufferAttribute(sIdx, 4));
+  geo.setAttribute('skinWeight', new THREE.BufferAttribute(sW, 4));
+  geo.setAttribute('aRanura', new THREE.BufferAttribute(ranura, 1));
+  geo.setIndex(new THREE.BufferAttribute(nV > 65535 ? idx : Uint16Array.from(idx), 1));
+  geo.computeBoundingSphere();
+
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.04 });
+  mat.name = 'fusionado';
+  for (const pz of piezas) {
+    if (pz !== base) pz.parent.remove(pz);
+    pz.geometry.dispose();
+  }
+  base.geometry = geo;
+  base.material = mat;
+  escena.updateMatrixWorld(true);
+  base.skeleton.update();
+  base.computeBoundingSphere();
+  base.boundingSphere.radius *= 1.5;
+  geo.userData.esfera = base.boundingSphere.clone();
+  return ranuras;
+}
+
+/**
  * Carga y normaliza una plantilla GLB en caché (una sola descarga por archivo).
  */
 export function cargarPlantillaModelo(clave) {
@@ -176,9 +254,11 @@ export function cargarPlantillaModelo(clave) {
         box.getSize(tam);
         const escalaBase = tam.y > 0.05 ? info.altura / tam.y : 1;
         const offsetY = -box.min.y * escalaBase;
+        const ranuras = fusionarMallasEsqueleto(escena);
 
         const plantilla = {
           clave,
+          ranuras,
           scene: escena,
           animations: gltf.animations || [],
           escalaBase,
@@ -607,11 +687,37 @@ export function instanciarModeloAnimado(plantilla, opciones = {}) {
     }
   }
 
+  const esqueletos = new Set();
   clon.traverse((obj) => {
     if (!obj.isMesh) return;
-    obj.frustumCulled = false;
     obj.castShadow = Boolean(sombras);
     obj.receiveShadow = Boolean(sombras);
+    if (obj.isSkinnedMesh) {
+      esqueletos.add(obj.skeleton);
+      // Esfera fija y holgada en espacio local para poder descartar lo que queda fuera de cámara
+      const esfera = obj.geometry.userData.esfera;
+      if (esfera) {
+        obj.boundingSphere = esfera.clone();
+        obj.frustumCulled = true;
+      } else {
+        obj.frustumCulled = false;
+      }
+    }
+    if (plantilla.ranuras && obj.isSkinnedMesh) {
+      const paleta = plantilla.ranuras.map((rn) =>
+        rn.nombre in coloresLower ? new THREE.Color(coloresLower[rn.nombre]) : rn.color.clone()
+      );
+      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.04 });
+      mat.name = 'fusionado';
+      if (envMap) {
+        mat.envMap = envMap;
+        mat.envMapIntensity = 0.65;
+      }
+      aplicarShaderPersonaje(mat, { fuerzaRim, fuerzaWrap, paleta });
+      materialesPropios.push(mat);
+      obj.material = mat;
+      return;
+    }
 
     const procesarMat = (matOrig) => {
       if (!matOrig) return matOrig;
@@ -730,6 +836,8 @@ export function instanciarModeloAnimado(plantilla, opciones = {}) {
         m.dispose();
       }
       materialesPropios.length = 0;
+      for (const esq of esqueletos) esq.dispose();
+      esqueletos.clear();
     },
   };
 }
@@ -923,27 +1031,73 @@ export function instanciarVehiculoGLB(
     return nuevo;
   };
 
-  const nodosRuedas = [];
+  // Fusionar piezas por categoría para reducir llamadas de dibujo
+  raiz.updateMatrixWorld(true);
+  const raizInv = raiz.matrixWorld.clone().invert();
+  const grupos = new Map();
+  const matGenerico = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25, envMap, envMapIntensity: 0.9, side: THREE.DoubleSide });
+  const matInterior = matGenerico.clone();
+  matInterior.polygonOffset = true;
+  matInterior.polygonOffsetFactor = 3;
+  matInterior.polygonOffsetUnits = 3;
+  matsPropios.push(matGenerico, matInterior);
+  const m4 = new THREE.Matrix4();
+  const m3 = new THREE.Matrix3();
+  const v3 = new THREE.Vector3();
   clon.traverse((o) => {
-    if (info.ruedas && info.ruedas.test(o.name) && o.children && o.children.length > 0) {
-      nodosRuedas.push(o);
+    if (!o.isMesh) return;
+    const orig = Array.isArray(o.material) ? o.material[0] : o.material;
+    const mat = clonarYMejorarMat(orig);
+    const especial = matsPintura.includes(mat) || matsFaroDel.includes(mat) || matsFaroTras.includes(mat) || mat.transparent || mat.map;
+    const destino = especial ? mat : mat.polygonOffset ? matInterior : matGenerico;
+    let gr = grupos.get(destino);
+    if (!gr) grupos.set(destino, (gr = { pos: [], nor: [], col: [], uv: [], idx: [], n: 0 }));
+    m4.multiplyMatrices(raizInv, o.matrixWorld);
+    m3.getNormalMatrix(m4);
+    const g = o.geometry;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv;
+    const c = mat.color || new THREE.Color(1, 1, 1);
+    for (let i = 0; i < P.count; i++) {
+      v3.fromBufferAttribute(P, i).applyMatrix4(m4);
+      gr.pos.push(v3.x, v3.y, v3.z);
+      if (N) v3.fromBufferAttribute(N, i).applyMatrix3(m3).normalize();
+      else v3.set(0, 1, 0);
+      gr.nor.push(v3.x, v3.y, v3.z);
+      gr.col.push(c.r, c.g, c.b);
+      gr.uv.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0);
     }
-    if (o.isMesh) {
-      o.castShadow = Boolean(sombras);
-      o.receiveShadow = Boolean(sombras);
-      if (Array.isArray(o.material)) {
-        o.material = o.material.map(clonarYMejorarMat);
-      } else {
-        o.material = clonarYMejorarMat(o.material);
-      }
+    const espejo = m4.determinant() < 0;
+    const total = g.index ? g.index.count : P.count;
+    for (let i = 0; i < total; i += 3) {
+      const a = g.index ? g.index.getX(i) : i;
+      const b = g.index ? g.index.getX(i + 1) : i + 1;
+      const d = g.index ? g.index.getX(i + 2) : i + 2;
+      gr.idx.push(a + gr.n, (espejo ? d : b) + gr.n, (espejo ? b : d) + gr.n);
     }
+    gr.n += P.count;
   });
+  raiz.remove(clon);
+  const geosPropias = [];
+  for (const [mat, gr] of grupos) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(gr.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(gr.nor, 3));
+    if (mat.vertexColors) geo.setAttribute('color', new THREE.Float32BufferAttribute(gr.col, 3));
+    if (mat.map || mat.normalMap || mat.roughnessMap || mat.metalnessMap || mat.emissiveMap) geo.setAttribute('uv', new THREE.Float32BufferAttribute(gr.uv, 2));
+    geo.setIndex(gr.idx);
+    geo.computeBoundingSphere();
+    geosPropias.push(geo);
+    const malla = new THREE.Mesh(geo, mat);
+    malla.castShadow = Boolean(sombras);
+    malla.receiveShadow = Boolean(sombras);
+    raiz.add(malla);
+  }
 
   return {
     raiz,
     clave: plantilla.clave,
     alturaTechoTaxi: info.alturaTechoTaxi || plantilla.alturaReal + 0.04,
-    nodosRuedas,
     aplicarColor(hex) {
       for (const m of matsPintura) {
         m.color.setHex(hex);
@@ -964,7 +1118,7 @@ export function instanciarVehiculoGLB(
       for (const m of matsFaroTras) m.emissiveIntensity = tInt;
     },
     establecerSombras(activas) {
-      clon.traverse((o) => {
+      raiz.traverse((o) => {
         if (o.isMesh) {
           o.castShadow = Boolean(activas);
           o.receiveShadow = Boolean(activas);
@@ -973,7 +1127,9 @@ export function instanciarVehiculoGLB(
     },
     disponer() {
       for (const m of matsPropios) m.dispose();
+      for (const g of geosPropias) g.dispose();
       matsPropios.length = 0;
+      geosPropias.length = 0;
     },
   };
 }
@@ -1014,6 +1170,7 @@ export function cargarGeometriaTraficoGLB(clave) {
             const pos = [];
             const norm = [];
             const uv = [];
+            const mascara = [];
             let texturaMapa = null;
 
             escena.traverse((o) => {
@@ -1031,11 +1188,22 @@ export function cargarGeometriaTraficoGLB(clave) {
               const p = g.attributes.position;
               const n = g.attributes.normal;
               const u = g.attributes.uv;
+              const esCarroceria = o.name === 'body' || o.parent?.name === 'body';
               for (let i = 0; i < p.count; i++) {
                 pos.push(p.getX(i), p.getY(i), p.getZ(i));
                 norm.push(n.getX(i), n.getY(i), n.getZ(i));
-                if (u) uv.push(u.getX(i), u.getY(i));
-                else uv.push(0, 0);
+                if (u) {
+                  const uu = u.getX(i), vv = u.getY(i);
+                  uv.push(uu, vv);
+                  const col = Math.floor(uu * 8), fil = Math.floor(vv * 4);
+                  let m = 0;
+                  if (esCarroceria && col === info.pintura[0] && fil === info.pintura[1]) m = 1;
+                  else if (esCarroceria && col === 1 && fil === 3) m = 2;
+                  mascara.push(m);
+                } else {
+                  uv.push(0, 0);
+                  mascara.push(0);
+                }
               }
               g.dispose();
             });
@@ -1044,6 +1212,7 @@ export function cargarGeometriaTraficoGLB(clave) {
             geometria.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
             geometria.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
             geometria.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+            geometria.setAttribute('aMascara', new THREE.Float32BufferAttribute(mascara, 1));
             geometria.computeBoundingSphere();
 
             const resultado = { clave, geometria, texturaMapa };

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+let _escalaTex = 1;
+
 function crearCanvasTex(ancho, alto, dibujar, opciones = {}) {
   const {
     wrapS = THREE.RepeatWrapping,
@@ -8,9 +10,11 @@ function crearCanvasTex(ancho, alto, dibujar, opciones = {}) {
     anisotropia = 8,
   } = opciones;
   const canvas = document.createElement('canvas');
-  canvas.width = ancho;
-  canvas.height = alto;
+  const esc = Math.max(ancho, alto) >= 512 ? _escalaTex : 1;
+  canvas.width = Math.round(ancho * esc);
+  canvas.height = Math.round(alto * esc);
   const ctx = canvas.getContext('2d');
+  if (esc !== 1) ctx.scale(esc, esc);
   dibujar(ctx, ancho, alto);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -2007,7 +2011,8 @@ function texturaLuzFarolaSuelo() {
   );
 }
 
-export function crearBancoTexturas(anisotropia = 8) {
+export function crearBancoTexturas(anisotropia = 8, escala = 1) {
+  _escalaTex = escala;
   const terr = texturaTerreno(anisotropia);
   const pasto = texturaPastoParque(anisotropia);
   const asfP = texturaAsfaltoPrincipal(anisotropia);
@@ -2081,15 +2086,50 @@ export function disponerBancoTexturas(banco) {
   }
 }
 
+const _cacheEtiquetas = new Map();
+
 export function crearSpriteEtiqueta(texto, esCalle = false) {
   const limpio = String(texto || '').trim();
   if (!limpio) return null;
+  const clave = `${esCalle ? 'c' : 'l'}:${limpio}`;
+  let entrada = _cacheEtiquetas.get(clave);
+  if (!entrada) {
+    entrada = crearMaterialEtiqueta(limpio, esCalle);
+    entrada.usos = 0;
+    entrada.clave = clave;
+    _cacheEtiquetas.set(clave, entrada);
+  }
+  entrada.usos++;
+  const sprite = new THREE.Sprite(entrada.mat);
+  sprite.scale.set(entrada.ancho, entrada.alto, 1);
+  sprite.userData = {
+    esEtiqueta: true,
+    esCalle,
+    anchoBase: entrada.ancho,
+    altoBase: entrada.alto,
+    entrada,
+  };
+  return sprite;
+}
 
+export function liberarSpriteEtiqueta(sprite) {
+  const entrada = sprite?.userData?.entrada;
+  if (!entrada) return;
+  sprite.userData.entrada = null;
+  entrada.usos--;
+  if (entrada.usos <= 0) {
+    entrada.mat.map.dispose();
+    entrada.mat.dispose();
+    _cacheEtiquetas.delete(entrada.clave);
+  }
+}
+
+function crearMaterialEtiqueta(limpio, esCalle) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   const fuente = esCalle
-    ? '600 22px system-ui, -apple-system, "Segoe UI", sans-serif'
-    : '700 26px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ? '700 22px "Trebuchet MS", system-ui, sans-serif'
+    : '800 26px "Trebuchet MS", system-ui, sans-serif';
   ctx.font = fuente;
   const textoRecortado = limpio.length > 34 ? `${limpio.slice(0, 32)}…` : limpio;
   const medida = ctx.measureText(textoRecortado);
@@ -2103,7 +2143,7 @@ export function crearSpriteEtiqueta(texto, esCalle = false) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  const r = alto * 0.45;
+  const r = 8;
   ctx.beginPath();
   ctx.moveTo(r, 2);
   ctx.lineTo(ancho - r, 2);
@@ -2116,40 +2156,23 @@ export function crearSpriteEtiqueta(texto, esCalle = false) {
   ctx.quadraticCurveTo(2, 2, r, 2);
   ctx.closePath();
 
-  if (esCalle) {
-    ctx.fillStyle = 'rgba(248, 242, 228, 0.92)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(22, 54, 40, 0.45)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = '#133124';
-  } else {
-    ctx.fillStyle = 'rgba(13, 35, 26, 0.92)';
-    ctx.fill();
-    ctx.strokeStyle = '#e5b342';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.fillStyle = '#faf4e6';
-  }
-  ctx.fillText(textoRecortado, ancho / 2, alto / 2 + 1);
+  ctx.fillStyle = esCalle ? 'rgba(20, 12, 36, 0.82)' : 'rgba(24, 12, 42, 0.92)';
+  ctx.fill();
+  ctx.fillStyle = esCalle ? '#3fe0d0' : '#ff5c8a';
+  ctx.fillRect(2, alto - 6, ancho - 4, 4);
+  ctx.fillStyle = '#fff4ec';
+  ctx.fillText(textoRecortado, ancho / 2, alto / 2 - 1);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
   const mat = new THREE.SpriteMaterial({
     map: tex,
     transparent: true,
     depthTest: true,
     depthWrite: false,
   });
-  const sprite = new THREE.Sprite(mat);
   const escalaBase = esCalle ? 0.072 : 0.112;
-  sprite.scale.set(ancho * escalaBase, alto * escalaBase, 1);
-  sprite.userData = {
-    esEtiqueta: true,
-    esCalle,
-    anchoBase: ancho * escalaBase,
-    altoBase: alto * escalaBase,
-  };
-  return sprite;
+  return { mat, ancho: ancho * escalaBase, alto: alto * escalaBase };
 }

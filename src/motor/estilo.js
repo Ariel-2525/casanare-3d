@@ -336,23 +336,6 @@ export function generarEntornoPMREM(renderizador, ambiente) {
   return rt;
 }
 
-export function crearMapaGradienteToon() {
-  // Conservado por compatibilidad si algún material auxiliar lo usa
-  const datos = new Uint8Array([
-    132, 132, 132, 255,
-    176, 176, 176, 255,
-    218, 218, 218, 255,
-    255, 255, 255, 255,
-  ]);
-  const tex = new THREE.DataTexture(datos, 4, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.colorSpace = THREE.NoColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 export function hashCoordenada(x, z) {
   const n = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
   return n - Math.floor(n);

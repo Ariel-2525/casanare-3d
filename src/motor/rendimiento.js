@@ -6,6 +6,16 @@
  * tiempos de cuadro via performance.now y memoria JS cuando está disponible).
  */
 
+/** Elige un perfil inicial según las capacidades del dispositivo. */
+export function recomendarCalidad({ esMovil, esSoftware, maxTextureSize, memoriaDispositivoGB, nucleos, gpuRenderer = '' }) {
+  if (esMovil || esSoftware || maxTextureSize < 4096) return 'bajo';
+  if (memoriaDispositivoGB !== null && memoriaDispositivoGB <= 4) return 'bajo';
+  if (nucleos <= 2) return 'bajo';
+  const dedicada = /nvidia|geforce|rtx|gtx|radeon rx|radeon pro|apple m\d (pro|max|ultra)/i.test(gpuRenderer);
+  if (dedicada && nucleos >= 8 && (memoriaDispositivoGB === null || memoriaDispositivoGB >= 8)) return 'alto';
+  return 'medio';
+}
+
 export function detectarCapacidadesGPU(renderizador, esMovil = false) {
   const gl = renderizador?.getContext?.();
   let gpuRenderer = 'Desconocido';
@@ -35,12 +45,7 @@ export function detectarCapacidadesGPU(renderizador, esMovil = false) {
       ? navigator.deviceMemory
       : null;
 
-  let nivelRecomendado = 'medio';
-  if (esMovil || esSoftware || maxTextureSize < 4096 || (memoriaDispositivoGB !== null && memoriaDispositivoGB <= 3)) {
-    nivelRecomendado = 'bajo';
-  } else if (!esMovil && maxTextureSize >= 8192 && nucleos >= 6 && (memoriaDispositivoGB === null || memoriaDispositivoGB >= 8)) {
-    nivelRecomendado = 'medio';
-  }
+  const nivelRecomendado = recomendarCalidad({ esMovil, esSoftware, maxTextureSize, memoriaDispositivoGB, nucleos, gpuRenderer });
 
   return {
     gpuRenderer,
@@ -69,6 +74,8 @@ export class MonitorRendimiento {
     this.escalaResolucion = 1.0;
     this._prBase = 1.0;
     this._onCambioEscala = opciones.onCambioEscala || null;
+    this._onBajarCalidad = opciones.onBajarCalidad || null;
+    this._segsCriticos = 0;
 
     this._cuadrosVentana = 0;
     this._tiempoVentana = 0;
@@ -88,10 +95,11 @@ export class MonitorRendimiento {
     this.escalaResolucion = 1.0;
     this._segsBajos = 0;
     this._segsAltos = 0;
+    this._segsCriticos = 0;
   }
 
   registrarCuadro(dtRealSeg, ahoraMs = performance.now()) {
-    if (!Number.isFinite(dtRealSeg) || dtRealSeg <= 0) return false;
+    if (!Number.isFinite(dtRealSeg) || dtRealSeg <= 0 || dtRealSeg > 1.5) return false;
     this._cuadrosVentana++;
     this._tiempoVentana += dtRealSeg;
 
@@ -137,6 +145,17 @@ export class MonitorRendimiento {
         this._segsBajos = 0;
         this._segsAltos = 0;
       }
+    }
+
+    // Si aun con la resolución mínima el rendimiento sigue bajo, pedir un perfil inferior
+    if (this.fps < this.fpsObjetivoBajo && this.escalaResolucion <= this.escalaMin + 0.01) {
+      this._segsCriticos++;
+      if (this._segsCriticos >= 6 && this._onBajarCalidad) {
+        this._segsCriticos = 0;
+        this._onBajarCalidad();
+      }
+    } else {
+      this._segsCriticos = 0;
     }
 
     return true;

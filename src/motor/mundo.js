@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CacheCeldas } from './carga.js';
+import { IndiceSuperficie, RejillaEspacial } from './superficie.js';
+import { BloquesEstaticos, LotesInstanciados } from './lotes.js';
 import { PALETA } from './estilo.js';
 import {
   construirCelda3D,
@@ -17,15 +19,21 @@ import {
 } from './proyeccion.js';
 
 export class Mundo3D {
-  constructor(escena, gradienteToon, texturas, calidad) {
+  constructor(escena, texturas, calidad) {
     this.escena = escena;
-    this.gradienteToon = gradienteToon;
     this.texturas = texturas;
     this.calidad = calidad;
 
     this.grupoCeldas = new THREE.Group();
     this.grupoCeldas.name = 'mundo_celdas';
     this.escena.add(this.grupoCeldas);
+    this.bloques = new BloquesEstaticos(this.grupoCeldas, 2);
+    this.lotes = new LotesInstanciados(this.grupoCeldas);
+    this._lotesVersion = -1;
+    this._lotesPos = new THREE.Vector3(Infinity, 0, 0);
+    this._lotesDir = new THREE.Vector3();
+    this._dirTmp = new THREE.Vector3();
+    this._bloquesPendientes = true;
 
     this.grupoResaltado = new THREE.Group();
     this.grupoResaltado.name = 'resaltado_edificio';
@@ -33,7 +41,6 @@ export class Mundo3D {
 
     this.envMap = null;
     this.materiales = crearMaterialesMundo(
-      gradienteToon,
       texturas,
       calidad,
       this.envMap
@@ -63,11 +70,50 @@ export class Mundo3D {
     this._faseSemaforoActual = '';
     this._nivelNocheActual = 0;
 
-    // Raycaster vertical reutilizable para planimetría exacta contra mallas reales de suelo/vía/andén
-    this._raySuelo = new THREE.Raycaster();
-    this._raySueloOrigen = new THREE.Vector3();
-    this._raySueloDir = new THREE.Vector3(0, -1, 0);
-    this._raySuelo.far = 36;
+    this._cacheCercanas = { k: null, v: -1, lista: [] };
+    this._ultimaCelda = null;
+    this._colaConstruccion = [];
+  }
+
+  _registrarCelda(clave, celda) {
+    const rejilla = new RejillaEspacial(16);
+    for (const ed of celda.edificios) rejilla.insertar(ed, ed.minX, ed.minZ, ed.maxX, ed.maxZ);
+    celda.rejillaEdificios = rejilla;
+    const sem = new RejillaEspacial(32);
+    for (const s of celda.semaforos || []) sem.insertar(s, s.x - 15, s.z - 15, s.x + 15, s.z + 15);
+    celda.rejillaSemaforos = sem;
+    celda.indiceSuelo = null;
+    this.celdas.set(clave, celda);
+    this.bloques.agregar(celda);
+    this._bloquesPendientes = true;
+    this._ultimaCelda = null;
+  }
+
+  _celdaEn(cx, cz) {
+    const u = this._ultimaCelda;
+    if (u && u.cx === cx && u.cz === cz) return u;
+    const c = this.celdas.get(`${cx}_${cz}`);
+    if (c) this._ultimaCelda = c;
+    return c;
+  }
+
+  _indiceSuelo(celda) {
+    if (celda.indiceSuelo) return celda.indiceSuelo;
+    const celdaM = this.manifest.proyeccion.celda;
+    const margen = 32;
+    const calzada = new Set(celda.superficiesCalzada);
+    const fuentes = celda.superficiesSuelo.map((m) => ({
+      posiciones: m.geometry.attributes.position.array,
+      indices: m.geometry.index ? m.geometry.index.array : null,
+      soloSuelo: !calzada.has(m),
+    }));
+    celda.indiceSuelo = new IndiceSuperficie(
+      celda.cx * celdaM - margen,
+      celda.cz * celdaM - margen,
+      celdaM + margen * 2,
+      4
+    ).construir(fuentes);
+    return celda.indiceSuelo;
   }
 
   establecerEntorno(envMap) {
@@ -93,12 +139,6 @@ export class Mundo3D {
         this.materiales[clave].envMap = conRef ? envMap : null;
         this.materiales[clave].needsUpdate = true;
       }
-    }
-  }
-
-  establecerLuzFarolas(intensidad) {
-    if (this.materiales?.luminaria) {
-      this.materiales.luminaria.emissiveIntensity = intensidad;
     }
   }
 
@@ -195,8 +235,8 @@ export class Mundo3D {
     const cercanas = this._celdasCercanas(x, z, 1);
     const ejeVeh = Math.abs(uz) >= Math.abs(ux) ? 'NS' : 'EO';
     for (let i = 0; i < cercanas.length; i++) {
-      const sems = cercanas[i].semaforos;
-      if (!sems || sems.length === 0) continue;
+      const sems = cercanas[i].rejillaSemaforos.en(x, z);
+      if (sems.length === 0) continue;
       for (let j = 0; j < sems.length; j++) {
         const sem = sems[j];
         if (sem.eje !== ejeVeh) continue;
@@ -242,7 +282,7 @@ export class Mundo3D {
     this.cacheCeldas = new CacheCeldas(manifest.id, './datos', 260);
     this.abortador = new AbortController();
     this._notificoPrimera = false;
-    this.versionCeldas = 0;
+    this.versionCeldas++;
   }
 
   cambiarCalidad(nuevaCalidad) {
@@ -261,7 +301,6 @@ export class Mundo3D {
     if (requiereReconstruir) {
       disponerMaterialesMundo(this.materiales);
       this.materiales = crearMaterialesMundo(
-        this.gradienteToon,
         this.texturas,
         this.calidad,
         this.envMap
@@ -273,21 +312,16 @@ export class Mundo3D {
         this.establecerNivelNoche(nivelNochePrev, luzActual);
       }
 
-      // Reconstruir mallas de las celdas ya cargadas en memoria
-      const actuales = Array.from(this.celdas.entries());
-      for (const [clave, celdaObj] of actuales) {
+      // Liberar las celdas y reconstruirlas de forma escalonada desde la caché
+      this.bloques.limpiar();
+      this.lotes.limpiar();
+      this._lotesVersion = -1;
+      for (const celdaObj of this.celdas.values()) {
         this.grupoCeldas.remove(celdaObj.grupo);
         disponerCelda3D(celdaObj);
-        const nueva = construirCelda3D(
-          celdaObj.datos,
-          this.manifest,
-          this.calidad,
-          this.materiales,
-          this.geoFlora
-        );
-        this.grupoCeldas.add(nueva.grupo);
-        this.celdas.set(clave, nueva);
       }
+      this.celdas.clear();
+      this._ultimaCelda = null;
       this.versionCeldas++;
     }
     this.ultimoCentroCx = null;
@@ -314,8 +348,10 @@ export class Mundo3D {
       const dz = Math.abs(celda.cz - cz);
       if (dx > radioDescarga || dz > radioDescarga) {
         this.grupoCeldas.remove(celda.grupo);
+        this.bloques.quitar(celda);
         disponerCelda3D(celda);
         this.celdas.delete(clave);
+        this._ultimaCelda = null;
         descargo = true;
       }
     }
@@ -350,52 +386,74 @@ export class Mundo3D {
       if (this.celdas.has(item.clave) || this.pendientes.has(item.clave)) continue;
       this.pendientes.add(item.clave);
       this.enCarga++;
-      this._emitirEstadoCarga();
 
       this.cacheCeldas
         .obtener(item.cx, item.cz, signal)
         .then((datos) => {
-          this.pendientes.delete(item.clave);
-          this.enCarga = Math.max(0, this.enCarga - 1);
-          if (signal.aborted || !datos) {
-            this._emitirEstadoCarga();
-            this._procesarCola();
+          // Una respuesta de un municipio anterior no debe tocar el estado actual
+          if (signal.aborted) return;
+          if (!datos) {
+            this._terminarCarga(item);
             return;
           }
-
-          // Comprobar que todavía sigue dentro del radio actual
-          const dx = Math.abs(item.cx - (this.ultimoCentroCx ?? item.cx));
-          const dz = Math.abs(item.cz - (this.ultimoCentroCz ?? item.cz));
-          if (dx <= this.calidad.radio + 1 && dz <= this.calidad.radio + 1) {
-            const celdaObj = construirCelda3D(
-              datos,
-              this.manifest,
-              this.calidad,
-              this.materiales,
-              this.geoFlora
-            );
-            this.grupoCeldas.add(celdaObj.grupo);
-            this.celdas.set(item.clave, celdaObj);
-            this.versionCeldas++;
-
-            if (!this._notificoPrimera && typeof this.onPrimeraCelda === 'function') {
-              if (item.cx === this.ultimoCentroCx && item.cz === this.ultimoCentroCz) {
-                this._notificoPrimera = true;
-                this.onPrimeraCelda();
-              }
-            }
-          }
-          this._emitirEstadoCarga();
-          this._procesarCola();
+          this._colaConstruccion.push({ item, datos, signal });
+          this._programarConstruccion();
         })
-        .catch(() => {
-          this.pendientes.delete(item.clave);
-          this.enCarga = Math.max(0, this.enCarga - 1);
-          this._emitirEstadoCarga();
-          this._procesarCola();
+        .catch((err) => {
+          if (signal.aborted) return;
+          console.warn(`No se pudo cargar la celda ${item.clave}:`, err);
+          this._terminarCarga(item);
         });
     }
     this._emitirEstadoCarga();
+  }
+
+  _terminarCarga(item) {
+    this.pendientes.delete(item.clave);
+    this.enCarga = Math.max(0, this.enCarga - 1);
+    this._procesarCola();
+  }
+
+  _programarConstruccion() {
+    if (this._construccionProgramada) return;
+    this._construccionProgramada = true;
+    setTimeout(() => {
+      this._construccionProgramada = false;
+      this._construirPendientes();
+    }, 0);
+  }
+
+  /** Construye celdas con un presupuesto de tiempo por turno para no congelar la interfaz. */
+  _construirPendientes() {
+    const inicio = performance.now();
+    const presupuesto = this.celdas.size < 9 ? 24 : 8;
+    this._colaConstruccion.sort((p, q) => p.item.d2 - q.item.d2);
+    while (this._colaConstruccion.length > 0) {
+      const { item, datos, signal } = this._colaConstruccion.shift();
+      if (signal.aborted) continue;
+      const dx = Math.abs(item.cx - (this.ultimoCentroCx ?? item.cx));
+      const dz = Math.abs(item.cz - (this.ultimoCentroCz ?? item.cz));
+      if (dx <= this.calidad.radio + 1 && dz <= this.calidad.radio + 1 && !this.celdas.has(item.clave)) {
+        try {
+          const celdaObj = construirCelda3D(datos, this.manifest, this.calidad, this.materiales, this.geoFlora);
+          this.grupoCeldas.add(celdaObj.grupo);
+          this._registrarCelda(item.clave, celdaObj);
+          this.versionCeldas++;
+          if (!this._notificoPrimera && typeof this.onPrimeraCelda === 'function') {
+            if (item.cx === this.ultimoCentroCx && item.cz === this.ultimoCentroCz) {
+              this._notificoPrimera = true;
+              this.onPrimeraCelda();
+            }
+          }
+          if (typeof this.onCeldaCargada === 'function') this.onCeldaCargada(celdaObj);
+        } catch (err) {
+          console.warn(`No se pudo construir la celda ${item.clave}:`, err);
+        }
+      }
+      this._terminarCarga(item);
+      if (performance.now() - inicio > presupuesto) break;
+    }
+    if (this._colaConstruccion.length > 0) this._programarConstruccion();
   }
 
   _emitirEstadoCarga() {
@@ -410,7 +468,7 @@ export class Mundo3D {
   alturaTerreno(x, z) {
     if (!this.manifest || !this.proyeccion) return 0;
     const { cx, cz } = this.proyeccion.celdaDe(x, z);
-    const celda = this.celdas.get(`${cx}_${cz}`);
+    const celda = this._celdaEn(cx, cz);
     if (celda) {
       return muestrearAlturaCelda(
         celda.datos,
@@ -453,56 +511,35 @@ export class Mundo3D {
    */
   alturaSuperficie(x, z, incluirAceras = true) {
     const yBase = this.alturaTerreno(x, z);
-    if (!this.manifest || !this.proyeccion || this.celdas.size === 0) {
-      return yBase + (incluirAceras ? 0.385 : 0.32);
-    }
+    const respaldo = yBase + (incluirAceras ? 0.385 : 0.32);
+    if (!this.manifest || !this.proyeccion || this.celdas.size === 0) return respaldo;
 
-    const celdaM = this.manifest.proyeccion.celda;
-    const { cx, cz } = this.proyeccion.celdaDe(x, z);
+    const celdaM = this.proyeccion.celda;
+    const cx = Math.floor(x / celdaM);
+    const cz = Math.floor(z / celdaM);
     const lx = x - cx * celdaM;
     const lz = z - cz * celdaM;
-
-    // Incluir la celda actual y solo las vecinas inmediatas si (x, z) está en el margen de borde (<= 30 m)
     const margen = 30;
-    const dxs = [0];
-    if (lx < margen) dxs.push(-1);
-    else if (lx > celdaM - margen) dxs.push(1);
-    const dzs = [0];
-    if (lz < margen) dzs.push(-1);
-    else if (lz > celdaM - margen) dzs.push(1);
+    const ox = lx < margen ? -1 : lx > celdaM - margen ? 1 : 0;
+    const oz = lz < margen ? -1 : lz > celdaM - margen ? 1 : 0;
+    const yMax = yBase + 4.5;
 
-    const objetivos = [];
-    for (let i = 0; i < dxs.length; i++) {
-      for (let j = 0; j < dzs.length; j++) {
-        const c = this.celdas.get(`${cx + dxs[i]}_${cz + dzs[j]}`);
-        if (!c) continue;
-        const lista = incluirAceras ? c.superficiesSuelo : c.superficiesCalzada;
-        if (lista) {
-          for (let k = 0; k < lista.length; k++) objetivos.push(lista[k]);
-        }
-      }
+    let y = -Infinity;
+    const c0 = this._celdaEn(cx, cz);
+    if (c0) y = this._indiceSuelo(c0).consultar(x, z, incluirAceras, yMax);
+    if (ox !== 0) {
+      const c = this.celdas.get(`${cx + ox}_${cz}`);
+      if (c) y = Math.max(y, this._indiceSuelo(c).consultar(x, z, incluirAceras, yMax));
     }
-
-    if (objetivos.length === 0) {
-      return yBase + (incluirAceras ? 0.385 : 0.32);
+    if (oz !== 0) {
+      const c = this.celdas.get(`${cx}_${cz + oz}`);
+      if (c) y = Math.max(y, this._indiceSuelo(c).consultar(x, z, incluirAceras, yMax));
     }
-
-    this._raySueloOrigen.set(x, yBase + 16, z);
-    this._raySuelo.set(this._raySueloOrigen, this._raySueloDir);
-    const hits = this._raySuelo.intersectObjects(objetivos, false);
-    if (hits.length > 0) {
-      // Tomar la superficie más alta real dentro de una banda plausible (evitar artefactos extremos)
-      let yMax = -Infinity;
-      for (let i = 0; i < hits.length; i++) {
-        const hy = hits[i].point.y;
-        if (hy <= yBase + 4.5 && hy > yMax) {
-          yMax = hy;
-        }
-      }
-      if (yMax > -Infinity) return yMax;
+    if (ox !== 0 && oz !== 0) {
+      const c = this.celdas.get(`${cx + ox}_${cz + oz}`);
+      if (c) y = Math.max(y, this._indiceSuelo(c).consultar(x, z, incluirAceras, yMax));
     }
-
-    return yBase + (incluirAceras ? 0.385 : 0.32);
+    return y > -Infinity ? y : respaldo;
   }
 
   limitarAlMapa(x, z, margen = 14) {
@@ -517,7 +554,13 @@ export class Mundo3D {
   _celdasCercanas(x, z, radioCeldas = 1) {
     if (!this.proyeccion) return [];
     const { cx, cz } = this.proyeccion.celdaDe(x, z);
+    const cache = this._cacheCercanas;
+    const k = `${cx}_${cz}_${radioCeldas}`;
+    if (cache.k === k && cache.v === this.versionCeldas) return cache.lista;
     const out = [];
+    cache.k = k;
+    cache.v = this.versionCeldas;
+    cache.lista = out;
     for (let dx = -radioCeldas; dx <= radioCeldas; dx++) {
       for (let dz = -radioCeldas; dz <= radioCeldas; dz++) {
         const c = this.celdas.get(`${cx + dx}_${cz + dz}`);
@@ -530,7 +573,11 @@ export class Mundo3D {
   puntoDentroDeEdificio(x, z, holgura = 0.5) {
     const cercanas = this._celdasCercanas(x, z, 1);
     for (let i = 0; i < cercanas.length; i++) {
-      const edifs = cercanas[i].edificios;
+      const rej = cercanas[i].rejillaEdificios;
+      const ix0 = Math.floor((x - holgura) / rej.tam), ix1 = Math.floor((x + holgura) / rej.tam);
+      const iz0 = Math.floor((z - holgura) / rej.tam), iz1 = Math.floor((z + holgura) / rej.tam);
+      for (let ix = ix0; ix <= ix1; ix++) for (let iz = iz0; iz <= iz1; iz++) {
+      const edifs = rej.en(ix * rej.tam + 0.5, iz * rej.tam + 0.5);
       for (let j = 0; j < edifs.length; j++) {
         const ed = edifs[j];
         if (
@@ -552,6 +599,7 @@ export class Mundo3D {
             if (res.dist2 < h2) return ed;
           }
         }
+      }
       }
     }
     return null;
@@ -651,13 +699,13 @@ export class Mundo3D {
             const score = res.dist2 * pesoTipo;
             if (score < mejorD2 && !this.puntoDentroDeEdificio(res.x, res.z, 1.4)) {
               mejorD2 = score;
-              mejorVia = res;
+              mejorVia = { x: res.x, z: res.z, yaw: Math.atan2(-(pts[k + 1][0] - pts[k][0]), -(pts[k + 1][1] - pts[k][1])) };
             }
           }
         }
       }
       if (mejorVia && mejorD2 < 240 * 240) {
-        return { x: mejorVia.x, z: mejorVia.z };
+        return mejorVia;
       }
     }
 
@@ -843,42 +891,81 @@ export class Mundo3D {
     }
   }
 
-  actualizarEtiquetas(camara, vistaElevada) {
-    const distMaxCalle = vistaElevada ? 520 : 280;
-    const distMaxLugar = vistaElevada ? 2800 : 1200;
-    const celdaM = this.manifest?.proyeccion?.celda || 256;
-    const radioDetalleM = (this.calidad.radioDetalleCeldas || 3) * celdaM;
-    const maxDistDetalle2 = (vistaElevada ? radioDetalleM * 1.15 : radioDetalleM) ** 2;
+  actualizarEtiquetas(camara, vistaElevada, forzar = false) {
+    if (!this.manifest) return;
+    const distMaxCalle = vistaElevada ? 520 : 220;
+    const distMaxLugar = vistaElevada ? 2800 : 900;
+    const celdaM = this.manifest.proyeccion.celda || 256;
+    const q = this.calidad;
+    const cam = camara.position;
+    const ySuelo = this.alturaTerreno(cam.x, cam.z);
+    const alturaCam = Math.max(0, cam.y - ySuelo);
+    const radioDetalleM = (q.radioDetalleCeldas || 1) * celdaM;
+    const maxDistDetalle = vistaElevada ? radioDetalleM * 1.3 : radioDetalleM;
+    const maxDistArbol = q.distArboles || 260;
+    const maxDistArbolLejos = q.distArbolesLejos || 700;
 
-    for (const celda of this.celdas.values()) {
-      if (celda.grupoDetalle) {
-        const cxM = (celda.cx + 0.5) * celdaM;
-        const czM = (celda.cz + 0.5) * celdaM;
-        const d2Celda =
-          (camara.position.x - cxM) ** 2 +
-          (camara.position.z - czM) ** 2 +
-          (camara.position.y * 0.65) ** 2;
-        celda.grupoDetalle.visible = d2Celda <= maxDistDetalle2;
+    camara.getWorldDirection(this._dirTmp);
+    const movido = this._lotesPos.distanceToSquared(cam) > 24 * 24;
+    const girado = this._lotesDir.dot(this._dirTmp) < 0.94;
+    const ahora = performance.now();
+    const cambio =
+      this._lotesVersion === -1 ||
+      this._lotesElevada !== vistaElevada ||
+      (this._lotesVersion !== this.versionCeldas && (ahora - (this._lotesT || 0) > 250 || this.enCarga === 0));
+    if (cambio) this._lotesT = ahora;
+    if (forzar || movido || girado || cambio || this._bloquesPendientes) {
+      const distCerca = (q.distCerca || 300) + alturaCam * 0.6;
+      this._bloquesPendientes = this.bloques.actualizar(cam.x, cam.z, celdaM, distCerca, forzar ? Infinity : 8);
+    }
+    if (forzar || movido || girado || cambio) {
+      this._lotesVersion = this.versionCeldas;
+      this._lotesElevada = vistaElevada;
+      this._lotesPos.copy(cam);
+      this._lotesDir.copy(this._dirTmp);
+      const fx = this._dirTmp.x, fz = this._dirTmp.z;
+      const fl = Math.hypot(fx, fz) || 1;
+      const ux = fx / fl, uz = fz / fl;
+      this.lotes.iniciar();
+      for (const celda of this.celdas.values()) {
+        const x0 = celda.cx * celdaM, z0 = celda.cz * celdaM;
+        const dx = Math.max(x0 - cam.x, 0, cam.x - (x0 + celdaM));
+        const dz = Math.max(z0 - cam.z, 0, cam.z - (z0 + celdaM));
+        const d = Math.hypot(dx, dz, alturaCam * 0.5);
+        const cx = x0 + celdaM / 2 - cam.x, cz = z0 + celdaM / 2 - cam.z;
+        // Descartar celdas claramente detrás de la cámara
+        const detras = !vistaElevada && d > 120 && (cx * ux + cz * uz) < -celdaM * 0.75;
+        const detalle = !detras && d <= maxDistDetalle;
+        celda.grupoDetalle.visible = detalle;
+        if (detras) continue;
+        if (d <= maxDistArbolLejos + alturaCam) {
+          for (const i of celda.instancias) this.lotes.agregar(i);
+          const arboles = d <= maxDistArbol ? celda.instanciasArboles : celda.instanciasLejanas;
+          for (const i of arboles) this.lotes.agregar(i);
+        }
+        if (detalle) {
+          for (const i of celda.instanciasDetalle) {
+            if (i.menor && d > maxDistDetalle * 0.4) continue;
+            this.lotes.agregar(i);
+          }
+        }
       }
+      this.lotes.finalizar();
+    }
 
+    this._cuadroEtiq = (this._cuadroEtiq || 0) + 1;
+    if (!forzar && this._cuadroEtiq % 3 !== 0) return;
+    for (const celda of this.celdas.values()) {
       for (let i = 0; i < celda.etiquetas.length; i++) {
         const sp = celda.etiquetas[i];
         const esCalle = sp.userData.esCalle;
-        const d = camara.position.distanceTo(sp.position);
+        const d = cam.distanceTo(sp.position);
         const minD = esCalle ? 22 : 16;
         const maxD = esCalle ? distMaxCalle : distMaxLugar;
         sp.visible = d >= minD && d < maxD;
         if (sp.visible) {
-          const factor = THREE.MathUtils.clamp(
-            d / (esCalle ? 185 : 270),
-            0.55,
-            vistaElevada ? 1.85 : 1.25
-          );
-          sp.scale.set(
-            sp.userData.anchoBase * factor,
-            sp.userData.altoBase * factor,
-            1
-          );
+          const factor = THREE.MathUtils.clamp(d / (esCalle ? 185 : 270), 0.55, vistaElevada ? 1.85 : 1.25);
+          sp.scale.set(sp.userData.anchoBase * factor, sp.userData.altoBase * factor, 1);
         }
       }
     }
@@ -890,13 +977,18 @@ export class Mundo3D {
       this.abortador = null;
     }
     this.cola = [];
+    this._colaConstruccion = [];
     this.pendientes.clear();
     this.enCarga = 0;
+    this._ultimaCelda = null;
     this.ultimoCentroCx = null;
     this.ultimoCentroCz = null;
     this.versionCeldas++;
     this.limpiarResaltado();
 
+    this.bloques.limpiar();
+    this.lotes.limpiar();
+    this._lotesVersion = -1;
     for (const celda of this.celdas.values()) {
       this.grupoCeldas.remove(celda.grupo);
       disponerCelda3D(celda);
@@ -911,6 +1003,7 @@ export class Mundo3D {
   disponer() {
     this.limpiar();
     disponerMaterialesMundo(this.materiales);
+    this.bloques.matLejano.dispose();
     disponerGeometriasFloraYMobiliario(this.geoFlora);
     this.escena.remove(this.grupoCeldas);
     this.escena.remove(this.grupoResaltado);

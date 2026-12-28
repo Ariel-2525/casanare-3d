@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import gsap from 'gsap';
 import {
+  calidadGuardada,
   calidadInicial,
   esDispositivoMovil,
+  guardarCalidad,
   obtenerCalidad,
   obtenerNiebla,
 } from './calidad.js';
@@ -13,7 +15,6 @@ import { ControladorEntrada } from './entrada.js';
 import {
   AMBIENTES,
   crearCieloLlanero,
-  crearMapaGradienteToon,
   escaparHtml,
   generarEntornoPMREM,
   nombreFuenteLegible,
@@ -24,7 +25,7 @@ import { Mundo3D } from './mundo.js';
 import { SistemaPeatones } from './peatones.js';
 import { crearGestorPersonajes, crearNpcExpulsado } from './personajes.js';
 import { formatearLatLon } from './proyeccion.js';
-import { MonitorRendimiento } from './rendimiento.js';
+import { MonitorRendimiento, detectarCapacidadesGPU } from './rendimiento.js';
 import { SistemaSonido } from './sonido.js';
 import { crearBancoTexturas, disponerBancoTexturas } from './texturas.js';
 import { SistemaTrafico } from './trafico.js';
@@ -36,7 +37,6 @@ const ESTILO_SPARK_BASE = {
   perfil: 'auto',
   color: 0xf7f9fc,
   velMax: 20.0,
-  escala: [1.0, 1.0, 1.0],
   esTaxi: false,
 };
 
@@ -59,11 +59,17 @@ const RUMBOS_CARDINALES = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
 function detectarWebGL2() {
   try {
     const c = document.createElement('canvas');
-    const gl = c.getContext('webgl2', { failIfMajorPerformanceCaveat: false });
-    return Boolean(gl);
+    return c.getContext('webgl2', { failIfMajorPerformanceCaveat: false });
   } catch {
-    return false;
+    return null;
   }
+}
+
+function esperarPintado() {
+  return new Promise((res) => {
+    const t = setTimeout(res, 100);
+    requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); res(); }, 0));
+  });
 }
 
 function rumboCardinal(rad) {
@@ -78,6 +84,7 @@ export class AplicacionCasanare {
     this.manifest = null;
     this.ciudadActual = null;
     this.calidad = obtenerCalidad(calidadInicial());
+    this.calidadAuto = !calidadGuardada();
     this.ambiente = AMBIENTES.dia;
     this.esMovil = esDispositivoMovil();
 
@@ -150,7 +157,8 @@ export class AplicacionCasanare {
   }
 
   async iniciar() {
-    if (!detectarWebGL2()) {
+    const glPrueba = detectarWebGL2();
+    if (!glPrueba) {
       this._mostrarErrorFatal(
         'WebGL 2 no está disponible',
         'Casanare 3D requiere WebGL 2 para renderizar el relieve y la cartografía 3D. Activa la aceleración por hardware o prueba con un navegador actualizado.'
@@ -159,12 +167,31 @@ export class AplicacionCasanare {
     }
 
     this._actualizarClaseDispositivo();
+    if (this.calidadAuto) {
+      const cap = detectarCapacidadesGPU(
+        { getContext: () => glPrueba, capabilities: { maxTextureSize: glPrueba.getParameter(glPrueba.MAX_TEXTURE_SIZE) } },
+        this.esMovil
+      );
+      this.calidad = obtenerCalidad(cap.nivelRecomendado);
+    }
+    glPrueba.getExtension('WEBGL_lose_context')?.loseContext();
+    // Mostrar la portada antes de preparar la escena 3D
+    const indiceProm = cargarIndice('./datos');
+    indiceProm.catch(() => {});
+    await esperarPintado();
+    try {
+      this.indice = await indiceProm;
+      this._poblarPortada();
+      await esperarPintado();
+    } catch {
+      // Se informa más abajo
+    }
     this._inicializarEscena();
     this._vincularUI();
 
     try {
-      this.indice = await cargarIndice('./datos');
-      this._poblarPortada();
+      this.indice = await indiceProm;
+      if (!this.dom.listaCiudades.querySelector('.tarjeta-ciudad')) this._poblarPortada();
     } catch (err) {
       this._mostrarErrorFatal(
         'No se encontró la cartografía',
@@ -174,9 +201,18 @@ export class AplicacionCasanare {
     }
 
     window.addEventListener('resize', () => this._alRedimensionar());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.sonido.pausar();
+      else this.sonido.reanudar();
+    });
     this._bucle();
 
     window.__CASANARE3D__ = this;
+    if (this._ciudadEnEspera) {
+      const id = this._ciudadEnEspera;
+      this._ciudadEnEspera = null;
+      this.cargarMunicipio(id);
+    }
   }
 
   _mostrarErrorFatal(titulo, detalle) {
@@ -209,8 +245,7 @@ export class AplicacionCasanare {
     this.cielo = crearCieloLlanero();
     this.escena.add(this.cielo.mesh);
 
-    this.gradienteToon = crearMapaGradienteToon();
-    this.texturas = crearBancoTexturas(this.calidad.anisotropia || 8);
+    this.texturas = crearBancoTexturas(this.calidad.anisotropia || 8, this.esMovil || this.calidad.id === 'bajo' ? 0.5 : 1);
 
     // Iluminación PBR: luz hemisférica + sol direccional cálido
     this.luzHemisferio = new THREE.HemisphereLight(
@@ -245,7 +280,7 @@ export class AplicacionCasanare {
     this._lucesFaroles = [];
     for (let i = 0; i < 4; i++) {
       const luzF = new THREE.PointLight(0xffcb6e, 0, 38, 1.45);
-      luzF.visible = false;
+      luzF.visible = this.calidad.id !== 'bajo';
       this.escena.add(luzF);
       this._lucesFaroles.push(luzF);
     }
@@ -254,24 +289,20 @@ export class AplicacionCasanare {
 
     this.mundo = new Mundo3D(
       this.escena,
-      this.gradienteToon,
       this.texturas,
       this.calidad
     );
-    this.mundo.onEstadoCarga = (est) => {
-      this._actualizarAvisoCarga(est);
-      if (
-        this.modo === 'explorador' &&
-        this.vehiculo !== 'avioneta' &&
-        this.mundo.puntoDentroDeEdificio(this.jugador.x, this.jugador.z, 0.35)
-      ) {
-        const libre = this.mundo.buscarViaLibreCercana(this.jugador.x, this.jugador.z, true);
-        this.jugador.x = libre.x;
-        this.jugador.z = libre.z;
-        this.jugador.y = this.mundo.alturaTerreno(libre.x, libre.z);
+    this.mundo.onEstadoCarga = (est) => this._actualizarAvisoCarga(est);
+    this.mundo.onPrimeraCelda = () => this._ajustarAparicionInicial();
+    this.mundo.onCeldaCargada = (celda) => {
+      if (this.modo !== 'explorador' || this.vehiculo === 'avioneta') return;
+      const c = this.mundo.proyeccion.celdaDe(this.jugador.x, this.jugador.z);
+      if (c.cx !== celda.cx || c.cz !== celda.cz) return;
+      if (this._destinoPendiente || this.mundo.puntoDentroDeEdificio(this.jugador.x, this.jugador.z, 0.35)) {
+        this._destinoPendiente = false;
+        this._ajustarAparicionInicial();
       }
     };
-    this.mundo.onPrimeraCelda = () => this._ajustarAparicionInicial();
 
     this.trafico = new SistemaTrafico(
       this.escena,
@@ -284,9 +315,7 @@ export class AplicacionCasanare {
       this.escena,
       this.mundo,
       this.calidad,
-      this.entornoRT?.texture || null,
-      this.texturas.telaElegante,
-      this.texturas.telaRelieve
+      this.entornoRT?.texture || null
     );
     this.fauna = new SistemaFauna(
       this.escena,
@@ -296,7 +325,7 @@ export class AplicacionCasanare {
       this.texturas.pelajeOrganico
     );
 
-    this.personajes = crearGestorPersonajes(this.gradienteToon, this.texturas);
+    this.personajes = crearGestorPersonajes(this.texturas);
     this.personajes.raiz.visible = false;
     this.personajes.autoGrupo.visible = false;
     this.escena.add(this.personajes.raiz);
@@ -308,7 +337,7 @@ export class AplicacionCasanare {
       obtenerCanvas: () => this.renderizador?.domElement,
       obtenerModo: () => this.modo,
       obtenerVehiculo: () => this.vehiculo,
-      estaModalAbierto: () => !this.dom.modalEdificio.hidden,
+      estaModalAbierto: () => !this.dom.modalEdificio.hidden || !this.dom.menuJuego.hidden,
       onMirarArrastre: (dx, dy, esTactil) => this._rotarCamaraExplorador(dx, dy, esTactil),
       onZoomExplorador: (deltaY) => this._zoomCamaraExplorador(deltaY),
       onCambiarCamara: () => this.ciclarPresetCamara(),
@@ -318,7 +347,7 @@ export class AplicacionCasanare {
       onDobleToqueAereo: (cx, cy) => this._bajarACalleEnPantalla(cx, cy),
       onAtajoCiudad: (num) => this._seleccionarPorAtajo(num),
       onAlternarModo: () => this._alternarModo(),
-      onEscape: () => this.cerrarModalEdificio(),
+      onEscape: () => this._manejarEscape(),
     });
     this.entrada.vincularJoystick(this.dom.joystickBase, this.dom.joystickPerilla);
     this.entrada.vincularBotonesAltura(this.dom.btnSubir, this.dom.btnBajar);
@@ -334,7 +363,7 @@ export class AplicacionCasanare {
     const desbloquearAudio = () => {
       this.sonido.desbloquear();
     };
-    window.addEventListener('pointerdown', desbloquearAudio, { passive: true });
+    window.addEventListener('pointerdown', desbloquearAudio, { passive: true, capture: true });
     window.addEventListener('keydown', desbloquearAudio, { passive: true });
     this._onDesbloquearAudio = desbloquearAudio;
 
@@ -369,7 +398,7 @@ export class AplicacionCasanare {
 
     this.renderizador = new THREE.WebGLRenderer({
       canvas,
-      antialias: this.calidad.antialias,
+      antialias: false,
       powerPreference: 'high-performance',
       alpha: false,
       stencil: false,
@@ -388,6 +417,7 @@ export class AplicacionCasanare {
     );
 
     this.monitorRendimiento = new MonitorRendimiento(this.renderizador, this.esMovil, {
+      onBajarCalidad: () => this._bajarCalidadAutomatica(),
       onCambioEscala: (prNuevo) => {
         if (!this.renderizador) return;
         this.renderizador.setPixelRatio(prNuevo);
@@ -521,21 +551,13 @@ export class AplicacionCasanare {
       btn.classList.toggle('activo', activo);
       btn.setAttribute('aria-pressed', String(activo));
     }
-    if (this.dom.btnAmbienteMovil) {
-      const etiquetas = {
-        dia: 'Día',
-        manana: 'Mañana',
-        atardecer: 'Tarde',
-        noche: 'Noche',
-        ciclo: 'Ciclo',
-      };
-      this.dom.btnAmbienteMovil.textContent = etiquetas[idActivo] || 'Día';
-      this.dom.btnAmbienteMovil.classList.toggle('activo', idActivo === 'noche' || idActivo === 'ciclo');
-    }
+    const etiquetas = { dia: 'Día', manana: 'Mañana', atardecer: 'Tarde', noche: 'Noche', ciclo: 'Ciclo' };
+    this.dom.lblAmbiente.textContent = etiquetas[idActivo] || 'Día';
   }
 
   _activarCicloDiaNoche() {
     this.cicloDiaNoche = true;
+    this._faseCiclo = this.ambiente.id;
     gsap.killTweensOf(this.luzHemisferio);
     gsap.killTweensOf(this.luzSol);
     if (this.cielo?.uniforms?.uNoche) {
@@ -668,50 +690,37 @@ export class AplicacionCasanare {
     if (this.trafico) {
       this.trafico.establecerLuces(nivelNoche);
     }
+
+    // Postprocesado, luz de borde y reflejos siguen la fase dominante del ciclo
+    const dominante = t < 0.5 ? a : b;
+    if (this._faseCiclo !== dominante.id) {
+      this._faseCiclo = dominante.id;
+      this.ambiente = dominante;
+      configurarRimAmbiente(dominante);
+      if (this.post) this.post.actualizarAmbiente(dominante);
+      this._regenerarEntorno();
+      if (this.mundo) this.mundo._ultimoAmbiente = dominante;
+    }
   }
 
   _actualizarIluminacionFaroles(foco, dt) {
-    if (!this._lucesFaroles || this._lucesFaroles.length === 0) return;
+    if (!this._lucesFaroles.length || this.calidad.id === 'bajo') return;
     const n = this._nivelNocheActual;
     if (n < 0.08) {
-      for (let i = 0; i < this._lucesFaroles.length; i++) {
-        this._lucesFaroles[i].visible = false;
-        this._lucesFaroles[i].intensity = 0;
-      }
+      for (const luz of this._lucesFaroles) luz.intensity = 0;
       return;
     }
-
     this._timerFaroles -= dt;
-    if (this._timerFaroles > 0) {
-      const intAct = n * 28;
-      for (let i = 0; i < this._lucesFaroles.length; i++) {
-        if (this._lucesFaroles[i].visible) {
-          this._lucesFaroles[i].intensity = intAct;
-        }
-      }
-      return;
-    }
-    this._timerFaroles = 0.20;
-
-    const cercanos = this.mundo.buscarFarolesCercanos(
-      foco.x,
-      foco.z,
-      this._lucesFaroles.length,
-      62
-    );
-    const intObj = n * 28;
-    for (let i = 0; i < this._lucesFaroles.length; i++) {
-      const luz = this._lucesFaroles[i];
-      if (i < cercanos.length) {
+    if (this._timerFaroles <= 0) {
+      this._timerFaroles = 0.25;
+      const cercanos = this.mundo.buscarFarolesCercanos(foco.x, foco.z, this._lucesFaroles.length, 62);
+      this._lucesFaroles.forEach((luz, i) => {
         const f = cercanos[i];
-        luz.position.set(f.x, f.y - 0.55, f.z);
-        luz.intensity = intObj;
-        luz.visible = true;
-      } else {
-        luz.visible = false;
-        luz.intensity = 0;
-      }
+        luz.userData.activa = Boolean(f);
+        if (f) luz.position.set(f.x, f.y - 0.55, f.z);
+      });
     }
+    for (const luz of this._lucesFaroles) luz.intensity = luz.userData.activa ? n * 28 : 0;
   }
 
   _aplicarCalidadAlRender() {
@@ -748,35 +757,63 @@ export class AplicacionCasanare {
     }
     this._actualizarAtmosfera();
 
+    for (const luz of this._lucesFaroles) luz.visible = this.calidad.id !== 'bajo';
+    this._actualizarBotonesCalidad();
+  }
+
+  _actualizarBotonesCalidad() {
+    const sel = this.calidadAuto ? 'auto' : this.calidad.id;
     for (const btn of this.dom.botonesCalidad) {
-      const activo = btn.dataset.calidad === this.calidad.id;
+      const activo = btn.dataset.calidad === sel;
       btn.classList.toggle('activo', activo);
       btn.setAttribute('aria-pressed', String(activo));
     }
+    this.dom.lblCalidad.textContent = this.calidadAuto ? `Auto · ${this.calidad.nombre}` : this.calidad.nombre;
   }
 
-  cambiarCalidad(id) {
-    const nueva = obtenerCalidad(id);
-    if (nueva.id === this.calidad.id) return;
-    const cambioAA = nueva.antialias !== this.calidad.antialias;
-    const targetPrev = this.controls ? this.controls.target.clone() : new THREE.Vector3();
-    const posPrev = this.camara.position.clone();
-
-    this.calidad = nueva;
-    if (cambioAA) {
-      this._crearRenderizador();
-      this.controls.target.copy(targetPrev);
-      this.camara.position.copy(posPrev);
-      this.controls.update();
-    } else if (this.post) {
-      this.post._construir(this.calidad, this.ambiente);
+  elegirCalidad(id) {
+    if (id === 'auto') {
+      this.calidadAuto = true;
+      guardarCalidad(null);
+      this.cambiarCalidad(this.monitorRendimiento.capacidades.nivelRecomendado, { automatico: true });
+    } else {
+      this.calidadAuto = false;
+      guardarCalidad(id);
+      this.cambiarCalidad(id);
     }
+    this._actualizarBotonesCalidad();
+    this._mostrarToast(id === 'auto' ? `Calidad automática: ${this.calidad.nombre}` : `Calidad ${this.calidad.nombre}`);
+  }
+
+  _bajarCalidadAutomatica() {
+    if (!this.calidadAuto || this.modo === 'portada' || this.mundo.enCarga > 0) return;
+    const inferior = { alto: 'medio', medio: 'bajo' }[this.calidad.id];
+    if (!inferior) return;
+    this.cambiarCalidad(inferior, { automatico: true });
+    this._mostrarToast(`Calidad ajustada a ${this.calidad.nombre} para mantener la fluidez`);
+  }
+
+  cambiarCalidad(id, { automatico = false } = {}) {
+    const nueva = obtenerCalidad(id);
+    if (!automatico) this.calidadAuto = false;
+    if (nueva.id === this.calidad.id) {
+      this._actualizarBotonesCalidad();
+      return;
+    }
+    const cambioSombras = nueva.sombras !== this.calidad.sombras;
+    this.calidad = nueva;
+    if (this.post) this.post._construir(this.calidad, this.ambiente);
     this._aplicarCalidadAlRender();
+    if (cambioSombras) {
+      this.escena.traverse((o) => {
+        if (o.material && !Array.isArray(o.material)) o.material.needsUpdate = true;
+      });
+    }
     if (this.trafico) this.trafico.cambiarCalidad(this.calidad);
     if (this.peatones) this.peatones.cambiarCalidad(this.calidad);
     if (this.fauna) this.fauna.cambiarCalidad(this.calidad);
+    this.mundo.cambiarCalidad(this.calidad);
     if (this.manifest) {
-      this.mundo.cambiarCalidad(this.calidad);
       const foco = this._obtenerFoco();
       this.mundo.actualizarCentro(foco.x, foco.z, true);
     }
@@ -800,6 +837,21 @@ export class AplicacionCasanare {
 
   _vincularUI() {
     this.dom.btnMunicipios.addEventListener('click', () => this.abrirPortada());
+    this.dom.btnMenu.addEventListener('click', () => this.abrirMenu());
+    this.dom.menuCerrar.addEventListener('click', () => this.cerrarMenu());
+    this.dom.menuJuego.addEventListener('click', (e) => {
+      if (e.target === this.dom.menuJuego) this.cerrarMenu();
+    });
+    this.dom.btnAmbienteRapido.addEventListener('click', () => this._alternarPopover('ambiente'));
+    this.dom.btnCalidadRapido.addEventListener('click', () => this._alternarPopover('calidad'));
+    document.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest?.('.popover, #btn-ambiente-rapido, #btn-calidad-rapido')) this._cerrarPopovers();
+    }, true);
+    this.dom.btnCorrer.addEventListener('click', () => {
+      this.entrada.correrTactil = !this.entrada.correrTactil;
+      this.dom.btnCorrer.classList.toggle('activo', this.entrada.correrTactil);
+      this.dom.btnCorrer.setAttribute('aria-pressed', String(this.entrada.correrTactil));
+    });
     this.dom.btnModo.addEventListener('click', () => this._alternarModo());
 
     if (this.dom.btnSonido) {
@@ -809,18 +861,8 @@ export class AplicacionCasanare {
         this.sonido.establecerActivo(nuevoEstado);
         this.dom.btnSonido.classList.toggle('activo', nuevoEstado);
         this.dom.btnSonido.setAttribute('aria-pressed', String(nuevoEstado));
-        this.dom.btnSonido.textContent = nuevoEstado ? 'Sonido' : 'Silencio';
+        this.dom.btnSonido.textContent = nuevoEstado ? 'Sonido activado' : 'Sonido silenciado';
         this._mostrarToast(nuevoEstado ? 'Sonido activado' : 'Sonido silenciado');
-      });
-    }
-
-    if (this.dom.btnAmbienteMovil) {
-      const ordenMovil = ['dia', 'atardecer', 'noche', 'ciclo'];
-      this.dom.btnAmbienteMovil.addEventListener('click', () => {
-        const actual = this.cicloDiaNoche ? 'ciclo' : this.ambiente.id;
-        const idx = ordenMovil.indexOf(actual);
-        const sig = ordenMovil[(idx + 1) % ordenMovil.length];
-        this._aplicarAmbiente(sig);
       });
     }
 
@@ -832,11 +874,17 @@ export class AplicacionCasanare {
     }
 
     for (const btn of this.dom.botonesCalidad) {
-      btn.addEventListener('click', () => this.cambiarCalidad(btn.dataset.calidad));
+      btn.addEventListener('click', () => {
+        this._cerrarPopovers();
+        this.elegirCalidad(btn.dataset.calidad);
+      });
     }
 
     for (const btn of this.dom.botonesAmbiente || []) {
-      btn.addEventListener('click', () => this._aplicarAmbiente(btn.dataset.ambiente));
+      btn.addEventListener('click', () => {
+        this._cerrarPopovers();
+        this._aplicarAmbiente(btn.dataset.ambiente);
+      });
     }
 
     for (const btn of this.dom.botonesVehiculo) {
@@ -880,13 +928,50 @@ export class AplicacionCasanare {
     });
     this.dom.modalExplorarAqui.addEventListener('click', () => this._explorarEdificioActual());
 
-    if (this.dom.btnAyuda) {
-      this.dom.btnAyuda.addEventListener('click', () => {
-        const abierto = !this.dom.panelAyuda.hidden;
-        this.dom.panelAyuda.hidden = abierto;
-        this.dom.btnAyuda.setAttribute('aria-expanded', String(!abierto));
-      });
+  }
+
+  _alternarPopover(cual) {
+    const pop = cual === 'ambiente' ? this.dom.popAmbiente : this.dom.popCalidad;
+    const btn = cual === 'ambiente' ? this.dom.btnAmbienteRapido : this.dom.btnCalidadRapido;
+    const abrir = pop.hidden;
+    this._cerrarPopovers();
+    if (abrir) {
+      pop.hidden = false;
+      btn.setAttribute('aria-expanded', 'true');
     }
+  }
+
+  _cerrarPopovers() {
+    const habia = !this.dom.popAmbiente.hidden || !this.dom.popCalidad.hidden;
+    this.dom.popAmbiente.hidden = true;
+    this.dom.popCalidad.hidden = true;
+    this.dom.btnAmbienteRapido.setAttribute('aria-expanded', 'false');
+    this.dom.btnCalidadRapido.setAttribute('aria-expanded', 'false');
+    return habia;
+  }
+
+  abrirMenu() {
+    if (this.modo === 'portada') return;
+    this._cerrarPopovers();
+    this.cerrarModalEdificio();
+    this.dom.menuJuego.hidden = false;
+    this.dom.btnMenu.setAttribute('aria-expanded', 'true');
+    this.sonido.actualizarMotor(false, 0, false);
+    this.dom.menuCerrar.focus({ preventScroll: true });
+  }
+
+  cerrarMenu() {
+    if (this.dom.menuJuego.hidden) return;
+    this.dom.menuJuego.hidden = true;
+    this.dom.btnMenu.setAttribute('aria-expanded', 'false');
+    this.dom.btnMenu.focus({ preventScroll: true });
+  }
+
+  _manejarEscape() {
+    if (this._cerrarPopovers()) return;
+    if (!this.dom.modalEdificio.hidden) this.cerrarModalEdificio();
+    else if (!this.dom.menuJuego.hidden) this.cerrarMenu();
+    else this.abrirMenu();
   }
 
   ciclarPresetCamara() {
@@ -912,7 +997,7 @@ export class AplicacionCasanare {
   _actualizarEtiquetaCamara() {
     if (!this.dom.btnCamara) return;
     const preset = PRESETS_CAMARA[this.indicePresetCam];
-    this.dom.btnCamara.textContent = this.esMovil ? 'Cámara' : `Cámara: ${preset.nombre}`;
+    this.dom.btnCamara.textContent = this.esMovil ? 'Cámara' : preset.nombre;
   }
 
   _zoomCamaraExplorador(deltaY) {
@@ -938,11 +1023,14 @@ export class AplicacionCasanare {
       nombre.className = 'tarjeta-ciudad-nombre';
       nombre.textContent = ciudad.nombre;
 
+      const tecla = document.createElement('span');
+      tecla.className = 'tarjeta-ciudad-tecla';
+      tecla.textContent = ciudad.atajo || '';
+      encabezado.append(nombre, tecla);
+
       const badge = document.createElement('span');
       badge.className = 'tarjeta-ciudad-origen';
       badge.textContent = ciudad.origen?.nombre || '';
-
-      encabezado.append(nombre, badge);
 
       const desc = document.createElement('p');
       desc.className = 'tarjeta-ciudad-desc';
@@ -955,7 +1043,7 @@ export class AplicacionCasanare {
         <span><strong>${escaparHtml(formato.format(ciudad.edificios))}</strong> edificios</span>
       `;
 
-      btn.append(encabezado, desc, cifras);
+      btn.append(encabezado, badge, desc, cifras);
       btn.addEventListener('click', () => this.cargarMunicipio(ciudad.id));
       cont.appendChild(btn);
     }
@@ -963,6 +1051,8 @@ export class AplicacionCasanare {
 
   abrirPortada() {
     this._cancelarAnimacionPuerta();
+    this.cerrarMenu();
+    this._cerrarPopovers();
     this.sonido.actualizarMotor(false, 0, false);
     this.cerrarModalEdificio();
     this.dom.portada.hidden = false;
@@ -980,6 +1070,10 @@ export class AplicacionCasanare {
   }
 
   async cargarMunicipio(ciudadId) {
+    if (!this.mundo) {
+      this._ciudadEnEspera = ciudadId;
+      return;
+    }
     if (this._abortCiudad) this._abortCiudad.abort();
     this._abortCiudad = new AbortController();
     const signal = this._abortCiudad.signal;
@@ -1012,7 +1106,8 @@ export class AplicacionCasanare {
       if (this.fauna) this.fauna.reiniciar();
       this.mundo.configurarMunicipio(manifest);
       this.mundo.establecerAmbienteLuz(this.ambiente);
-      this.minimapa.cargarDatos(minimapa);
+      this.minimapa.cargarDatos(minimapa, manifest.puntos || []);
+      this._destinoPendiente = false;
       this._poblarPuntosClave();
 
       this.vehiculo = 'a_pie';
@@ -1034,11 +1129,32 @@ export class AplicacionCasanare {
       this.mundo.actualizarCentro(0, 0, true);
       this._actualizarHudMunicipio();
       this._colocarCamaraExploradorInmediata();
+      this._forzarLod = true;
+      this._mostrarRotulo(manifest.nombre);
     } catch (err) {
       if (err && err.name === 'AbortError') return;
       this._mostrarToast(`Error cargando ${ciudadId}: ${err.message}`);
       this.abrirPortada();
     }
+  }
+
+  _mostrarRotulo(nombre) {
+    const r = this.dom.rotuloCiudad;
+    this.dom.rotuloNombre.textContent = nombre;
+    r.hidden = true;
+    void r.offsetWidth;
+    r.hidden = false;
+    clearTimeout(this._rotuloTimer);
+    this._rotuloTimer = setTimeout(() => (r.hidden = true), 3300);
+  }
+
+  _orientarSegunVia(libre) {
+    if (libre.yaw === undefined) return;
+    let yaw = libre.yaw;
+    const dif = Math.atan2(Math.sin(yaw - this.camExplorador.yaw), Math.cos(yaw - this.camExplorador.yaw));
+    if (Math.abs(dif) > Math.PI / 2) yaw += Math.PI;
+    this.jugador.yaw = yaw;
+    this.camExplorador.yaw = yaw;
   }
 
   _ajustarAparicionInicial() {
@@ -1047,6 +1163,7 @@ export class AplicacionCasanare {
     this.jugador.x = libre.x;
     this.jugador.z = libre.z;
     this.jugador.y = this.mundo.alturaSuperficie(libre.x, libre.z, true);
+    this._orientarSegunVia(libre);
     if (this.modo === 'explorador') {
       this._colocarCamaraExploradorInmediata();
     }
@@ -1074,6 +1191,7 @@ export class AplicacionCasanare {
     if (!this.manifest || !pt) return;
     this._cancelarAnimacionPuerta();
     this.cerrarModalEdificio();
+    this.cerrarMenu();
     this.transicion = null;
 
     if (this.modo === 'aereo') {
@@ -1086,10 +1204,15 @@ export class AplicacionCasanare {
       this.mundo.actualizarCentro(pt.x, pt.z, true);
     } else {
       this.mundo.actualizarCentro(pt.x, pt.z, true);
-      const libre = this.mundo.buscarViaLibreCercana(pt.x, pt.z, true);
+      const c = this.mundo.proyeccion.celdaDe(pt.x, pt.z);
+      this._destinoPendiente = !this.mundo.celdas.has(`${c.cx}_${c.cz}`);
+      const libre = this._destinoPendiente
+        ? this.mundo.limitarAlMapa(pt.x, pt.z, 18)
+        : this.mundo.buscarViaLibreCercana(pt.x, pt.z, true);
       this.jugador.x = libre.x;
       this.jugador.z = libre.z;
       this.jugador.y = this.mundo.alturaSuperficie(libre.x, libre.z, true);
+      this._orientarSegunVia(libre);
       this.jugador.velocidadActual = 0;
       this.jugador.anguloDireccion = 0;
       this._colocarCamaraExploradorInmediata();
@@ -1119,7 +1242,7 @@ export class AplicacionCasanare {
     if (this.dom.filaVelocidad) {
       this.dom.filaVelocidad.hidden = esAereo;
     }
-    this.dom.btnModo.textContent = esAereo ? 'Explorador' : 'Visor aéreo';
+    this.dom.btnModo.textContent = esAereo ? 'Explorar' : 'Vista aérea';
     this._actualizarControlesMovil();
     this._actualizarAtmosfera();
 
@@ -1150,12 +1273,16 @@ export class AplicacionCasanare {
     this.establecerModo(this.modo === 'aereo' ? 'explorador' : 'aereo');
   }
 
+  /** Termina de inmediato cualquier animación de entrada o salida en curso. */
   _cancelarAnimacionPuerta() {
     for (const id of this._secuenciaPuertaTimers) {
       clearTimeout(id);
     }
     this._secuenciaPuertaTimers.length = 0;
     gsap.killTweensOf(this.jugador);
+    const finalizar = this._finalizarPuerta;
+    this._finalizarPuerta = null;
+    if (this._enAnimacionPuerta && finalizar) finalizar();
     this._enAnimacionPuerta = false;
   }
 
@@ -1222,7 +1349,7 @@ export class AplicacionCasanare {
       return;
     }
 
-    this._mostrarToast('Acércate a un vehículo o pulsa Spark GT para abrir la puerta y conducir.');
+    this._mostrarToast('Acércate a un vehículo o elige Auto para conducir.');
   }
 
   _iniciarEntradaVehiculo(objetivo) {
@@ -1253,7 +1380,6 @@ export class AplicacionCasanare {
         perfil: capturado.perfil,
         color: capturado.color,
         velMax: capturado.velMax || 20,
-        escala: capturado.escala || [1, 1, 1],
         esTaxi: Boolean(capturado.esTaxi),
       };
       esRoboTrafico = true;
@@ -1283,7 +1409,6 @@ export class AplicacionCasanare {
     this.vehiculo = 'a_pie';
     this.personajes.aplicarEstiloAuto(estilo);
     this.personajes.colocarAutoMundo(cx, cy, cz, cyaw, true);
-    this.personajes.establecerConductorAutoVisible(false);
     this.personajes.seleccionar('a_pie', { animarPop: false, mantenerAutoVisible: true });
     this.personajes.raiz.visible = true;
     if (this.dom.btnAccionVehiculo) this.dom.btnAccionVehiculo.hidden = true;
@@ -1302,7 +1427,7 @@ export class AplicacionCasanare {
       this.sonido.reproducirBocina(estilo.perfil, 0.22, 0.22);
       this._mostrarToast(`Tomaste un ${estilo.nombre} · Pulsa F o Salir para bajarte`);
     } else {
-      this._mostrarToast(`Abriendo puerta de ${estilo.nombre}…`);
+      this._mostrarToast(`Subiendo a ${estilo.nombre}…`);
     }
 
     // Punto exterior justo frente a la puerta del conductor (-X local del vehículo)
@@ -1339,8 +1464,10 @@ export class AplicacionCasanare {
       });
     });
 
-    // Paso 3: sentarse al timón, cerrar la puerta y encender el motor
-    this._programarPasoPuerta(520, () => {
+    // Paso 3: sentarse al timón y encender el motor
+    const finalizar = () => {
+      this._finalizarPuerta = null;
+      gsap.killTweensOf(this.jugador);
       this.estiloAutoActual = estilo;
       this.vehiculoEstacionado = null;
       this.vehiculo = 'auto';
@@ -1350,21 +1477,24 @@ export class AplicacionCasanare {
       this.jugador.yaw = cyaw;
       this.jugador.velocidadActual = 0;
       this.jugador.anguloDireccion = 0;
+      this.jugador.pitchAuto = 0;
+      this.jugador.rollAuto = 0;
 
       this.personajes.raiz.visible = false;
       this.personajes.seleccionar('auto', { animarPop: false, mantenerAutoVisible: true });
-      this.personajes.establecerConductorAutoVisible(true);
       this.personajes.cerrarPuertaAuto(0.24);
-      this.sonido.reproducirPuerta(false);
-      this.sonido.reproducirArranque();
 
       this._enAnimacionPuerta = false;
       this._sincronizarBotonesVehiculo();
       this._actualizarControlesMovil();
       this._actualizarAtmosfera();
-      if (this.dom.velVehiculo) {
-        this.dom.velVehiculo.textContent = estilo.nombre;
-      }
+      if (this.dom.velVehiculo) this.dom.velVehiculo.textContent = estilo.nombre;
+    };
+    this._finalizarPuerta = finalizar;
+    this._programarPasoPuerta(520, () => {
+      finalizar();
+      this.sonido.reproducirPuerta(false);
+      this.sonido.reproducirArranque();
     });
   }
 
@@ -1408,10 +1538,9 @@ export class AplicacionCasanare {
     this.personajes.abrirPuertaAuto(1.14, 0.26);
     this.sonido.reproducirPuerta(true);
 
-    // Paso 2: salir de la cabina a pie sin rozar la carrocería
-    this._programarPasoPuerta(240, () => {
+    const bajar = () => {
+      if (this.vehiculo !== 'auto') return;
       this.vehiculo = 'a_pie';
-      this.personajes.establecerConductorAutoVisible(false);
       this.personajes.seleccionar('a_pie', { animarPop: false, mantenerAutoVisible: true });
       this.personajes.raiz.visible = true;
       this.jugador.x = cx + izqX * 1.18;
@@ -1420,7 +1549,22 @@ export class AplicacionCasanare {
       this.jugador.yaw = yawSalida;
       this._sincronizarBotonesVehiculo();
       this._actualizarControlesMovil();
+    };
+    const finalizar = () => {
+      this._finalizarPuerta = null;
+      bajar();
+      gsap.killTweensOf(this.jugador);
+      this.jugador.x = salida.x;
+      this.jugador.z = salida.z;
+      this.jugador.y = this.mundo.alturaSuperficie(salida.x, salida.z, true);
+      this.personajes.cerrarPuertaAuto(0.24);
+      this._enAnimacionPuerta = false;
+    };
+    this._finalizarPuerta = finalizar;
 
+    // Paso 2: salir de la cabina a pie sin rozar la carrocería
+    this._programarPasoPuerta(240, () => {
+      bajar();
       gsap.to(this.jugador, {
         x: salida.x,
         z: salida.z,
@@ -1434,9 +1578,8 @@ export class AplicacionCasanare {
 
     // Paso 3: cerrar la puerta detrás del llanero
     this._programarPasoPuerta(530, () => {
-      this.personajes.cerrarPuertaAuto(0.24);
+      finalizar();
       this.sonido.reproducirPuerta(false);
-      this._enAnimacionPuerta = false;
       this._mostrarToast(`${this.estiloAutoActual.nombre} estacionado`);
     });
   }
@@ -1453,7 +1596,7 @@ export class AplicacionCasanare {
   }
 
   cambiarVehiculo(nuevo) {
-    if (!VELOCIDADES[nuevo] || this._enAnimacionPuerta) return;
+    if (!VELOCIDADES[nuevo] || this._enAnimacionPuerta || nuevo === this.vehiculo) return;
     this.sonido.desbloquear();
     const anterior = this.vehiculo;
 
@@ -1480,19 +1623,18 @@ export class AplicacionCasanare {
     if (anterior === 'auto' && nuevo !== 'auto') {
       this.vehiculoEstacionado = {
         x: this.jugador.x,
-        y: this.mundo.alturaTerreno(this.jugador.x, this.jugador.z),
+        y: this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true),
         z: this.jugador.z,
         yaw: this.jugador.yaw,
         estilo: { ...this.estiloAutoActual },
       };
-      this.personajes.establecerConductorAutoVisible(false);
     }
 
-    const mantenerAuto = Boolean(this.vehiculoEstacionado) && nuevo !== 'avioneta';
-    this.personajes.seleccionar(nuevo, { animarPop: true, mantenerAutoVisible: mantenerAuto });
+    this.personajes.seleccionar(nuevo, { animarPop: true, mantenerAutoVisible: Boolean(this.vehiculoEstacionado) });
     this.personajes.raiz.visible = this.modo === 'explorador' && nuevo !== 'auto';
-    if (!mantenerAuto && nuevo !== 'auto') {
-      this.personajes.autoGrupo.visible = false;
+    if (this.vehiculoEstacionado) {
+      const e = this.vehiculoEstacionado;
+      this.personajes.colocarAutoMundo(e.x, e.y, e.z, e.yaw, this.modo === 'explorador');
     }
 
     if (anterior === 'avioneta' && nuevo !== 'avioneta') {
@@ -1527,6 +1669,7 @@ export class AplicacionCasanare {
     const enAvioneta = enExplorador && this.vehiculo === 'avioneta';
     const enAuto = enExplorador && this.vehiculo === 'auto';
     this.dom.controlesAltura.hidden = !enAvioneta;
+    this.dom.btnCorrer.hidden = !(enExplorador && this.vehiculo === 'a_pie');
     // Al conducir en auto, el tablero (timón + pedales) reemplaza al joystick táctil
     this.dom.joystickWrap.hidden = !enExplorador || enAuto;
     if (this.dom.panelConduccion) {
@@ -1660,13 +1803,17 @@ export class AplicacionCasanare {
       <div class="dato-modal"><dt>Fuente</dt><dd>${escaparHtml(fuenteTxt)}</dd></div>
     `;
 
+    if (this.dom.modalEdificio.hidden) this._focoPrevio = document.activeElement;
     this.dom.modalEdificio.hidden = false;
+    this.dom.modalExplorarAqui.focus({ preventScroll: true });
   }
 
   cerrarModalEdificio() {
+    const abierto = !this.dom.modalEdificio.hidden;
     this.edificioInspeccionado = null;
     this.mundo.limpiarResaltado();
     this.dom.modalEdificio.hidden = true;
+    if (abierto && this._focoPrevio?.isConnected) this._focoPrevio.focus({ preventScroll: true });
   }
 
   _explorarEdificioActual() {
@@ -1696,6 +1843,12 @@ export class AplicacionCasanare {
     const yLibre = this.mundo.alturaSuperficie(libre.x, libre.z, true);
 
     if (forzarAPie) {
+      if (this.vehiculo === 'auto') {
+        this.vehiculoEstacionado = {
+          x: this.jugador.x, y: this.jugador.y, z: this.jugador.z, yaw: this.jugador.yaw,
+          estilo: { ...this.estiloAutoActual },
+        };
+      }
       this.vehiculo = 'a_pie';
       this.personajes.seleccionar('a_pie', {
         animarPop: false,
@@ -1730,7 +1883,7 @@ export class AplicacionCasanare {
     if (this.dom.filaVelocidad) {
       this.dom.filaVelocidad.hidden = false;
     }
-    this.dom.btnModo.textContent = 'Visor aéreo';
+    this.dom.btnModo.textContent = 'Vista aérea';
     this._actualizarControlesMovil();
     this._actualizarAtmosfera();
 
@@ -1780,27 +1933,24 @@ export class AplicacionCasanare {
 
     const cp = Math.cos(this.camExplorador.pitch);
     const sp = Math.sin(this.camExplorador.pitch);
-    const camX = this.jugador.x + Math.sin(this.camExplorador.yaw) * cp * dist;
-    const camZ = this.jugador.z + Math.cos(this.camExplorador.yaw) * cp * dist;
-    let camY = yBase + altObj + sp * dist;
-
-    const yTerrenoCam = this.mundo.alturaTerreno(camX, camZ);
-    camY = Math.max(camY, yTerrenoCam + 1.5);
-
-    // Si la cámara queda dentro o rozando un edificio, subirla por encima del techo (sin pegarla al personaje)
+    const dxc = Math.sin(this.camExplorador.yaw) * cp;
+    const dzc = Math.cos(this.camExplorador.yaw) * cp;
+    let d = dist;
+    // Acercar la cámara cuando un edificio se interpone
     if (this.vehiculo !== 'avioneta') {
-      const techoCam = this.mundo.techoSobrePunto(camX, camZ, 1.4);
-      const midX = this.jugador.x + (camX - this.jugador.x) * 0.72;
-      const midZ = this.jugador.z + (camZ - this.jugador.z) * 0.72;
-      const techoMid = this.mundo.techoSobrePunto(midX, midZ, 0.9);
-      const techoMax =
-        techoCam !== null && techoMid !== null
-          ? Math.max(techoCam, techoMid)
-          : techoCam ?? techoMid;
-      if (techoMax !== null && camY < techoMax + 2.8) {
-        camY = techoMax + 3.0;
+      for (let t = 1.5; t <= dist; t += 0.75) {
+        const techo = this.mundo.techoSobrePunto(this.jugador.x + dxc * t, this.jugador.z + dzc * t, 0.5);
+        if (techo !== null && yBase + altObj + sp * t < techo + 0.6) {
+          d = Math.max(2.2, t - 1.0);
+          break;
+        }
       }
     }
+    const camX = this.jugador.x + dxc * d;
+    const camZ = this.jugador.z + dzc * d;
+    let camY = yBase + altObj + sp * d;
+    const yTerrenoCam = this.mundo.alturaTerreno(camX, camZ);
+    camY = Math.max(camY, yTerrenoCam + 1.2);
 
     // Adelanto cinematográfico suave frente al vehículo en movimiento
     const factorVel = Math.min(1, Math.abs(this.jugador.velocidadActual) / 14);
@@ -1858,9 +2008,6 @@ export class AplicacionCasanare {
     if (this.dom.timonSvg) {
       const angTimon = THREE.MathUtils.clamp(dirVisual, -1, 1) * 115;
       this.dom.timonSvg.style.transform = `rotate(${angTimon.toFixed(1)}deg)`;
-    }
-    if (this.dom.timonConduccion) {
-      this.dom.timonConduccion.setAttribute('aria-valuenow', String(Math.round(dirVisual * 100)));
     }
     if (this.dom.btnPedalAcelerar) {
       this.dom.btnPedalAcelerar.classList.toggle('activo', Boolean(inp.acelerando));
@@ -2257,12 +2404,9 @@ export class AplicacionCasanare {
     if (!this.calidad.sombras) return;
     const foco = this._obtenerFoco();
     const d = this._dirSolDinamica || this.ambiente.dirSol;
-    this.luzSol.target.position.set(foco.x, 0, foco.z);
-    this.luzSol.position.set(
-      foco.x + d[0] * 380,
-      d[1] * 380,
-      foco.z + d[2] * 380
-    );
+    const y = this.mundo.alturaTerreno(foco.x, foco.z);
+    this.luzSol.target.position.set(foco.x, y, foco.z);
+    this.luzSol.position.set(foco.x + d[0] * 380, y + d[1] * 380, foco.z + d[2] * 380);
     this.luzSol.target.updateMatrixWorld();
   }
 
@@ -2287,9 +2431,11 @@ export class AplicacionCasanare {
       sufijoAlt = 'm suelo';
     }
 
-    this.dom.telCoords.textContent = formatearLatLon(geo.lat, geo.lon);
-    this.dom.telAltura.textContent = `${Math.round(altitud)} ${sufijoAlt}`;
-    this.dom.telCelda.textContent = `${celda.cx}, ${celda.cz}`;
+    if (!this.esMovil) {
+      this.dom.telCoords.textContent = formatearLatLon(geo.lat, geo.lon);
+      this.dom.telAltura.textContent = `${Math.round(altitud)} ${sufijoAlt}`;
+      this.dom.telCelda.textContent = `${celda.cx}, ${celda.cz}`;
+    }
 
     this.camara.getWorldDirection(this._vDir);
     const angulo = Math.atan2(this._vDir.x, -this._vDir.z);
@@ -2319,7 +2465,8 @@ export class AplicacionCasanare {
       foco.z,
       angulo,
       this.modo === 'aereo',
-      this.trafico?.vehiculos || null
+      this.trafico?.vehiculos || null,
+      this.vehiculoEstacionado
     );
   }
 
@@ -2354,7 +2501,7 @@ export class AplicacionCasanare {
     this.camara.aspect = w / h;
     this.camara.updateProjectionMatrix();
     this.renderizador.setSize(w, h);
-    this._aplicarCalidadAlRender();
+    if (this.post) this.post.redimensionar(w, h);
   }
 
   _bucle() {
@@ -2369,6 +2516,9 @@ export class AplicacionCasanare {
       this.cielo.uniforms.uTiempo.value = this._tiempoTotal;
       this.cielo.mesh.position.copy(this.camara.position);
     }
+
+    // Sin renderizar detrás de la portada ni con el menú abierto
+    if (this.modo === 'portada' || !this.dom.menuJuego.hidden) return;
 
     // Ciclo automático Día / Noche si está activo
     this._actualizarCicloDiaNoche(dt);
@@ -2429,20 +2579,23 @@ export class AplicacionCasanare {
       this._actualizarIluminacionFaroles(foco, dt);
       this.mundo.actualizarEtiquetas(
         this.camara,
-        this.modo === 'aereo' || this.vehiculo === 'avioneta'
+        this.modo === 'aereo' || this.vehiculo === 'avioneta',
+        this._forzarLod
       );
+      this._forzarLod = false;
       this._actualizarTelemetria();
     }
 
-    if (this.post && this.post.activo) {
-      this.post.renderizar(dt);
-    } else {
-      this.renderizador.render(this.escena, this.camara);
+    if (this.renderizador.shadowMap.enabled) {
+      this._cuadroSombra = ((this._cuadroSombra || 0) + 1) % 2;
+      this.renderizador.shadowMap.autoUpdate = this.calidad.id === 'alto';
+      if (this._cuadroSombra === 0) this.renderizador.shadowMap.needsUpdate = true;
     }
+    this.post.renderizar(dt);
 
     // Telemetría real de rendimiento y Resolución Dinámica Adaptable (DRS)
     if (this.monitorRendimiento && this.monitorRendimiento.registrarCuadro(dtReal, ahoraMs)) {
-      const elRend = this._elTelRend || (this._elTelRend = document.getElementById('tel-rendimiento'));
+      const elRend = this.dom.telRendimiento;
       if (elRend) {
         const m = this.obtenerMetricasRendimiento();
         const memTxt = m.jsHeapMB !== null ? ` · JS ${m.jsHeapMB} MB` : '';
@@ -2469,7 +2622,7 @@ export class AplicacionCasanare {
     this._cancelarAnimacionPuerta();
     this._limpiarNpcsExpulsados();
     if (this._onDesbloquearAudio) {
-      window.removeEventListener('pointerdown', this._onDesbloquearAudio);
+      window.removeEventListener('pointerdown', this._onDesbloquearAudio, { capture: true });
       window.removeEventListener('keydown', this._onDesbloquearAudio);
     }
     if (this.sonido) this.sonido.disponer();
@@ -2495,7 +2648,6 @@ export class AplicacionCasanare {
     }
     if (this.renderizador) this.renderizador.dispose();
     disponerBancoTexturas(this.texturas);
-    if (this.gradienteToon) this.gradienteToon.dispose();
   }
 }
 

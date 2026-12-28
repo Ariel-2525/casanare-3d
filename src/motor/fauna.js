@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 import { centroideAnillo, limitesAnillo, puntoEnAnillo } from './proyeccion.js';
-import { aplicarShaderPersonaje, subdividirOrganico } from './efectos.js';
+import { aplicarShaderPersonaje } from './efectos.js';
+import { fusionarJerarquia } from './fusion.js';
 import {
   cargarPlantillaModelo,
   instanciarModeloAnimado,
@@ -66,13 +67,13 @@ function crearCapibaraArticulado(colorPelaje, texPelaje, envMap, sombras) {
   raiz.add(cuerpoGrupo);
 
   // Tronco barrilado suavizado con LoopSubdivision
-  const geoTronco = subdividirOrganico(new THREE.SphereGeometry(0.31, 12, 10), 1);
+  const geoTronco = new THREE.SphereGeometry(0.31, 8, 6);
   const tronco = new THREE.Mesh(geoTronco, mPelaje);
   tronco.scale.set(0.92, 0.86, 1.38);
   tronco.position.set(0, 0.0, 0.08);
   cuerpoGrupo.add(tronco);
 
-  const pecho = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), mPelaje);
+  const pecho = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), mPelaje);
   pecho.scale.set(0.96, 0.94, 1.05);
   pecho.position.set(0, 0.04, -0.20);
   cuerpoGrupo.add(pecho);
@@ -82,33 +83,31 @@ function crearCapibaraArticulado(colorPelaje, texPelaje, envMap, sombras) {
   cuelloGrupo.position.set(0, 0.11, -0.32);
   cuerpoGrupo.add(cuelloGrupo);
 
-  const craneo = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14), mPelaje);
+  const craneo = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), mPelaje);
   craneo.scale.set(0.90, 0.88, 1.15);
   craneo.position.set(0, 0.04, -0.05);
-  const hocico = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.14, 8, 14), mPelaje);
+  const hocico = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.14, 2, 6), mPelaje);
   hocico.rotation.x = Math.PI * 0.5;
   hocico.scale.set(1.06, 0.96, 0.94);
   hocico.position.set(0, 0.01, -0.19);
-  const nariz = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 10), mOscuro);
+  const nariz = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 6), mOscuro);
   nariz.scale.set(1.16, 0.76, 0.42);
   nariz.position.set(0, 0.0, -0.295);
   cuelloGrupo.add(craneo, hocico, nariz);
 
-  const orejas = [];
   for (const s of [-1, 1]) {
-    const ojo = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), mOjo);
+    const ojo = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), mOjo);
     ojo.position.set(s * 0.114, 0.095, -0.14);
-    const oreja = new THREE.Mesh(new THREE.SphereGeometry(0.046, 10, 8), mPelaje);
+    const oreja = new THREE.Mesh(new THREE.SphereGeometry(0.046, 8, 6), mPelaje);
     oreja.scale.set(0.75, 1.08, 0.85);
     oreja.position.set(s * 0.105, 0.185, -0.02);
     cuelloGrupo.add(ojo, oreja);
-    orejas.push(oreja);
   }
 
   // 4 patas articuladas en 2 segmentos reales (muslo/hombro + rodilla/tobillo flexible + pezuña)
-  const geoSup = new THREE.CapsuleGeometry(0.066, 0.14, 6, 12);
-  const geoInf = new THREE.CapsuleGeometry(0.050, 0.14, 6, 12);
-  const geoPezuna = new THREE.CylinderGeometry(0.048, 0.056, 0.055, 10);
+  const geoSup = new THREE.CapsuleGeometry(0.066, 0.14, 2, 6);
+  const geoInf = new THREE.CapsuleGeometry(0.050, 0.14, 2, 6);
+  const geoPezuna = new THREE.CylinderGeometry(0.048, 0.056, 0.055, 6);
 
   const patas = [];
   const anclas = [
@@ -145,6 +144,14 @@ function crearCapibaraArticulado(colorPelaje, texPelaje, envMap, sombras) {
       o.receiveShadow = Boolean(sombras);
     }
   });
+  const mFusion = aplicarShaderPersonaje(
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.02, envMap, envMapIntensity: 0.42 }),
+    { fuerzaRim: 1.1, fuerzaWrap: 1.1, tinteSubsurface: 0xffe4c4 }
+  );
+  fusionarJerarquia(raiz, mFusion);
+  mPelaje.dispose();
+  mOscuro.dispose();
+  mOjo.dispose();
 
   return {
     raiz,
@@ -172,16 +179,10 @@ function crearCapibaraArticulado(colorPelaje, texPelaje, envMap, sombras) {
       cuelloGrupo.rotation.x = -(0.52 * pastar + masticar) + s * 0.04 * movSuave;
       cuelloGrupo.rotation.y = Math.sin(tiempo * 0.75 + semilla) * 0.24 * pastar - s * 0.06 * movSuave;
 
-      // Movimiento vivo de las orejitas
-      const ticOreja = Math.pow(Math.max(0, Math.sin(tiempo * 2.4 + semilla * 3)), 8) * 0.28;
-      orejas[0].rotation.z = ticOreja;
-      orejas[1].rotation.z = -ticOreja;
     },
     establecerEntorno(env) {
-      for (const m of [mPelaje, mOscuro, mOjo]) {
-        m.envMap = env;
-        m.needsUpdate = true;
-      }
+      mFusion.envMap = env;
+      mFusion.needsUpdate = true;
     },
     establecerSombras(activas) {
       raiz.traverse((o) => {
@@ -195,9 +196,7 @@ function crearCapibaraArticulado(colorPelaje, texPelaje, envMap, sombras) {
       raiz.traverse((o) => {
         if (o.isMesh && o.geometry) o.geometry.dispose();
       });
-      mPelaje.dispose();
-      mOscuro.dispose();
-      mOjo.dispose();
+      mFusion.dispose();
     },
   };
 }
@@ -240,10 +239,7 @@ export class SistemaFauna {
   }
 
   _calcularObjetivo(calidad) {
-    if (!calidad) return 24;
-    if (calidad.id === 'alto') return 32;
-    if (calidad.id === 'medio') return 24;
-    return 16;
+    return calidad?.maxFauna ?? 12;
   }
 
   establecerEntorno(envMap) {
@@ -289,6 +285,7 @@ export class SistemaFauna {
     this._versionRed = -1;
     this._centroCx = null;
     this._centroCz = null;
+    this._cooldownRed = 0;
   }
 
   _reconstruirHabitats(focoX, focoZ) {
@@ -301,8 +298,8 @@ export class SistemaFauna {
     this._centroCz = cz;
     this._versionRed = this.mundo.versionCeldas;
 
-    for (let dx = -2; dx <= 2; dx++) {
-      for (let dz = -2; dz <= 2; dz++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
         const celda = this.mundo.celdas.get(`${cx + dx}_${cz + dz}`);
         if (!celda) continue;
 
@@ -535,10 +532,11 @@ export class SistemaFauna {
       }
     }
 
-    if (dist2 < 55 * 55) {
-      a.instancia.actualizar(dt);
-    } else if ((this._cuadro & 1) === 0) {
-      a.instancia.actualizar(dt * 2);
+    const paso = dist2 < 30 * 30 ? 1 : dist2 < 70 * 70 ? 2 : 4;
+    a._acumAnim = (a._acumAnim || 0) + dt;
+    if ((this._cuadro + Math.floor(a.semilla)) % paso === 0) {
+      a.instancia.actualizar(a._acumAnim);
+      a._acumAnim = 0;
     }
   }
 
@@ -564,13 +562,17 @@ export class SistemaFauna {
 
     if ((this._versionRed !== this.mundo.versionCeldas || cambioCelda) && this._cooldownRed <= 0) {
       this._reconstruirHabitats(focoX, focoZ);
-      this._cooldownRed = 0.75;
+      this._cooldownRed = 1.2;
     }
 
     let creados = 0;
-    while (this.animales.length < this.objetivoTotal && creados < 5) {
+    this._esperaCrear = (this._esperaCrear || 0) - dt;
+    while (this._esperaCrear <= 0 && this.animales.length < this.objetivoTotal && creados < 2) {
       const a = this._crearAnimal(focoX, focoZ);
-      if (!a) break;
+      if (!a) {
+        this._esperaCrear = 0.25;
+        break;
+      }
       this.animales.push(a);
       creados++;
     }
@@ -618,6 +620,7 @@ export class SistemaFauna {
           }
           a.s += velActual * a.dir * dt;
           if (a.s <= 0.5 || a.s >= a.tramo.largo - 0.5) {
+            a.s = THREE.MathUtils.clamp(a.s, 0.5, a.tramo.largo - 0.5);
             a.dir = -a.dir;
             a.pausa = a.corriendoActivo ? 0.35 + this._rand() * 0.6 : 1.1 + this._rand() * 1.8;
           }
@@ -625,10 +628,8 @@ export class SistemaFauna {
           const nz = a.tramo.z0 + a.tramo.uz * a.s;
           a.x = THREE.MathUtils.lerp(a.x, nx, Math.min(1, dt * 9));
           a.z = THREE.MathUtils.lerp(a.z, nz, Math.min(1, dt * 9));
-          if (a._yObj === undefined || ((i + this._cuadro) % 3 === 0)) {
-            a._yObj = this.mundo.alturaSuperficie
-              ? this.mundo.alturaSuperficie(a.x, a.z, true)
-              : this.mundo.alturaTerreno(a.x, a.z) + a.yOff;
+          if (a._yObj === undefined || ((i + this._cuadro) % 4 === 0)) {
+            a._yObj = this.mundo.alturaSuperficie(a.x, a.z, true);
             if (a._yInit !== true) {
               a.y = a._yObj;
               a._yInit = true;
@@ -671,10 +672,8 @@ export class SistemaFauna {
               a.metaX = nuevo.x;
               a.metaZ = nuevo.z;
             }
-            if (a._yObj === undefined || ((i + this._cuadro) % 3 === 0)) {
-              a._yObj = this.mundo.alturaSuperficie
-                ? this.mundo.alturaSuperficie(a.x, a.z, true)
-                : this.mundo.alturaTerreno(a.x, a.z) + a.yOff;
+            if (a._yObj === undefined || ((i + this._cuadro) % 4 === 0)) {
+              a._yObj = this.mundo.alturaSuperficie(a.x, a.z, true);
               if (a._yInit !== true) {
                 a.y = a._yObj;
                 a._yInit = true;
