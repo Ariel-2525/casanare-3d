@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { INTERCAMBIADOR, obtenerIntercambiador } from './intercambiador.js';
 import { CacheCeldas } from './carga.js';
 import { limiteCacheCeldas } from './calidad.js';
 import { IndiceSuperficie, RejillaEspacial } from './superficie.js';
@@ -678,7 +679,23 @@ export class Mundo3D {
    * pasos cebra, plazas, parques y andenes), garantizando que autos, bicicletas,
    * peatones y fauna jamás se hundan ni floten sobre ninguna capa.
    */
-  alturaSuperficie(x, z, incluirAceras = true) {
+  /** Intercambiador con dos niveles si (x, z) cae en su recinto. */
+  pasoElevado(x, z) {
+    if (x < 840 || x >= 1240 || z < -1730 || z >= -1330 || this.manifest?.id !== INTERCAMBIADOR.ciudad) return null;
+    return obtenerIntercambiador();
+  }
+
+  /**
+   * Con `yRef` se elige el nivel más cercano a la altura que traía un actor
+   * donde el puente se superpone a la vía inferior.
+   */
+  alturaSuperficie(x, z, incluirAceras = true, yRef = undefined) {
+    const base = this._alturaSuelo(x, z, incluirAceras);
+    const paso = this.pasoElevado(x, z);
+    return paso ? paso.nivel(x, z, base, yRef) : base;
+  }
+
+  _alturaSuelo(x, z, incluirAceras = true) {
     const yBase = this.alturaTerreno(x, z);
     const respaldo = yBase + 0.1;
     if (!this.manifest || !this.proyeccion || this.celdas.size === 0) return respaldo;

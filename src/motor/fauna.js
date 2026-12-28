@@ -1,3 +1,4 @@
+import { esViaElevada } from './intercambiador.js';
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 import { FaunaRiberena } from './faunaRiberena.js';
@@ -324,6 +325,7 @@ export class SistemaFauna {
           if (tipo !== 'primaria' && tipo !== 'secundaria' && tipo !== 'terciaria' && tipo !== 'residencial') {
             continue;
           }
+          if (celda.intercambiador && esViaElevada(pts)) continue;
           const despl = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 1.05;
           for (let i = 0; i < pts.length - 1; i++) {
             const ax = pts[i][0], az = pts[i][1];
@@ -636,7 +638,7 @@ export class SistemaFauna {
           a.x = THREE.MathUtils.lerp(a.x, nx, Math.min(1, dt * 9));
           a.z = THREE.MathUtils.lerp(a.z, nz, Math.min(1, dt * 9));
           if (a._yObj === undefined || ((i + this._cuadro) % 4 === 0)) {
-            a._yObj = this.mundo.alturaSuperficie(a.x, a.z, true);
+            a._yObj = this.mundo.alturaSuperficie(a.x, a.z, true, a._yInit ? a.y : undefined);
             if (a._yInit !== true) {
               a.y = a._yObj;
               a._yInit = true;
@@ -680,7 +682,7 @@ export class SistemaFauna {
               a.metaZ = nuevo.z;
             }
             if (a._yObj === undefined || ((i + this._cuadro) % 4 === 0)) {
-              a._yObj = this.mundo.alturaSuperficie(a.x, a.z, true);
+              a._yObj = this.mundo.alturaSuperficie(a.x, a.z, true, a._yInit ? a.y : undefined);
               if (a._yInit !== true) {
                 a.y = a._yObj;
                 a._yInit = true;

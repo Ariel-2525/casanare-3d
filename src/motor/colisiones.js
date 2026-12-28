@@ -218,6 +218,7 @@ function contacto(f, x, z, r) {
 
 function mismaAltura(f, y) {
   if (y === undefined || f.t === EDIFICIO) return true;
+  if (f.y1 !== undefined) return y > f.y0 && y < f.y1;
   return y > f.y - 2.5 && y < f.y + 2.2;
 }
 
@@ -258,6 +259,13 @@ export class Colisiones {
     for (const q of celda.skatepark?.choques || []) {
       const f = nuevaForma();
       f.clave = q.clave;
+      poner(q.r !== undefined ? fijarCirculo(f, q.x, q.y, q.z, q.r) : fijarCaja(f, q.x, q.y, q.z, q.hx, q.hz, q.yaw));
+    }
+    for (const q of celda.intercambiador?.choques || []) {
+      const f = nuevaForma();
+      f.clave = q.clave;
+      f.y0 = q.y0;
+      f.y1 = q.y1;
       poner(q.r !== undefined ? fijarCirculo(f, q.x, q.y, q.z, q.r) : fijarCaja(f, q.x, q.y, q.z, q.hx, q.hz, q.yaw));
     }
     const tabla = this._formasMobiliario();

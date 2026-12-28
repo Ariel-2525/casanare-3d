@@ -827,7 +827,7 @@ export function crearNpcExpulsado(escena, x, y, z, yawAuto, envMap = null) {
         grupo.position.x += vx * dt;
         grupo.position.z += vz * dt;
         if (alturaSuperficieFn) {
-          grupo.position.y = alturaSuperficieFn(grupo.position.x, grupo.position.z);
+          grupo.position.y = alturaSuperficieFn(grupo.position.x, grupo.position.z, grupo.position.y);
         }
       }
       if (instancia) {

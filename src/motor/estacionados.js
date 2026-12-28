@@ -1,3 +1,4 @@
+import { enZonaIntercambiador, INTERCAMBIADOR } from './intercambiador.js';
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 import { construirSegmentosViales } from './redVial.js';
@@ -127,6 +128,7 @@ export class SistemaEstacionados {
         const x = s.ax + ux * d - uz * off * lado;
         const z = s.az + uz * d + ux * off * lado;
         if (this.mundo.puntoDentroDeEdificio(x, z, 1.2)) continue;
+        if (this.mundo.manifest?.id === INTERCAMBIADOR.ciudad && enZonaIntercambiador(x, z)) continue;
         candidatos.push({
           x,
           z,

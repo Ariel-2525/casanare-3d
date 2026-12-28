@@ -18,6 +18,7 @@ import {
 import { crearSpriteEtiqueta, liberarSpriteEtiqueta } from './texturas.js';
 import { IndiceSuperficie } from './superficie.js';
 import { azarEn, crearGeometriasMoriche, elegirMoriches } from './naturaleza.js';
+import { anilloEnZona, enZonaIntercambiador, esCeldaIntercambiador, esViaElevada, obtenerIntercambiador } from './intercambiador.js';
 import { obtenerSkatepark, crearMaterialSkatepark, crearMaterialGrafiti, prepararGrafiti, dentroDeSkatepark, esCeldaSkatepark } from './skatepark.js';
 
 export const ANCHO_VIA_3D = {
@@ -4203,7 +4204,10 @@ export function construirCelda3D(
   const exclusionesConcha = [];
 
   // Cada cruce queda en un solo plano: todas las vías que llegan comparten la misma altura
-  const { cruces, alturaVia } = nivelarCruces(datos, alturaFn);
+  const enIntercambiador = esCeldaIntercambiador(manifest, datos);
+  const datosNiveles = enIntercambiador ? { ...datos, v: (datos.v || []).filter((v) => !esViaElevada(v[2])) } : datos;
+  const cebras = enIntercambiador ? (datos.x || []).filter(([px, pz]) => !enZonaIntercambiador(px, pz)) : datos.x || [];
+  const { cruces, alturaVia } = nivelarCruces(datosNiveles, alturaFn);
   const N = NIVELES_URBANOS;
   const Y_VIA = N.calzada;
   const Y_CEBRA = N.calzada + 0.03;
@@ -4216,7 +4220,9 @@ export function construirCelda3D(
   const opVia = { terreno: alturaFn };
   for (const [tipo, , pts] of datos.v || []) {
     const ancho = ANCHO_VIA_3D[tipo] || 6.2;
-    if (tipo === 'primaria' || tipo === 'secundaria' || tipo === 'terciaria') {
+    if (enIntercambiador && esViaElevada(pts)) {
+      // El paso elevado dibuja su propia calzada.
+    } else if (tipo === 'primaria' || tipo === 'secundaria' || tipo === 'terciaria') {
       agregarCintaVia(accViaPrincipal, accViaJunta, pts, ancho, alturaVia, Y_VIA, opVia);
     } else if (tipo !== 'peatonal') {
       agregarCintaVia(accViaLocal, accViaJunta, pts, ancho, alturaVia, Y_VIA - 0.006, opVia);
@@ -4242,6 +4248,7 @@ export function construirCelda3D(
     accAgua.norm[k] = gx / l; accAgua.norm[k + 1] = 1 / l; accAgua.norm[k + 2] = gz / l;
   }
   for (const anillo of datos.m || []) {
+    if (enIntercambiador && anilloEnZona(anillo)) continue;
     agregarPoligonoPlano(accManzana, anillo, alturaFn, 0.05, 0.11, 14);
   }
   const corteArea = {
@@ -4415,13 +4422,19 @@ export function construirCelda3D(
   }
 
   // Pasos peatonales (cebras colombianas) bien demarcados en intersecciones urbanas
-  for (const item of datos.x || []) {
+  if (enIntercambiador) {
+    for (const anillo of datos.m || []) {
+      if (anilloEnZona(anillo)) agregarCapaElevada(accVerde, accSardinel, anillo, alturaVia, marcar(anillo, N.acera), 0.042, 13, { corte: corteAcera, solapa: true });
+    }
+  }
+  for (const item of cebras) {
     const [px, pz, ang, anchoV] = item;
     agregarPasoCebra(accPasoCebra, px, pz, ang, anchoV, alturaVia, Y_CEBRA, cruces);
   }
 
   // Andenes continuos sobre la calzada con sardinel de concreto y corona biselada
   for (const anillo of datos.k || []) {
+    if (enIntercambiador && anilloEnZona(anillo)) continue;
     agregarCapaElevada(accAcera, accSardinel, anillo, alturaVia, marcar(anillo, N.acera), 0.21, 11, { corte: corteAcera, corona: 0.14 });
   }
 
@@ -4539,6 +4552,24 @@ export function construirCelda3D(
     grafiti.renderOrder = malla.renderOrder + 1;
     grafiti.userData.omitirLejos = true;
     capas.push(grafiti);
+  }
+
+  let intercambiador = null;
+  if (enIntercambiador && materiales.skatepark) {
+    const c = obtenerIntercambiador().celdas.get(`${datos.cx}_${datos.cz}`);
+    if (c) {
+      intercambiador = { choques: c.choques, faroles: c.faroles, luces: c.luces, mallas: [] };
+      for (const [geo, mat, sombra] of [[c.pasto, materiales.verde, false], [c.asfalto, materiales.viaJunta, false], [c.obra, materiales.skatepark, true]]) {
+        if (!geo) continue;
+        const malla = new THREE.Mesh(geo.clone(), mat);
+        malla.name = 'intercambiador';
+        malla.receiveShadow = Boolean(calidad.sombras);
+        malla.castShadow = sombra && Boolean(calidad.sombras) && !calidad.esMovil && !calidad.altoMovil;
+        malla.renderOrder = mat.userData.orden ?? 0;
+        capas.push(malla);
+        intercambiador.mallas.push(malla);
+      }
+    }
   }
 
   // Preprocesar huellas de edificios de la celda para detectar muros medianeros colindantes
@@ -5330,7 +5361,7 @@ export function construirCelda3D(
     // Semáforos en ambos ejes de cada cruce principal y señales PARE / Giro en el resto
     const maxCrucesSem = densUrb > 0.6 ? 6 : 4;
     const maxSenales = densUrb > 0.6 ? 34 : 20;
-    const cruces = agruparCruces(datos.x || []);
+    const cruces = agruparCruces(cebras);
     let crucesSem = 0;
     const colocar = (item, lado, retroceso) => {
       const [px, pz, ang, anchoV] = item;
@@ -6029,25 +6060,29 @@ export function construirCelda3D(
       }
     }
 
-    if (skatepark) {
+    if (skatepark || intercambiador) {
+      const ocupado = skatepark
+        ? (px, pz) => dentroDeSkatepark(px, pz, 3) || skatepark.puestos.some((q) => Math.hypot(q.x - px, q.z - pz) < 4)
+        : enZonaIntercambiador;
+      const corte = skatepark ? (px, pz) => dentroDeSkatepark(px, pz, 2) : enZonaIntercambiador;
       for (const lista of [
         posFarolas, posBancas, posSillas, posInfantiles, posCanecas, posBebederos, posArbustos, posJardineras, posCarretas, posArboles, posPalmas, posAlcorques, posDomicilios, posSemaforosNS, posSemaforosEO, posSemaforosTodos, posSenalPare, posSenalNoParquear, posSenalGiroIzq, posSenalGiroDer, posSenalesTodas, posParaderos, posTerrazas, posTotems, posHidrantes, posParasolesCasa, posParasolesComercio, posAntejardines, posAcopiosBasura, posVallasTodas, ...posVallas, posEquiposTecho, posArcosMicro, posArosBalon, posConchas, posGradasCancha, posPostesCancha, semaforosMeta, farolesMeta,
       ]) {
         let n = 0;
         for (const p of lista) {
           const px = p.sx ?? p.x, pz = p.sz ?? p.z;
-          if (dentroDeSkatepark(px, pz, 3) || skatepark.puestos.some((q) => Math.hypot(q.x - px, q.z - pz) < 4)) continue;
+          if (ocupado(px, pz)) continue;
           lista[n++] = p;
         }
         lista.length = n;
       }
       let nc = 0;
       for (let i = 0; i < posCables.length; i += 6) {
-        if (dentroDeSkatepark(posCables[i], posCables[i + 2], 2) || dentroDeSkatepark(posCables[i + 3], posCables[i + 5], 2)) continue;
+        if (corte(posCables[i], posCables[i + 2]) || corte(posCables[i + 3], posCables[i + 5])) continue;
         for (let k = 0; k < 6; k++) posCables[nc++] = posCables[i + k];
       }
       posCables.length = nc;
-      for (const p of skatepark.palmas) if (!sobreEdificio(p.x, p.z, 2) && !muyCercaDeCalzada(p.x, p.z, 1.5)) posPalmas.push(p);
+      for (const p of skatepark?.palmas || []) if (!sobreEdificio(p.x, p.z, 2) && !muyCercaDeCalzada(p.x, p.z, 1.5)) posPalmas.push(p);
     }
 
     // Andenes de estación: las estaciones de reparto y los paraderos tienen su propio nivel.
@@ -6125,8 +6160,11 @@ export function construirCelda3D(
 
     // Alumbrado público en todas las cuadras: postes, luminarias, halos cálidos nocturnos en el suelo y tendido aéreo de cables
     montarInstanciado(grupoDetalle, geoFlora.posteFarola, materiales.posteMetal, posFarolas, calidad.sombras, false);
-    montarInstanciado(grupoDetalle, geoFlora.cabezaFarola, materiales.luminaria, posFarolas, false, false);
-    montarInstanciado(grupoDetalle, geoFlora.haloFarola, materiales.luzFarolaSuelo, posFarolas, false, false);
+    const luces = intercambiador ? posFarolas.concat(intercambiador.luces) : posFarolas;
+    const halos = intercambiador ? posFarolas.concat(intercambiador.luces.map((l) => ({ ...l, y: l.suelo }))) : posFarolas;
+    if (intercambiador) farolesMeta.push(...intercambiador.faroles);
+    montarInstanciado(grupoDetalle, geoFlora.cabezaFarola, materiales.luminaria, luces, false, false);
+    montarInstanciado(grupoDetalle, geoFlora.haloFarola, materiales.luzFarolaSuelo, halos, false, false);
     if (posCables.length >= 6) {
       const geoCables = new THREE.BufferGeometry();
       geoCables.setAttribute('position', new THREE.Float32BufferAttribute(posCables, 3));
@@ -6219,6 +6257,7 @@ export function construirCelda3D(
     domicilios: domiciliosCelda,
     moriches: morichesCelda,
     skatepark,
+    intercambiador,
     etiquetas,
     exclusionesCancha: exclusionesConcha,
   };

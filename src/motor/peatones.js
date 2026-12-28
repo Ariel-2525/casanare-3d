@@ -320,6 +320,7 @@ export class SistemaPeatones {
     const vistos = new Set();
     const snap = 2.2;
     const nodo = (x, z) => `${Math.round(x / snap)}_${Math.round(z / snap)}`;
+    let pasoActual = null, viaActual = null;
     const registrarTramo = (x0, z0, x1, z1, yOff, esParque = false, na = nodo(x0, z0), nb = nodo(x1, z1)) => {
       const largo = Math.hypot(x1 - x0, z1 - z0);
       if (largo < 1.0 || na === nb) return;
@@ -332,6 +333,7 @@ export class SistemaPeatones {
       const ida = { nodoIni: na, nodoFin: nb, x0, z0, x1, z1, ux, uz, largo, yOff, esParque };
       const vuelta = { nodoIni: nb, nodoFin: na, x0: x1, z0: z1, x1: x0, z1: z0, ux: -ux, uz: -uz, largo, yOff, esParque };
       for (const t of [ida, vuelta]) {
+        if (pasoActual) { t.paso = pasoActual; t.via = viaActual; }
         this.tramos.push(t);
         let sal = this.salidasNodo.get(t.nodoIni);
         if (!sal) this.salidasNodo.set(t.nodoIni, (sal = []));
@@ -357,12 +359,15 @@ export class SistemaPeatones {
       const despl = (ANCHO_VIA_3D[sg.tipo] || 6.2) * 0.5 + 0.92;
       const ux = (sg.bx - sg.ax) / sg.largo, uz = (sg.bz - sg.az) / sg.largo;
       const nx = -uz * despl, nz = ux * despl;
+      pasoActual = this.mundo.pasoElevado?.((sg.ax + sg.bx) / 2, (sg.az + sg.bz) / 2) || null;
+      viaActual = pasoActual ? pasoActual.viaDe(sg.ax, sg.az, sg.bx, sg.bz) : null;
       for (const lado of [1, -1]) {
         registrarTramo(
           sg.ax + nx * lado, sg.az + nz * lado, sg.bx + nx * lado, sg.bz + nz * lado,
           0.41, false, `${sg.na}:${lado}`, `${sg.nb}:${lado}`
         );
       }
+      pasoActual = viaActual = null;
     }
 
     const puertas = [];
@@ -624,7 +629,7 @@ export class SistemaPeatones {
             : 1.25 + this._rand() * 0.42;
 
       const yaw = Math.atan2(-tramo.ux, -tramo.uz);
-      const y = this.mundo.alturaSuperficie(x, z, true);
+      const y = this._cotaPeaton(tramo, x, z);
       instancia.raiz.position.set(x, y, z);
       instancia.raiz.rotation.y = yaw;
 
@@ -737,6 +742,13 @@ export class SistemaPeatones {
     }
     p.x = nx; p.z = nz;
     return false;
+  }
+
+  _cotaPeaton(tramo, x, z, yRef) {
+    const paso = tramo?.paso || this.mundo.pasoElevado?.(x, z);
+    if (!paso || !this.mundo._alturaSuelo) return this.mundo.alturaSuperficie(x, z, true);
+    if (tramo?.paso) return paso.nivelCarril(x, z, this.mundo._alturaSuelo(x, z, true), tramo.via);
+    return this.mundo.alturaSuperficie(x, z, true, yRef);
   }
 
   _salirTiendaLibre(p) {
@@ -1061,7 +1073,7 @@ export class SistemaPeatones {
         }
       }
       if (p._yObj === undefined || ((i + this._cuadro) % 4 === 0 && (p.velSuave > 0.05 || p.x !== antesX))) {
-        p._yObj = this.mundo.alturaSuperficie(p.x, p.z, true);
+        p._yObj = this._cotaPeaton(p.tramo, p.x, p.z, p.y);
         if (p._yInit !== true) {
           p.y = p._yObj;
           p._yInit = true;

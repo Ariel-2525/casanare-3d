@@ -880,6 +880,11 @@ export class SistemaTrafico {
         x0: bx - rx, z0: bz - rz, x1: ax - rx, z1: az - rz,
         ux: -ux, uz: -uz, largo, velMax: velBase, ancho, tipo: s.tipo,
       };
+      const paso = this.mundo.pasoElevado?.((ax + bx) / 2, (az + bz) / 2);
+      if (paso) {
+        cIda.paso = cVuelta.paso = paso;
+        cIda.via = cVuelta.via = paso.viaDe(ax, az, bx, bz);
+      }
       for (const c of [cIda, cVuelta]) {
         this.carriles.push(c);
         porClave.set(`${c.nodoIni}>${c.nodoFin}`, c);
@@ -1025,7 +1030,7 @@ export class SistemaTrafico {
 
       const color = paleta[Math.floor(this._rand() * paleta.length)];
       const yaw = Math.atan2(-carril.ux, -carril.uz);
-      const y = this.mundo.alturaSuperficie(x, z, false);
+      const y = this.cotaCarril(carril, x, z);
       const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo >= 5 && tipo <= 11 ? 0.76 : tipo === 4 ? 0.86 : 1.0;
 
       return {
@@ -1044,6 +1049,12 @@ export class SistemaTrafico {
       };
     }
     return null;
+  }
+
+  cotaCarril(carril, x, z) {
+    const paso = carril.paso || this.mundo.pasoElevado?.(x, z);
+    if (!paso) return this.mundo.alturaSuperficie(x, z, false);
+    return paso.nivelCarril(x, z, this.mundo._alturaSuelo(x, z, false), carril.via);
   }
 
   _describirVehiculo(v) {
@@ -1074,12 +1085,14 @@ export class SistemaTrafico {
     return { nombre: 'Furgón Urbano', perfil: 'furgon', velMax: 18.0, esTaxi: false };
   }
 
-  buscarVehiculoCercano(x, z, radioMax = 7.5) {
+  buscarVehiculoCercano(x, z, radioMax = 7.5, y = null) {
     let mejor = null;
     let mejorD2 = radioMax * radioMax;
     let mejorIdx = -1;
+    const capas = y !== null && Boolean(this.mundo.pasoElevado?.(x, z));
     for (let i = 0; i < this.vehiculos.length; i++) {
       const v = this.vehiculos[i];
+      if (capas && Math.abs(v.y - y) > 3) continue;
       const d2 = (v.x - x) ** 2 + (v.z - z) ** 2;
       if (d2 < mejorD2) {
         mejorD2 = d2;
@@ -1102,18 +1115,20 @@ export class SistemaTrafico {
     };
   }
 
-  extraerVehiculoCercano(x, z, radioMax = 7.5) {
-    const info = this.buscarVehiculoCercano(x, z, radioMax);
+  extraerVehiculoCercano(x, z, radioMax = 7.5, y = null) {
+    const info = this.buscarVehiculoCercano(x, z, radioMax, y);
     if (!info || info.indice < 0) return null;
     this.vehiculos.splice(info.indice, 1);
     return info;
   }
 
-  resolverColisionJugador(x, z, radioJugador = 0.85) {
+  resolverColisionJugador(x, z, radioJugador = 0.85, y = null) {
     let rx = x;
     let rz = z;
+    const capas = y !== null && Boolean(this.mundo.pasoElevado?.(x, z));
     for (let i = 0; i < this.vehiculos.length; i++) {
       const v = this.vehiculos[i];
+      if (capas && Math.abs(v.y - y) > 3) continue;
       const rMin = radioJugador + v.radio * 0.78;
       const dx = rx - v.x;
       const dz = rz - v.z;
@@ -1214,6 +1229,7 @@ export class SistemaTrafico {
         const dz = o.z - v.z;
         const d2 = dx * dx + dz * dz;
         if (d2 > 14 * 14) continue;
+        if (v.carril.paso && Math.abs(o.y - v.y) > 3) continue;
         const avance = dx * fx + dz * fz;
         if (avance <= 0.5) continue;
         const lat = Math.abs(-dx * fz + dz * fx);
@@ -1230,7 +1246,7 @@ export class SistemaTrafico {
         const dxJ = jugador.x - v.x;
         const dzJ = jugador.z - v.z;
         const dJ2 = dxJ * dxJ + dzJ * dzJ;
-        if (dJ2 < 15 * 15) {
+        if (dJ2 < 15 * 15 && !(v.carril.paso && Math.abs(jugador.y - v.y) > 3)) {
           const avJ = dxJ * fx + dzJ * fz;
           const latJ = Math.abs(-dxJ * fz + dzJ * fx);
           if (avJ > 0.4 && latJ < 2.85) {
@@ -1278,9 +1294,9 @@ export class SistemaTrafico {
 
       // Planimetría exacta sobre la calzada renderizada (refresco escalonado cada 3 cuadros por vehículo)
       if (v._yObj === undefined || ((i + this._cuadroTrafico) % 4 === 0 && v.vel > 0.05)) {
-        const yCentro = this.mundo.alturaSuperficie(v.x, v.z, false);
+        const yCentro = this.cotaCarril(v.carril, v.x, v.z);
         const frenteAdel = frenteVehiculo(v.yaw);
-        const yAdel = this.mundo.alturaSuperficie(v.x + frenteAdel.x * 1.65, v.z + frenteAdel.z * 1.65, false);
+        const yAdel = this.cotaCarril(v.carril, v.x + frenteAdel.x * 1.65, v.z + frenteAdel.z * 1.65);
         v._yObj = yCentro;
         v._pitchObj = Math.atan2(yAdel - yCentro, 1.65);
         if (v._yInit !== true) {

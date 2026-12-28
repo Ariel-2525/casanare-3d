@@ -1476,6 +1476,16 @@ export class AplicacionCasanare {
     return null;
   }
 
+  /** Impide saltar entre los niveles del intercambiador por un borde cerrado. */
+  _limitarDesnivel(x, z, destino) {
+    const paso = this.mundo.pasoElevado?.(destino.x, destino.z);
+    if (!paso) return destino;
+    const y = this.mundo.alturaSuperficie(x, z, true, this.jugador.y);
+    const ny = this.mundo.alturaSuperficie(destino.x, destino.z, true, y);
+    if (Math.abs(ny - y) > 0.9 + Math.hypot(destino.x - x, destino.z - z)) { destino.x = x; destino.z = z; }
+    return destino;
+  }
+
   _sincronizarColisiones() {
     if (!this.colisiones) return;
     const f = this._obtenerFoco();
@@ -1491,7 +1501,7 @@ export class AplicacionCasanare {
     const l = this.colisiones.puntoLibre(j.x, j.z, RADIO_AVATAR, j.y);
     j.x = l.x;
     j.z = l.z;
-    j.y = this.mundo.alturaSuperficie(l.x, l.z, true);
+    j.y = this.mundo.alturaSuperficie(l.x, l.z, true, j.y);
     return true;
   }
 
@@ -1667,7 +1677,7 @@ export class AplicacionCasanare {
     }
     let mejorTrafico = null;
     if (this.trafico) {
-      mejorTrafico = this.trafico.buscarVehiculoCercano(this.jugador.x, this.jugador.z, 11.5);
+      mejorTrafico = this.trafico.buscarVehiculoCercano(this.jugador.x, this.jugador.z, 11.5, this.jugador.y);
     }
     let mejorEstacionado = null;
     if (this.vehiculoEstacionado) {
@@ -1675,7 +1685,7 @@ export class AplicacionCasanare {
         this.vehiculoEstacionado.x - this.jugador.x,
         this.vehiculoEstacionado.z - this.jugador.z
       );
-      if (dEst <= 8.5) {
+      if (dEst <= 8.5 && !(Math.abs(this.vehiculoEstacionado.y - this.jugador.y) > 3 && this.mundo.pasoElevado?.(this.jugador.x, this.jugador.z))) {
         mejorEstacionado = { ...this.vehiculoEstacionado, distancia: dEst };
       }
     }
@@ -1725,14 +1735,14 @@ export class AplicacionCasanare {
     let esRoboTrafico = false;
 
     if (objetivo.origen === 'trafico' && this.trafico) {
-      const capturado = this.trafico.extraerVehiculoCercano(this.jugador.x, this.jugador.z, 12.0);
+      const capturado = this.trafico.extraerVehiculoCercano(this.jugador.x, this.jugador.z, 12.0, this.jugador.y);
       if (!capturado) {
         this._enAnimacionPuerta = false;
         return;
       }
       cx = capturado.x;
       cz = capturado.z;
-      cy = this.mundo.alturaSuperficie(cx, cz, true);
+      cy = this.mundo.alturaSuperficie(cx, cz, true, capturado.y);
       cyaw = capturado.yaw;
       estilo = {
         nombre: capturado.nombre,
@@ -1746,7 +1756,7 @@ export class AplicacionCasanare {
     } else if (objetivo.origen === 'estacionado' && this.vehiculoEstacionado) {
       cx = this.vehiculoEstacionado.x;
       cz = this.vehiculoEstacionado.z;
-      cy = this.mundo.alturaSuperficie(cx, cz, true);
+      cy = this.mundo.alturaSuperficie(cx, cz, true, this.vehiculoEstacionado.y);
       cyaw = this.vehiculoEstacionado.yaw;
       estilo = { ...this.vehiculoEstacionado.estilo };
     } else {
@@ -1758,9 +1768,13 @@ export class AplicacionCasanare {
         this.jugador.z + derZ * 2.05,
         1.45
       );
+      const paso = this.mundo.pasoElevado?.(libre.x, libre.z);
+      if (paso) {
+        paso.colision(this.jugador.x, this.jugador.z, libre.x, libre.z, 1.35, this.jugador.y, libre);
+      }
       cx = libre.x;
       cz = libre.z;
-      cy = this.mundo.alturaSuperficie(cx, cz, true);
+      cy = this.mundo.alturaSuperficie(cx, cz, true, this.jugador.y);
       cyaw = this.jugador.yaw;
       estilo = { ...ESTILO_SPARK_BASE };
     }
@@ -1807,7 +1821,7 @@ export class AplicacionCasanare {
       duration: 0.24,
       ease: 'power2.out',
       onUpdate: () => {
-        this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
+        this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true, cy);
       },
     });
 
@@ -1819,7 +1833,7 @@ export class AplicacionCasanare {
         duration: 0.25,
         ease: 'power2.inOut',
         onUpdate: () => {
-          this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
+          this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true, this.jugador.y);
         },
       });
     });
@@ -1833,7 +1847,7 @@ export class AplicacionCasanare {
       this.vehiculo = 'auto';
       this.jugador.x = cx;
       this.jugador.z = cz;
-      this.jugador.y = this.mundo.alturaSuperficie(cx, cz, true);
+      this.jugador.y = this.mundo.alturaSuperficie(cx, cz, true, cy);
       this.jugador.yaw = cyaw;
       this.jugador.velocidadActual = 0;
       this.jugador.anguloDireccion = 0;
@@ -1868,7 +1882,7 @@ export class AplicacionCasanare {
 
     const cx = this.jugador.x;
     const cz = this.jugador.z;
-    const cy = this.mundo.alturaSuperficie(cx, cz, true);
+    const cy = this.mundo.alturaSuperficie(cx, cz, true, this.jugador.y);
     const cyaw = this.jugador.yaw;
 
     // Dejar el vehículo estacionado exactamente sobre la superficie
@@ -1908,7 +1922,7 @@ export class AplicacionCasanare {
       this.personajes.raiz.visible = true;
       this.jugador.x = cx + izqX * 1.18;
       this.jugador.z = cz + izqZ * 1.18;
-      this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
+      this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true, cy);
       this.jugador.yaw = yawSalida;
       this._sincronizarBotonesVehiculo();
       this._actualizarControlesMovil();
@@ -1919,7 +1933,7 @@ export class AplicacionCasanare {
       gsap.killTweensOf(this.jugador);
       this.jugador.x = salida.x;
       this.jugador.z = salida.z;
-      this.jugador.y = this.mundo.alturaSuperficie(salida.x, salida.z, true);
+      this.jugador.y = this.mundo.alturaSuperficie(salida.x, salida.z, true, cy);
       this.personajes.cerrarPuertaAuto(0.24);
       this._enAnimacionPuerta = false;
       this._ubicarAvatarLibre();
@@ -1935,7 +1949,7 @@ export class AplicacionCasanare {
         duration: 0.28,
         ease: 'power2.out',
         onUpdate: () => {
-          this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
+          this.jugador.y = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true, this.jugador.y);
         },
       });
     });
@@ -1987,7 +2001,7 @@ export class AplicacionCasanare {
     if (anterior === 'auto' && nuevo !== 'auto') {
       this.vehiculoEstacionado = {
         x: this.jugador.x,
-        y: this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true),
+        y: this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true, this.jugador.y),
         z: this.jugador.z,
         yaw: this.jugador.yaw,
         estilo: { ...this.estiloAutoActual },
@@ -2317,6 +2331,14 @@ export class AplicacionCasanare {
     let camY = yBase + altObj + sp * d;
     const yTerrenoCam = this.mundo.alturaTerreno(camX, camZ);
     camY = Math.max(camY, yTerrenoCam + 1.2);
+    const paso = this.vehiculo !== 'avioneta' && this.mundo.pasoElevado?.(camX, camZ);
+    if (paso) {
+      const bajo = paso.techoBajo(camX, camZ);
+      if (bajo > -Infinity && yBase < bajo) camY = Math.min(camY, bajo - 0.6);
+      else if (!(bajo > -Infinity)) camY = Math.max(camY, paso.alto(camX, camZ) + 1.0);
+      const sobreJugador = paso.techoBajo(this.jugador.x, this.jugador.z);
+      if (sobreJugador > -Infinity && yBase < sobreJugador) camY = Math.min(camY, sobreJugador - 0.6);
+    }
 
     // Adelanto cinematográfico suave frente al vehículo en movimiento
     const factorVel = Math.min(1, Math.abs(this.jugador.velocidadActual) / 14);
@@ -2445,10 +2467,11 @@ export class AplicacionCasanare {
       const paso = avanza ? j.velocidadActual * dt : 0;
       const destino = this.mundo.limitarAlMapa(j.x + dirX * paso, j.z + dirZ * paso, 14);
       const nuevo = this.colisiones.mover(j.x, j.z, destino.x, destino.z, RADIO_AVATAR, j.y, false, this._pasoAvatar);
+      this._limitarDesnivel(j.x, j.z, nuevo);
       j.x = nuevo.x;
       j.z = nuevo.z;
 
-      const ySup = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
+      const ySup = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true, this.jugador.y);
       if (Math.abs(ySup - this.jugador.y) > 2.5) {
         this.jugador.y = ySup;
       } else {
@@ -2545,7 +2568,7 @@ export class AplicacionCasanare {
       );
       let nuevo = this.mundo.resolverColision2D(paso.x, paso.z, radio);
       if (this.trafico) {
-        const ev = this.trafico.resolverColisionJugador(nuevo.x, nuevo.z, radio);
+        const ev = this.trafico.resolverColisionJugador(nuevo.x, nuevo.z, radio, this.jugador.y);
         if (Math.hypot(ev.x - nuevo.x, ev.z - nuevo.z) > 0.02) {
           this.jugador.velocidadActual *= 0.65;
           nuevo = this.mundo.resolverColision2D(ev.x, ev.z, radio);
@@ -2558,33 +2581,43 @@ export class AplicacionCasanare {
           nuevo = this.mundo.resolverColision2D(ep.x, ep.z, radio);
         }
       }
+      const paso2 = this.mundo.pasoElevado?.(nuevo.x, nuevo.z);
+      if (paso2) {
+        const q = paso2.colision(this.jugador.x, this.jugador.z, nuevo.x, nuevo.z, radio, this.jugador.y, this._pasoElevado || (this._pasoElevado = { x: 0, z: 0 }));
+        this._limitarDesnivel(this.jugador.x, this.jugador.z, q);
+        const choque = Math.hypot(q.x - nuevo.x, q.z - nuevo.z);
+        const avance = Math.hypot(nuevo.x - this.jugador.x, nuevo.z - this.jugador.z);
+        if (choque > 0.002 && avance > 1e-4) this.jugador.velocidadActual *= 1 - Math.min(0.5, (choque / avance) * 0.35);
+        nuevo = { x: q.x, z: q.z };
+      }
       this.jugador.x = nuevo.x;
       this.jugador.z = nuevo.z;
 
       // Planimetría real sobre la superficie visible (calzada, paso cebra, andén o plaza)
-      const yCentro = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true);
+      const yRef = this.jugador.y;
+      const yCentro = this.mundo.alturaSuperficie(this.jugador.x, this.jugador.z, true, yRef);
       if (esAuto) {
         const yDel = this.mundo.alturaSuperficie(
           this.jugador.x + fx * 1.22,
           this.jugador.z + fz * 1.22,
-          true
+          true, yCentro
         );
         const yTras = this.mundo.alturaSuperficie(
           this.jugador.x - fx * 1.22,
           this.jugador.z - fz * 1.22,
-          true
+          true, yCentro
         );
         const rx = -fz;
         const rz = fx;
         const yDer = this.mundo.alturaSuperficie(
           this.jugador.x + rx * 0.78,
           this.jugador.z + rz * 0.78,
-          true
+          true, yCentro
         );
         const yIzq = this.mundo.alturaSuperficie(
           this.jugador.x - rx * 0.78,
           this.jugador.z - rz * 0.78,
-          true
+          true, yCentro
         );
         const yObj = Math.max(yCentro, (yDel + yTras) * 0.5);
         if (Math.abs(yObj - this.jugador.y) > 2.5) {
@@ -2976,7 +3009,7 @@ export class AplicacionCasanare {
       // Actualizar conductores expulsados corriendo sobre la superficie real
       for (let i = this._npcsExpulsados.length - 1; i >= 0; i--) {
         const npc = this._npcsExpulsados[i];
-        npc.actualizar(dt, (x, z) => this.mundo.alturaSuperficie(x, z, true));
+        npc.actualizar(dt, (x, z, y) => this.mundo.alturaSuperficie(x, z, true, y));
         if (!npc.activo) {
           this._npcsExpulsados.splice(i, 1);
         }
