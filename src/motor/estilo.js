@@ -266,17 +266,72 @@ export function generarEntornoPMREM(renderizador, ambiente) {
 
   const escenaEnv = new THREE.Scene();
   const cielo = crearCieloLlanero();
+  const esNoche = ambiente.esNoche ?? 0.0;
   cielo.uniforms.uCenit.value.setHex(ambiente.cenit);
   cielo.uniforms.uHorizonte.value.setHex(ambiente.horizonte);
   cielo.uniforms.uSuelo.value.setHex(ambiente.sueloCielo);
   cielo.uniforms.uSolDir.value.set(...ambiente.dirSol).normalize();
   cielo.uniforms.uSolColor.value.setHex(ambiente.colorSol);
-  cielo.uniforms.uNoche.value = ambiente.esNoche ?? 0.0;
+  cielo.uniforms.uNoche.value = esNoche;
   escenaEnv.add(cielo.mesh);
 
-  const rt = pmrem.fromScene(escenaEnv, 0.035);
+  // Elementos HDRI locales (cero descargas externas) para reflejos realistas en pintura automotriz y cristales
+  const extras = [];
+  const agregarExtra = (geo, mat, pos, rotX = 0, lookAtZero = false) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(pos[0], pos[1], pos[2]);
+    if (rotX) m.rotation.x = rotX;
+    if (lookAtZero) m.lookAt(0, 0, 0);
+    escenaEnv.add(m);
+    extras.push(m);
+  };
+
+  // 1. Disco solar/lunar de alta luminancia HDR para reflejos especulares nítidos sobre capós y vidrios
+  const dirSol = new THREE.Vector3(...ambiente.dirSol).normalize();
+  const solColor = new THREE.Color(ambiente.colorSol).multiplyScalar(esNoche > 0.5 ? 2.2 : 5.2);
+  agregarExtra(
+    new THREE.CircleGeometry(14, 24),
+    new THREE.MeshBasicMaterial({ color: solColor, side: THREE.DoubleSide }),
+    [dirSol.x * 80, dirSol.y * 80, dirSol.z * 80],
+    0,
+    true
+  );
+
+  // 2. Banda cálida de horizonte urbano / sabana para dar contraste real al clearcoat de los vehículos
+  const colBanda = new THREE.Color(esNoche > 0.5 ? 0x1a2c44 : 0xdccbb0).multiplyScalar(
+    esNoche > 0.5 ? 0.9 : 1.15
+  );
+  agregarExtra(
+    new THREE.CylinderGeometry(72, 72, 11, 32, 1, true),
+    new THREE.MeshBasicMaterial({ color: colBanda, side: THREE.BackSide }),
+    [0, -2.5, 0]
+  );
+
+  // 3. Paneles luminosos de cielo/ciudad (rebotes suaves que modelan el volumen metálico de autos y ventanas)
+  const colRebote = new THREE.Color(esNoche > 0.5 ? 0xffb35c : 0xeef5ff).multiplyScalar(
+    esNoche > 0.5 ? 1.5 : 1.65
+  );
+  for (const [px, py, pz] of [
+    [-55, 28, -40],
+    [52, 24, 42],
+    [0, 58, -32],
+  ]) {
+    agregarExtra(
+      new THREE.PlaneGeometry(34, 16),
+      new THREE.MeshBasicMaterial({ color: colRebote, side: THREE.DoubleSide }),
+      [px, py, pz],
+      0,
+      true
+    );
+  }
+
+  const rt = pmrem.fromScene(escenaEnv, 0.032);
   cielo.mesh.geometry.dispose();
   cielo.mesh.material.dispose();
+  for (const m of extras) {
+    m.geometry.dispose();
+    m.material.dispose();
+  }
   pmrem.dispose();
   return rt;
 }

@@ -1,0 +1,21 @@
+{
+  "name": "Casanare 3D — Tauramena, Aguazul y Yopal",
+  "short_name": "Casanare 3D",
+  "description": "Visor cartográfico 3D y juego de exploración urbana de mundo abierto para Tauramena, Aguazul y Yopal (Casanare, Colombia) con datos abiertos.",
+  "lang": "es-CO",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e261c",
+  "theme_color": "#0e261c",
+  "categories": ["games", "navigation", "education"],
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

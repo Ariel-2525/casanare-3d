@@ -72,3 +72,11 @@ const dom = {
 
 const app = new AplicacionCasanare(dom);
 app.iniciar();
+
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      // Ignorar en entornos donde el Service Worker esté deshabilitado
+    });
+  });
+}

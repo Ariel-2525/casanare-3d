@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { aplicarShaderPersonaje } from './efectos.js';
 
@@ -23,9 +25,84 @@ export const CATALOGO_MODELOS = {
   caballo: { archivo: './modelos/caballo.glb', altura: 1.68, rotY: Math.PI },
 };
 
+/**
+ * Catálogo de vehículos héroe comprimidos con Meshopt (CC-BY 4.0, ver créditos en README).
+ * Todos se normalizan a metros reales (frente en -Z, base de llantas en y = 0).
+ */
+export const CATALOGO_VEHICULOS = {
+  auto_compacto: {
+    archivo: './modelos/auto_compacto.glb',
+    largo: 4.18,
+    rotY: 0,
+    pintura: ['primary'],
+    vidrio: ['glass', 'frontbump.1', 'onix_90_8.0'],
+    faroDel: ['right_front_light', 'onix_90_4.1'],
+    faroTras: ['right_rear_light'],
+    cromo: ['onix_90_1.0', 'wheel.0', 'wheel.004'],
+    ruedas: /^wheel(_rf_dummy)?(\d{3})?$/i,
+    alturaTechoTaxi: 1.54,
+  },
+  auto_sedan: {
+    archivo: './modelos/auto_sedan.glb',
+    largo: 4.35,
+    rotY: 0,
+    pintura: ['kuzov'],
+    vidrio: ['stton'],
+    faroDel: ['fari'],
+    faroTras: ['sto1', 'material_6'],
+    cromo: ['hrom', 'disk'],
+    ruedas: /^wheel(\d{3})?$/i,
+    alturaTechoTaxi: 1.56,
+  },
+  auto_camioneta: {
+    archivo: './modelos/auto_camioneta.glb',
+    largo: 5.05,
+    rotY: 0,
+    pintura: ['navara'],
+    vidrio: ['glass1', 'glass2', 'glass3', '9___default'],
+    faroDel: [],
+    faroTras: [],
+    cromo: ['mat57', 'mat58', 'mat59'],
+    ruedas: null,
+    alturaTechoTaxi: 1.88,
+  },
+  auto_deportivo: {
+    archivo: './modelos/auto_deportivo.glb',
+    largo: 4.36,
+    rotY: Math.PI,
+    pintura: ['car_paint'],
+    vidrio: ['window_glass'],
+    faroDel: ['lampu'],
+    faroTras: [],
+    cromo: ['velg', 'material.001'],
+    ruedas: /^circle(\d{3})?$/i,
+    alturaTechoTaxi: 1.38,
+  },
+};
+
+/**
+ * Catálogo de flota de tráfico instanciado (Kenney Car Kit, CC0 1.0, ultra ligero para Android/PC).
+ */
+export const CATALOGO_TRAFICO_GLB = {
+  trafico_sedan: { archivo: './modelos/trafico_sedan.glb', largo: 4.32, rotY: Math.PI },
+  trafico_suv: { archivo: './modelos/trafico_suv.glb', largo: 4.65, rotY: Math.PI },
+  trafico_deportivo: { archivo: './modelos/trafico_deportivo.glb', largo: 4.38, rotY: Math.PI },
+  trafico_furgon: { archivo: './modelos/trafico_furgon.glb', largo: 5.12, rotY: Math.PI },
+};
+
 const _loader = new GLTFLoader();
+_loader.setMeshoptDecoder(MeshoptDecoder);
+const _dracoLoader = new DRACOLoader();
+_dracoLoader.setDecoderPath('./draco/');
+_loader.setDRACOLoader(_dracoLoader);
+
+const _meshoptListo = MeshoptDecoder.ready || Promise.resolve();
 const _cache = new Map();
 const _promesas = new Map();
+const _cacheVehiculos = new Map();
+const _promesasVehiculos = new Map();
+const _cacheTrafico = new Map();
+const _promesasTrafico = new Map();
 
 const _axisX = new THREE.Vector3(1, 0, 0);
 const _axisY = new THREE.Vector3(0, 1, 0);
@@ -656,3 +733,334 @@ export function instanciarModeloAnimado(plantilla, opciones = {}) {
     },
   };
 }
+
+/**
+ * Carga y normaliza en caché un vehículo héroe GLB comprimido con Meshopt.
+ * Devuelve la escena base sin mutar junto con la escala exacta en metros y el centroide XZ/Y.
+ */
+export function cargarVehiculoGLB(clave) {
+  if (_cacheVehiculos.has(clave)) return Promise.resolve(_cacheVehiculos.get(clave));
+  if (_promesasVehiculos.has(clave)) return _promesasVehiculos.get(clave);
+
+  const info = CATALOGO_VEHICULOS[clave];
+  if (!info) return Promise.reject(new Error(`Vehículo GLB desconocido: ${clave}`));
+
+  const prom = _meshoptListo.then(
+    () =>
+      new Promise((resolve, reject) => {
+        _loader.load(
+          info.archivo,
+          (gltf) => {
+            const escena = gltf.scene;
+            escena.rotation.set(0, info.rotY || 0, 0);
+            escena.updateMatrixWorld(true);
+
+            const box = new THREE.Box3().setFromObject(escena);
+            const tam = new THREE.Vector3();
+            const centro = new THREE.Vector3();
+            box.getSize(tam);
+            box.getCenter(centro);
+
+            const ejeLargo = Math.max(tam.z, tam.x, 0.01);
+            const escalaBase = info.largo / ejeLargo;
+
+            const plantilla = {
+              clave,
+              info,
+              scene: escena,
+              escalaBase,
+              offsetX: -centro.x * escalaBase,
+              offsetY: -box.min.y * escalaBase,
+              offsetZ: -centro.z * escalaBase,
+              alturaReal: tam.y * escalaBase,
+            };
+            _cacheVehiculos.set(clave, plantilla);
+            _promesasVehiculos.delete(clave);
+            resolve(plantilla);
+          },
+          undefined,
+          (err) => {
+            _promesasVehiculos.delete(clave);
+            reject(err);
+          }
+        );
+      })
+  );
+
+  _promesasVehiculos.set(clave, prom);
+  return prom;
+}
+
+/**
+ * Instancia un vehículo héroe GLB con pintura automotriz MeshPhysicalMaterial (clearcoat),
+ * cristales reflectantes oscuros, cromados metálicos, luces emisivas y control de ruedas.
+ */
+export function instanciarVehiculoGLB(
+  plantilla,
+  { colorHex = 0xf5f7fa, envMap = null, sombras = true } = {}
+) {
+  const { info } = plantilla;
+  const raiz = new THREE.Group();
+  const clon = plantilla.scene.clone(true);
+  clon.scale.setScalar(plantilla.escalaBase);
+  clon.position.set(plantilla.offsetX, plantilla.offsetY, plantilla.offsetZ);
+  raiz.add(clon);
+
+  const pinturaSet = new Set((info.pintura || []).map((s) => s.toLowerCase()));
+  const vidrioSet = new Set((info.vidrio || []).map((s) => s.toLowerCase()));
+  const faroDelSet = new Set((info.faroDel || []).map((s) => s.toLowerCase()));
+  const faroTrasSet = new Set((info.faroTras || []).map((s) => s.toLowerCase()));
+  const cromoSet = new Set((info.cromo || []).map((s) => s.toLowerCase()));
+
+  const matsPintura = [];
+  const matsFaroDel = [];
+  const matsFaroTras = [];
+  const matsPropios = [];
+  const mapaClones = new Map();
+
+  const clonarYMejorarMat = (orig) => {
+    if (!orig) return orig;
+    if (mapaClones.has(orig)) return mapaClones.get(orig);
+    const nom = (orig.name || '').toLowerCase();
+    const ladoOrig = orig.side ?? THREE.FrontSide;
+    let nuevo;
+
+    if (pinturaSet.has(nom)) {
+      nuevo = new THREE.MeshPhysicalMaterial({
+        name: orig.name,
+        color: new THREE.Color(colorHex),
+        map: orig.map || null,
+        metalness: 0.34,
+        roughness: 0.14,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.045,
+        envMap,
+        envMapIntensity: 1.75,
+        side: ladoOrig,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      matsPintura.push(nuevo);
+    } else if (vidrioSet.has(nom) || orig.transparent) {
+      nuevo = new THREE.MeshPhysicalMaterial({
+        name: orig.name,
+        color: new THREE.Color(0x0c1b28),
+        metalness: 0.16,
+        roughness: 0.04,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        transparent: true,
+        opacity: 0.82,
+        envMap,
+        envMapIntensity: 2.0,
+        side: ladoOrig,
+        depthWrite: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      });
+    } else if (faroDelSet.has(nom)) {
+      nuevo = new THREE.MeshStandardMaterial({
+        name: orig.name,
+        color: new THREE.Color(0xfffbe8),
+        map: orig.map || null,
+        emissive: new THREE.Color(0xfff4cf),
+        emissiveIntensity: 1.6,
+        roughness: 0.12,
+        metalness: 0.15,
+        envMap,
+        envMapIntensity: 1.2,
+        side: ladoOrig,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      matsFaroDel.push(nuevo);
+    } else if (faroTrasSet.has(nom)) {
+      nuevo = new THREE.MeshStandardMaterial({
+        name: orig.name,
+        color: new THREE.Color(0xcc1818),
+        emissive: new THREE.Color(0xff1e1e),
+        emissiveIntensity: 1.15,
+        roughness: 0.18,
+        metalness: 0.12,
+        envMap,
+        envMapIntensity: 1.0,
+        side: ladoOrig,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      });
+      matsFaroTras.push(nuevo);
+    } else if (cromoSet.has(nom)) {
+      nuevo = new THREE.MeshStandardMaterial({
+        name: orig.name,
+        color: orig.color ? orig.color.clone() : new THREE.Color(0xdce2e8),
+        metalness: 0.9,
+        roughness: 0.16,
+        envMap,
+        envMapIntensity: 1.6,
+        side: ladoOrig,
+      });
+    } else {
+      nuevo = orig.clone();
+      if (nuevo.isMeshStandardMaterial || nuevo.isMeshPhysicalMaterial) {
+        nuevo.envMap = envMap;
+        nuevo.envMapIntensity = Math.max(nuevo.envMapIntensity ?? 1.0, 0.75);
+        if (nuevo.roughness < 0.05) nuevo.roughness = 0.28;
+      }
+      // Empujar forros interiores oscuros (ej. instance_0.0, metall, mat29) detrás de la carrocería para evitar z-fighting
+      if (/(instance_0|metall|mat29|interior|plast_0)/i.test(nom)) {
+        nuevo.polygonOffset = true;
+        nuevo.polygonOffsetFactor = 3;
+        nuevo.polygonOffsetUnits = 3;
+      }
+    }
+
+    mapaClones.set(orig, nuevo);
+    matsPropios.push(nuevo);
+    return nuevo;
+  };
+
+  const nodosRuedas = [];
+  clon.traverse((o) => {
+    if (info.ruedas && info.ruedas.test(o.name) && o.children && o.children.length > 0) {
+      nodosRuedas.push(o);
+    }
+    if (o.isMesh) {
+      o.castShadow = Boolean(sombras);
+      o.receiveShadow = Boolean(sombras);
+      if (Array.isArray(o.material)) {
+        o.material = o.material.map(clonarYMejorarMat);
+      } else {
+        o.material = clonarYMejorarMat(o.material);
+      }
+    }
+  });
+
+  return {
+    raiz,
+    clave: plantilla.clave,
+    alturaTechoTaxi: info.alturaTechoTaxi || plantilla.alturaReal + 0.04,
+    nodosRuedas,
+    aplicarColor(hex) {
+      for (const m of matsPintura) {
+        m.color.setHex(hex);
+      }
+    },
+    establecerEntorno(nuevoEnv) {
+      for (const m of matsPropios) {
+        if (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) {
+          m.envMap = nuevoEnv;
+          m.needsUpdate = true;
+        }
+      }
+    },
+    establecerLuces(nivelNoche, frenando = false) {
+      const fInt = 1.4 + (nivelNoche || 0) * 2.4;
+      for (const m of matsFaroDel) m.emissiveIntensity = fInt;
+      const tInt = frenando ? 3.1 : 1.0 + (nivelNoche || 0) * 1.1;
+      for (const m of matsFaroTras) m.emissiveIntensity = tInt;
+    },
+    establecerSombras(activas) {
+      clon.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = Boolean(activas);
+          o.receiveShadow = Boolean(activas);
+        }
+      });
+    },
+    disponer() {
+      for (const m of matsPropios) m.dispose();
+      matsPropios.length = 0;
+    },
+  };
+}
+
+/**
+ * Carga un vehículo ligero CC0 (Kenney Car Kit) y fusiona todas sus piezas (carrocería + ruedas)
+ * en una sola BufferGeometry normalizada en metros (frente en -Z, y=0 al ras del asfalto)
+ * lista para renderizar toda la flota de tráfico en 1 único InstancedMesh por arquetipo.
+ */
+export function cargarGeometriaTraficoGLB(clave) {
+  if (_cacheTrafico.has(clave)) return Promise.resolve(_cacheTrafico.get(clave));
+  if (_promesasTrafico.has(clave)) return _promesasTrafico.get(clave);
+
+  const info = CATALOGO_TRAFICO_GLB[clave];
+  if (!info) return Promise.reject(new Error(`Vehículo tráfico GLB desconocido: ${clave}`));
+
+  const prom = _meshoptListo.then(
+    () =>
+      new Promise((resolve, reject) => {
+        _loader.load(
+          info.archivo,
+          (gltf) => {
+            const escena = gltf.scene;
+            escena.rotation.set(0, info.rotY || 0, 0);
+            escena.updateMatrixWorld(true);
+
+            const box = new THREE.Box3().setFromObject(escena);
+            const tam = new THREE.Vector3();
+            const centro = new THREE.Vector3();
+            box.getSize(tam);
+            box.getCenter(centro);
+            const escala = info.largo / Math.max(tam.z, tam.x, 0.01);
+
+            const matNorm = new THREE.Matrix4()
+              .makeTranslation(-centro.x * escala, -box.min.y * escala, -centro.z * escala)
+              .multiply(new THREE.Matrix4().makeScale(escala, escala, escala));
+
+            const pos = [];
+            const norm = [];
+            const uv = [];
+            let texturaMapa = null;
+
+            escena.traverse((o) => {
+              if (!o.isMesh || !o.geometry) return;
+              if (!texturaMapa) {
+                const mat0 = Array.isArray(o.material) ? o.material[0] : o.material;
+                if (mat0 && mat0.map) texturaMapa = mat0.map;
+              }
+              const base = o.geometry.clone();
+              const mTotal = matNorm.clone().multiply(o.matrixWorld);
+              base.applyMatrix4(mTotal);
+              if (!base.attributes.normal) base.computeVertexNormals();
+              const g = base.index ? base.toNonIndexed() : base;
+              if (g !== base) base.dispose();
+              const p = g.attributes.position;
+              const n = g.attributes.normal;
+              const u = g.attributes.uv;
+              for (let i = 0; i < p.count; i++) {
+                pos.push(p.getX(i), p.getY(i), p.getZ(i));
+                norm.push(n.getX(i), n.getY(i), n.getZ(i));
+                if (u) uv.push(u.getX(i), u.getY(i));
+                else uv.push(0, 0);
+              }
+              g.dispose();
+            });
+
+            const geometria = new THREE.BufferGeometry();
+            geometria.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+            geometria.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+            geometria.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+            geometria.computeBoundingSphere();
+
+            const resultado = { clave, geometria, texturaMapa };
+            _cacheTrafico.set(clave, resultado);
+            _promesasTrafico.delete(clave);
+            resolve(resultado);
+          },
+          undefined,
+          (err) => {
+            _promesasTrafico.delete(clave);
+            reject(err);
+          }
+        );
+      })
+  );
+
+  _promesasTrafico.set(clave, prom);
+  return prom;
+}
+

@@ -120,40 +120,60 @@ El repositorio incluye [`vercel.json`](vercel.json) ya configurado (`npm run bui
 ├── vercel.json            # Configuración de despliegue estático en Vercel
 ├── public/
 │   ├── favicon.svg
-│   ├── modelos/           # 13 modelos GLB animados CC0 (9 humanos adultos + 4 animales)
-│   └── datos/             # Cartografía pregenerada (indice.json, manifest, minimapa y celdas .json.gz)
+│   ├── manifest.webmanifest # Manifiesto PWA instalable en Android y escritorio
+│   ├── sw.js                # Service Worker con caché inteligente (Cache-First GLB + LRU 120 celdas)
+│   ├── modelos/             # 13 personajes/fauna GLB (CC0) + 4 vehículos héroe Meshopt (CC-BY) + 4 tráfico GLB (CC0)
+│   └── datos/               # Cartografía pregenerada (indice.json, manifest, minimapa y celdas .json.gz)
 ├── source/
 │   ├── construir.py       # Pipeline cartográfico abierto con depuración vial y cebras
 │   ├── requirements.txt
 │   └── LEEME.md           # Documentación detallada del pipeline
 └── src/
-    ├── main.js
+    ├── main.js            # Arranque de la app y registro del Service Worker PWA
     ├── estilos.css
     └── motor/
         ├── aplicacion.js  # Escena, modos, cámara, secuencia GTA de puertas, tablero y modal
-        ├── calidad.js     # Perfiles Bajo / Medio / Alto, niebla y presupuestos de tráfico/LOD
+        ├── calidad.js     # Perfiles Bajo / Medio / Alto, sombras suaves y presupuestos LOD
         ├── carga.js       # Carga progresiva y decodificación gzip tolerante
-        ├── efectos.js     # Postprocesado SMAA/FXAA/Bloom y shader de iluminación de personajes
+        ├── efectos.js     # Postprocesado SMAA/FXAA/Bloom, ACES Filmic y shader de personajes
         ├── entrada.js     # Teclado, ratón, joystick táctil, timón/pedales y gestos aéreos
-        ├── estilo.js      # Paleta urbana/llanera, cielo atmosférico y entorno PMREM
+        ├── estilo.js      # Paleta urbana/llanera, cielo atmosférico y entorno HDRI/PMREM local
         ├── fauna.js       # Mascotas corriendo, zorros, caballos GLB y capibaras articulados
-        ├── mallas.js      # Calles, fachadas, parasoles, antejardines, acopios de basura y flora
+        ├── mallas.js      # Calles PBR, fachadas 3D (balcones, cornisas, pilastras, AO) y flora orgánica
         ├── minimapa.js    # Minimapa 2D en canvas con vías, manzanas y tráfico cercano
-        ├── modelos3d.js   # Cargador GLB y animador esquelético humano de 49 huesos
+        ├── modelos3d.js   # Cargador GLTF con MeshoptDecoder + DRACOLoader, vehículos GLB y rig humano
         ├── mundo.js       # Streaming de celdas, LOD de mobiliario, colisiones 2D y resaltado
         ├── peatones.js    # Peatones 3D reales con esqueleto sobre andenes y parques
-        ├── personajes.js  # Llanero, bicicleta, Spark GT con puerta articulada, NPCs expulsados y avioneta
+        ├── personajes.js  # Llanero, bicicleta, vehículos héroe GLB con clearcoat, NPCs y avioneta
         ├── proyeccion.js  # Proyección métrica local (X este, Z sur, Y arriba)
+        ├── rendimiento.js # Detección de capacidades GPU, Resolución Dinámica (DRS) y telemetría FPS
         ├── sonido.js      # Motor de audio procedural Web Audio (motor, pasos, puertas, bocinas)
-        ├── texturas.js    # Texturas procedurales HD (1024 px) y atlas arquitectónicos
-        └── trafico.js     # Tráfico vehicular capturable estilo GTA sobre grafo real de carriles
+        ├── texturas.js    # Texturas procedurales HD (1024 px), mapas de relieve y rugosidad
+        └── trafico.js     # Tráfico vehicular instanciado GLB capturable estilo GTA sobre grafo real
 ```
+
+## PWA y caché local inteligente
+
+Casanare 3D incluye manifiesto web (`public/manifest.webmanifest`) y Service Worker (`public/sw.js`) diseñados para Android y escritorio:
+- **App Shell y recursos de interfaz**: estrategia *Stale-While-Revalidate* para arranque rápido y actualizaciones limpias.
+- **Modelos 3D GLB y texturas locales (`/modelos/`)**: estrategia *Cache-First*, evitando descargas repetidas de vehículos, personajes y fauna.
+- **Celdas cartográficas (`/datos/`)**: estrategia *Network-First* con caché **LRU acotada a 120 celdas**, permitiendo revisitas offline sin saturar el almacenamiento con todo el mapa 3D.
 
 ## Fuentes de datos y atribución
 
-Casanare 3D utiliza únicamente datos geográficos abiertos y nunca inventa nombres, usos, alturas medidas ni coordenadas:
+Casanare 3D utiliza únicamente datos geográficos abiertos y modelos 3D locales con licencias libres (sin APIs comerciales ni de pago):
 
+### Cartografía y relieve
 - **OpenStreetMap** — © colaboradores de OpenStreetMap, licencia [ODbL](https://www.openstreetmap.org/copyright): red vial, edificios, parques, plazas, agua y topónimos.
 - **Microsoft Global ML Building Footprints** — huellas de edificios (quadkeys `032233000` y `032233001`), licencia ODbL.
 - **Google Open Buildings v3** — tesela `8e7`, filtrada a confianza `≥ 0,70`, licencia CC BY 4.0 / ODbL.
 - **Relieve Terrarium** — teselas de elevación zoom 14 derivadas de SRTM (NASA/USGS) y fuentes públicas abiertas.
+
+### Modelos 3D locales (`public/modelos/`)
+- **Personajes y fauna animada (13 modelos GLB)** — Quaternius (licencia CC0 1.0).
+- **Flota de tráfico urbano instanciado (`trafico_sedan.glb`, `trafico_suv.glb`, `trafico_deportivo.glb`, `trafico_furgon.glb` + `Textures/colormap.png`)** — Kenney Car Kit (licencia CC0 1.0).
+- **Vehículos héroe comprimidos con Meshopt (licencia CC-BY 4.0)**:
+  - `auto_compacto.glb` (Chevrolet Onix) — autor `uzb_rx7`, optimizado vía `pedrosoandre/carros` (CC Attribution).
+  - `auto_sedan.glb` (Renault Logan) — autor `tiunov.se`, optimizado vía `pedrosoandre/carros` (CC Attribution).
+  - `auto_camioneta.glb` (Nissan Frontier Crew Cab) — autor `David_Holiday`, optimizado vía `pedrosoandre/carros` (CC Attribution).
+  - `auto_deportivo.glb` (Honda Civic) — autor `rifdanzz`, optimizado vía `pedrosoandre/carros` (CC Attribution).

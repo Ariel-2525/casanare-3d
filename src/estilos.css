@@ -406,6 +406,19 @@ body {
   margin-top: 4px;
 }
 
+.panel-rendimiento {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid rgba(229, 179, 66, 0.22);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--crema-suave);
+}
+
+.panel-rendimiento strong {
+  color: var(--oro);
+}
+
 /* Columna izquierda: ubicación + puntos clave */
 .hud-columna-izq {
   position: absolute;
@@ -1208,7 +1221,7 @@ body {
   }
 
   .aviso-carga {
-    top: 154px;
+    top: 194px;
     font-size: 0.74rem;
     padding: 5px 11px;
   }

@@ -11,6 +11,10 @@
       content="Casanare 3D: visor cartográfico 3D y juego de exploración urbana con datos abiertos para Tauramena, Aguazul y Yopal (Casanare, Colombia)."
     />
     <title>Casanare 3D — Tauramena, Aguazul y Yopal</title>
+    <meta name="theme-color" content="#0e261c" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./src/estilos.css" />
   </head>
@@ -53,6 +57,8 @@
             Microsoft Global ML Building Footprints,
             Google Open Buildings v3 (confianza ≥ 0,70) y
             relieve Terrarium (SRTM NASA/USGS y fuentes abiertas).
+            Modelos 3D locales: Quaternius (CC0), Kenney Car Kit (CC0) y vehículos Meshopt CC-BY 4.0
+            (uzb_rx7, tiunov.se, David_Holiday, rifdanzz).
           </p>
         </footer>
       </div>
@@ -136,6 +142,10 @@
           <li><strong>Clic / Doble clic aéreo:</strong> inspeccionar edificio / bajar a la calle</li>
           <li><strong>1, 2, 3 · M · Escape:</strong> cambiar municipio · alternar modo · cerrar ficha</li>
         </ul>
+        <p class="panel-rendimiento">
+          <strong>Rendimiento en vivo:</strong>
+          <span id="tel-rendimiento">Midiendo…</span>
+        </p>
       </aside>
 
       <!-- Columna izquierda: ubicación + puntos clave (solo escritorio) -->

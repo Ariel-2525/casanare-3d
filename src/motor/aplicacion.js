@@ -24,6 +24,7 @@ import { Mundo3D } from './mundo.js';
 import { SistemaPeatones } from './peatones.js';
 import { crearGestorPersonajes, crearNpcExpulsado } from './personajes.js';
 import { formatearLatLon } from './proyeccion.js';
+import { MonitorRendimiento } from './rendimiento.js';
 import { SistemaSonido } from './sonido.js';
 import { crearBancoTexturas, disponerBancoTexturas } from './texturas.js';
 import { SistemaTrafico } from './trafico.js';
@@ -199,7 +200,7 @@ export class AplicacionCasanare {
     this.camara = new THREE.PerspectiveCamera(
       55,
       window.innerWidth / Math.max(1, window.innerHeight),
-      0.24,
+      0.65,
       18000
     );
     this.camara.position.set(0, 420, 480);
@@ -385,6 +386,17 @@ export class AplicacionCasanare {
       this.calidad,
       this.ambiente
     );
+
+    this.monitorRendimiento = new MonitorRendimiento(this.renderizador, this.esMovil, {
+      onCambioEscala: (prNuevo) => {
+        if (!this.renderizador) return;
+        this.renderizador.setPixelRatio(prNuevo);
+        if (this.post) {
+          this.post.redimensionar(window.innerWidth, Math.max(1, window.innerHeight));
+        }
+      },
+    });
+    this.monitorRendimiento.establecerPixelRatioBase(this.calidad.pixelRatio);
 
     this._regenerarEntorno();
 
@@ -703,11 +715,26 @@ export class AplicacionCasanare {
   }
 
   _aplicarCalidadAlRender() {
-    const pr = Math.min(this.calidad.pixelRatio, window.devicePixelRatio || 1);
+    if (this.monitorRendimiento) {
+      this.monitorRendimiento.establecerPixelRatioBase(this.calidad.pixelRatio);
+    }
+    const pr = this.monitorRendimiento
+      ? this.monitorRendimiento.obtenerPixelRatioEfectivo()
+      : Math.min(this.calidad.pixelRatio, window.devicePixelRatio || 1);
     this.renderizador.setPixelRatio(pr);
-    this.renderizador.shadowMap.enabled = this.calidad.sombras;
+    const esSoftwareGPU = Boolean(this.monitorRendimiento?.capacidades?.esSoftware);
+    const usarSombras = this.calidad.sombras && !(esSoftwareGPU && this.calidad.id === 'medio');
+    this.renderizador.shadowMap.enabled = usarSombras;
     this.renderizador.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.luzSol.castShadow = this.calidad.sombras;
+    this.luzSol.castShadow = usarSombras;
+    const dS = this.calidad.radioSombra || 110;
+    if (this.luzSol.shadow.camera.right !== dS) {
+      this.luzSol.shadow.camera.left = -dS;
+      this.luzSol.shadow.camera.right = dS;
+      this.luzSol.shadow.camera.top = dS;
+      this.luzSol.shadow.camera.bottom = -dS;
+      this.luzSol.shadow.camera.updateProjectionMatrix();
+    }
     const tam = this.calidad.tamanoMapaSombras || 1024;
     if (this.luzSol.shadow.mapSize.width !== tam) {
       this.luzSol.shadow.mapSize.set(tam, tam);
@@ -2332,6 +2359,9 @@ export class AplicacionCasanare {
 
   _bucle() {
     this._rafId = requestAnimationFrame(() => this._bucle());
+    const ahoraMs = performance.now();
+    const dtReal = this._ultimoMsBucle ? (ahoraMs - this._ultimoMsBucle) / 1000 : 0.016;
+    this._ultimoMsBucle = ahoraMs;
     const dt = Math.min(0.1, this._reloj.getDelta());
     this._tiempoTotal += dt;
 
@@ -2409,6 +2439,29 @@ export class AplicacionCasanare {
     } else {
       this.renderizador.render(this.escena, this.camara);
     }
+
+    // Telemetría real de rendimiento y Resolución Dinámica Adaptable (DRS)
+    if (this.monitorRendimiento && this.monitorRendimiento.registrarCuadro(dtReal, ahoraMs)) {
+      const elRend = this._elTelRend || (this._elTelRend = document.getElementById('tel-rendimiento'));
+      if (elRend) {
+        const m = this.obtenerMetricasRendimiento();
+        const memTxt = m.jsHeapMB !== null ? ` · JS ${m.jsHeapMB} MB` : '';
+        elRend.textContent =
+          `${m.fps} FPS (${m.frameTimeMs} ms) · ${m.drawCalls} llamadas · ` +
+          `${Math.round(m.triangulos / 1000)}k tris · ${m.geometrias} geos · ${m.texturas} tex · ` +
+          `DRS ${Math.round(m.escalaResolucion * 100)}%${memTxt} · ${m.calidad} (${m.celdasCargadas} celdas) · GPU: ${m.gpuRenderer}`;
+      }
+    }
+  }
+
+  obtenerMetricasRendimiento() {
+    if (!this.monitorRendimiento) return null;
+    const m = this.monitorRendimiento.obtenerMetricas();
+    return {
+      ...m,
+      calidad: this.calidad?.id || 'desconocida',
+      celdasCargadas: this.mundo?.celdas?.size ?? 0,
+    };
   }
 
   disponer() {

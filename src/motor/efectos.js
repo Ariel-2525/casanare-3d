@@ -187,8 +187,8 @@ export class GestorPostprocesado {
     this.calidad = calidad;
 
     try {
-      const multisampling =
-        calidad.id === 'alto' ? 4 : calidad.id === 'medio' ? 2 : 0;
+      // SMAA / FXAA ya suaviza bordes sin duplicar el fillrate con MSAA en FBO
+      const multisampling = calidad.id === 'alto' ? 2 : 0;
 
       this.composer = new EffectComposer(this.renderizador, {
         frameBufferType: THREE.HalfFloatType,
@@ -212,30 +212,30 @@ export class GestorPostprocesado {
         efectos.push(new SMAAEffect({ preset: presetSmaa }));
         this.bloomEffect = new BloomEffect({
           mipmapBlur: true,
-          luminanceThreshold: esNoche > 0.5 ? 0.62 : 0.92,
-          luminanceSmoothing: 0.28,
-          intensity: esNoche > 0.5 ? 0.85 : esAtardecer ? 0.42 : 0.24,
-          radius: 0.68,
+          luminanceThreshold: esNoche > 0.5 ? 0.60 : 1.06,
+          luminanceSmoothing: 0.24,
+          intensity: esNoche > 0.5 ? 0.78 : esAtardecer ? 0.36 : 0.18,
+          radius: 0.62,
         });
         efectos.push(this.bloomEffect);
       }
 
-      // Gradación cromática cálida y vibrante estilo videojuego moderno
+      // Gradación cromática equilibrada y natural (colores realistas del Llano sin sobresaturación)
       this.hueSatEffect = new HueSaturationEffect({
         hue: 0.0,
-        saturation: esNoche > 0.5 ? 0.12 : esAtardecer ? 0.1 : 0.07,
+        saturation: esNoche > 0.5 ? 0.10 : esAtardecer ? 0.08 : 0.045,
       });
       this.brightContrastEffect = new BrightnessContrastEffect({
-        brightness: 0.015,
-        contrast: esNoche > 0.5 ? 0.07 : 0.055,
+        brightness: 0.008,
+        contrast: esNoche > 0.5 ? 0.075 : 0.06,
       });
       efectos.push(this.hueSatEffect, this.brightContrastEffect);
 
       // Viñeta cinematográfica muy sutil para enmarcar el horizonte
       this.vignetteEffect = new VignetteEffect({
         eskil: false,
-        offset: 0.34,
-        darkness: esNoche > 0.5 ? 0.42 : 0.26,
+        offset: 0.38,
+        darkness: esNoche > 0.5 ? 0.38 : 0.19,
       });
       efectos.push(this.vignetteEffect);
 
@@ -249,11 +249,13 @@ export class GestorPostprocesado {
 
       // Con ToneMappingEffect en el composer, el renderer entrega escena lineal sin doble mapeo
       this.renderizador.toneMapping = THREE.NoToneMapping;
+      this.renderizador.info.autoReset = false;
       this.activo = true;
     } catch {
       this.activo = false;
       this.composer = null;
       this.renderizador.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderizador.info.autoReset = true;
     }
   }
 
@@ -263,18 +265,18 @@ export class GestorPostprocesado {
     const esAtardecer = ambiente?.id === 'atardecer';
 
     if (this.bloomEffect) {
-      this.bloomEffect.luminanceMaterial.threshold = esNoche > 0.5 ? 0.62 : 0.92;
-      this.bloomEffect.intensity = esNoche > 0.5 ? 0.85 : esAtardecer ? 0.42 : 0.24;
+      this.bloomEffect.luminanceMaterial.threshold = esNoche > 0.5 ? 0.60 : 1.06;
+      this.bloomEffect.intensity = esNoche > 0.5 ? 0.78 : esAtardecer ? 0.36 : 0.18;
     }
 
     if (this.hueSatEffect) {
-      this.hueSatEffect.saturation = esNoche > 0.5 ? 0.12 : esAtardecer ? 0.1 : 0.07;
+      this.hueSatEffect.saturation = esNoche > 0.5 ? 0.10 : esAtardecer ? 0.08 : 0.045;
     }
     if (this.brightContrastEffect) {
-      this.brightContrastEffect.contrast = esNoche > 0.5 ? 0.07 : 0.055;
+      this.brightContrastEffect.contrast = esNoche > 0.5 ? 0.075 : 0.06;
     }
     if (this.vignetteEffect) {
-      this.vignetteEffect.darkness = esNoche > 0.5 ? 0.42 : 0.26;
+      this.vignetteEffect.darkness = esNoche > 0.5 ? 0.38 : 0.19;
     }
   }
 
@@ -285,6 +287,7 @@ export class GestorPostprocesado {
   }
 
   renderizar(dt) {
+    this.renderizador.info.reset();
     if (this.activo && this.composer) {
       this.composer.render(dt);
     } else {
@@ -296,6 +299,9 @@ export class GestorPostprocesado {
     if (this.composer) {
       this.composer.dispose();
       this.composer = null;
+    }
+    if (this.renderizador) {
+      this.renderizador.info.autoReset = true;
     }
     this.bloomEffect = null;
     this.hueSatEffect = null;

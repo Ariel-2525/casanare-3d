@@ -93,13 +93,25 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       transparent: true,
       opacity: 0.92,
     }),
-    manzana: new THREE.MeshLambertMaterial({
-      color: PALETA.manzana,
-      map: texturas.loteUrbano,
-      polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1,
-    }),
+    manzana: conRelieve
+      ? mkStd({
+          color: PALETA.manzana,
+          map: texturas.loteUrbano,
+          bumpMap: texturas.terrenoRelieve,
+          bumpScale: 0.04,
+          roughness: 0.92,
+          metalness: 0.0,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: PALETA.manzana,
+          map: texturas.loteUrbano,
+          polygonOffset: true,
+          polygonOffsetFactor: 1,
+          polygonOffsetUnits: 1,
+        }),
     parque: conRelieve
       ? mkStd({
           color: PALETA.parque,
@@ -119,10 +131,21 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
           polygonOffsetFactor: 1,
           polygonOffsetUnits: 1,
         }),
-    plaza: new THREE.MeshLambertMaterial({
-      color: 0xffffff,
-      map: texturas.peatonal,
-    }),
+    plaza: conRelieve
+      ? mkStd({
+          color: 0xffffff,
+          map: texturas.peatonal,
+          bumpMap: texturas.asfaltoRelieve,
+          bumpScale: 0.032,
+          roughness: 0.84,
+          metalness: 0.03,
+          envMap,
+          envMapIntensity: 0.24,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          map: texturas.peatonal,
+        }),
     cancha: new THREE.MeshLambertMaterial({
       color: PALETA.cancha,
     }),
@@ -159,14 +182,16 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
           polygonOffsetFactor: 1,
           polygonOffsetUnits: 1,
         }),
-    viaPrincipal: alto
+    viaPrincipal: conRelieve
       ? mkStd({
           color: 0xffffff,
           map: texturas.asfaltoPrincipal,
           bumpMap: texturas.asfaltoRelieve,
-          bumpScale: 0.04,
-          roughness: 0.76,
-          metalness: 0.04,
+          bumpScale: 0.048,
+          roughness: 0.74,
+          metalness: 0.05,
+          envMap,
+          envMapIntensity: 0.26,
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2,
@@ -178,19 +203,42 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2,
         }),
-    viaLocal: new THREE.MeshLambertMaterial({
-      color: 0xffffff,
-      map: texturas.asfaltoLocal,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    }),
-    viaJunta: new THREE.MeshLambertMaterial({
-      color: PALETA.asfaltoLocal,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    }),
+    viaLocal: conRelieve
+      ? mkStd({
+          color: 0xffffff,
+          map: texturas.asfaltoLocal,
+          bumpMap: texturas.asfaltoRelieve,
+          bumpScale: 0.042,
+          roughness: 0.8,
+          metalness: 0.04,
+          envMap,
+          envMapIntensity: 0.2,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          map: texturas.asfaltoLocal,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        }),
+    viaJunta: conRelieve
+      ? mkStd({
+          color: PALETA.asfaltoLocal,
+          roughness: 0.82,
+          metalness: 0.03,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: PALETA.asfaltoLocal,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
     pasoCebra: new THREE.MeshLambertMaterial({
       color: 0xffffff,
       map: texturas.pasoCebra,
@@ -198,36 +246,85 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
     }),
-    viaPeatonal: new THREE.MeshLambertMaterial({
-      color: 0xffffff,
-      map: texturas.peatonal,
-    }),
-    acera: new THREE.MeshLambertMaterial({
-      color: 0xffffff,
-      map: texturas.acera,
-    }),
-    sardinel: new THREE.MeshLambertMaterial({
-      color: PALETA.sardinel,
-    }),
-    zocalo: new THREE.MeshLambertMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-    }),
-    medianera: new THREE.MeshLambertMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      map: texturas.medianera,
-    }),
-    // Fachadas arquitectónicas HD con reflexión selectiva en ventanales
+    viaPeatonal: conRelieve
+      ? mkStd({
+          color: 0xffffff,
+          map: texturas.peatonal,
+          bumpMap: texturas.asfaltoRelieve,
+          bumpScale: 0.03,
+          roughness: 0.86,
+          metalness: 0.02,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          map: texturas.peatonal,
+        }),
+    acera: conRelieve
+      ? mkStd({
+          color: 0xffffff,
+          map: texturas.acera,
+          bumpMap: texturas.asfaltoRelieve,
+          bumpScale: 0.032,
+          roughness: 0.87,
+          metalness: 0.02,
+          envMap,
+          envMapIntensity: 0.16,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          map: texturas.acera,
+        }),
+    sardinel: conRelieve
+      ? mkStd({
+          color: PALETA.sardinel,
+          roughness: 0.86,
+          metalness: 0.02,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: PALETA.sardinel,
+        }),
+    zocalo: conRelieve
+      ? mkStd({
+          color: 0xffffff,
+          vertexColors: true,
+          bumpMap: texturas.mobiliarioRelieve,
+          bumpScale: 0.028,
+          roughness: 0.82,
+          metalness: 0.04,
+          envMap,
+          envMapIntensity: 0.22,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+        }),
+    medianera: conRelieve
+      ? mkStd({
+          color: 0xffffff,
+          vertexColors: true,
+          map: texturas.medianera,
+          bumpMap: texturas.terrenoRelieve,
+          bumpScale: 0.035,
+          roughness: 0.9,
+          metalness: 0.01,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          map: texturas.medianera,
+        }),
+    // Fachadas arquitectónicas HD con relieve real, rugosidad diferenciada y reflexión en ventanales
     fachadaVivienda: mkStd({
       color: 0xffffff,
       vertexColors: true,
       map: texturas.fachadaVivienda,
+      bumpMap: conRelieve ? texturas.fachadaViviendaRel : null,
+      bumpScale: 0.072,
       roughnessMap: conRelieve ? texturas.fachadaViviendaRug : null,
       roughness: conRelieve ? 0.94 : 0.82,
       metalness: conRelieve ? 0.08 : 0.02,
       envMap: conRelieve ? envMap : null,
-      envMapIntensity: conRelieve ? 1.05 : 0.0,
+      envMapIntensity: conRelieve ? 1.15 : 0.0,
       emissive: new THREE.Color(0xffd9a0),
       emissiveMap: texturas.fachadaVivienda,
       emissiveIntensity: 0.0,
@@ -236,11 +333,13 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       color: 0xffffff,
       vertexColors: true,
       map: texturas.fachadaComercio,
+      bumpMap: conRelieve ? texturas.fachadaComercioRel : null,
+      bumpScale: 0.078,
       roughnessMap: conRelieve ? texturas.fachadaComercioRug : null,
       roughness: conRelieve ? 0.92 : 0.78,
-      metalness: conRelieve ? 0.12 : 0.04,
+      metalness: conRelieve ? 0.14 : 0.04,
       envMap: conRelieve ? envMap : null,
-      envMapIntensity: conRelieve ? 1.2 : 0.0,
+      envMapIntensity: conRelieve ? 1.32 : 0.0,
       emissive: new THREE.Color(0xffe0aa),
       emissiveMap: texturas.fachadaComercio,
       emissiveIntensity: 0.0,
@@ -249,11 +348,13 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       color: 0xffffff,
       vertexColors: true,
       map: texturas.fachadaEquipamiento,
+      bumpMap: conRelieve ? texturas.fachadaEquipamientoRel : null,
+      bumpScale: 0.074,
       roughnessMap: conRelieve ? texturas.fachadaEquipamientoRug : null,
       roughness: conRelieve ? 0.92 : 0.8,
-      metalness: conRelieve ? 0.1 : 0.03,
+      metalness: conRelieve ? 0.12 : 0.03,
       envMap: conRelieve ? envMap : null,
-      envMapIntensity: conRelieve ? 1.15 : 0.0,
+      envMapIntensity: conRelieve ? 1.25 : 0.0,
       emissive: new THREE.Color(0xffe6bd),
       emissiveMap: texturas.fachadaEquipamiento,
       emissiveIntensity: 0.0,
@@ -262,14 +363,18 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       color: 0xffffff,
       vertexColors: true,
       map: texturas.fachadaIndustrial,
-      roughness: 0.68,
-      metalness: 0.2,
+      bumpMap: conRelieve ? texturas.mobiliarioRelieve : null,
+      bumpScale: 0.04,
+      roughness: 0.64,
+      metalness: 0.24,
+      envMap: conRelieve ? envMap : null,
+      envMapIntensity: conRelieve ? 0.45 : 0.0,
     }),
     teja: mkStd({
       color: 0xffffff,
       vertexColors: true,
       map: texturas.teja,
-      bumpMap: alto ? texturas.tejaRelieve : null,
+      bumpMap: conRelieve ? texturas.tejaRelieve : null,
       bumpScale: 0.12,
       roughness: 0.84,
       metalness: 0.02,
@@ -278,30 +383,44 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       color: 0xffffff,
       vertexColors: true,
       map: texturas.cubiertaZinc,
-      roughness: 0.54,
-      metalness: 0.34,
+      roughness: 0.52,
+      metalness: 0.36,
       envMap: conRelieve ? envMap : null,
-      envMapIntensity: conRelieve ? 0.55 : 0.0,
+      envMapIntensity: conRelieve ? 0.65 : 0.0,
     }),
-    techoModerno: new THREE.MeshLambertMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      map: texturas.techoModerno,
-    }),
+    techoModerno: conRelieve
+      ? mkStd({
+          color: 0xffffff,
+          vertexColors: true,
+          map: texturas.techoModerno,
+          bumpMap: texturas.asfaltoRelieve,
+          bumpScale: 0.035,
+          roughness: 0.84,
+          metalness: 0.05,
+          envMap,
+          envMapIntensity: 0.22,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          map: texturas.techoModerno,
+        }),
     tronco: mkStd({
       color: PALETA.tronco,
-      roughness: 0.90,
+      roughness: 0.9,
       metalness: 0.02,
       bumpMap: conRelieve ? texturas.mobiliarioRelieve : null,
-      bumpScale: 0.05,
+      bumpScale: 0.055,
     }),
     copaArbol: mkStd({
       color: 0xffffff,
       vertexColors: true,
-      roughness: 0.78,
-      metalness: 0.02,
+      roughness: 0.82,
+      metalness: 0.01,
+      bumpMap: conRelieve ? texturas.pastoRelieve : null,
+      bumpScale: 0.05,
       envMap: conRelieve ? envMap : null,
-      envMapIntensity: conRelieve ? 0.35 : 0.0,
+      envMapIntensity: conRelieve ? 0.3 : 0.0,
     }),
     troncoPalma: mkStd({
       color: PALETA.troncoPalma,
@@ -346,7 +465,14 @@ export function crearMaterialesMundo(_gradiente, texturas, calidad, envMap = nul
       opacity: 0.82,
     }),
     bancaMadera: new THREE.MeshLambertMaterial({ color: PALETA.bancaMadera }),
-    equipoTecho: new THREE.MeshLambertMaterial({ color: PALETA.equipoTecho }),
+    equipoTecho: mkStd({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.56,
+      metalness: 0.18,
+      envMap: conRelieve ? envMap : null,
+      envMapIntensity: conRelieve ? 0.48 : 0.0,
+    }),
     // Mobiliario urbano, parques, canchas, carretas y flora ornamental con acabado PBR HD
     mobiliarioColor: mkStd({
       color: 0xffffff,
@@ -449,6 +575,7 @@ function combinarGeometriasSimples(lista, conColor = false) {
     const p = g.attributes.position;
     const n = g.attributes.normal;
     const u = g.attributes.uv;
+    const vc = g.attributes.color;
     const cHex = item.color ?? 0xffffff;
     _colorTmp.setHex(cHex);
     for (let i = 0; i < p.count; i++) {
@@ -459,7 +586,17 @@ function combinarGeometriasSimples(lista, conColor = false) {
       } else {
         uv.push(0, 0);
       }
-      if (conColor) col.push(_colorTmp.r, _colorTmp.g, _colorTmp.b);
+      if (conColor) {
+        if (vc) {
+          col.push(
+            _colorTmp.r * vc.getX(i),
+            _colorTmp.g * vc.getY(i),
+            _colorTmp.b * vc.getZ(i)
+          );
+        } else {
+          col.push(_colorTmp.r, _colorTmp.g, _colorTmp.b);
+        }
+      }
     }
     g.dispose();
   }
@@ -473,6 +610,49 @@ function combinarGeometriasSimples(lista, conColor = false) {
   }
   out.computeBoundingSphere();
   return out;
+}
+
+/**
+ * Esculpe un volumen orgánico de follaje tropical (hojas en racimos irregulares)
+ * con ruido trigonométrico determinista y oclusión ambiental (AO) horneada por vértice:
+ * base sombreada e interior más oscuro, copa superior soleada.
+ */
+function crearFollajeOrganico(radio, detalle = 2, seed = 1.0, rugosidad = 0.24) {
+  const geo = new THREE.IcosahedronGeometry(radio, detalle);
+  const pos = geo.attributes.position;
+  const colores = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, y, z) || 1;
+    const nx = x / r;
+    const ny = y / r;
+    const nz = z / r;
+    // Dos octavas de ruido botánico irregular para romper la silueta esférica
+    const n1 =
+      Math.sin(nx * 4.3 + seed * 1.7) *
+      Math.cos(ny * 3.8 - seed * 1.3) *
+      Math.sin(nz * 4.1 + seed * 2.1);
+    const n2 =
+      Math.sin((nx + nz) * 7.6 + seed * 3.1) *
+      Math.cos((ny - nx) * 6.9 - seed * 2.4);
+    const factor = 1 + n1 * rugosidad + n2 * (rugosidad * 0.42);
+    // Ligera caída natural de las ramas laterales
+    const caida = ny < 0 ? 0.88 : 1.0;
+    pos.setXYZ(i, x * factor, y * factor * caida, z * factor);
+
+    // AO horneado por vértice: parte inferior sombreada (0.62) -> corona iluminada (1.08)
+    const luzAltura = 0.62 + Math.max(0, Math.min(1, ny * 0.5 + 0.52)) * 0.44;
+    const luzRelieve = 0.92 + Math.max(-0.1, Math.min(0.14, (n1 + n2 * 0.5) * 0.16));
+    const ao = Math.min(1.12, luzAltura * luzRelieve);
+    colores[i * 3] = ao;
+    colores[i * 3 + 1] = ao * (0.98 + Math.max(0, ny) * 0.04);
+    colores[i * 3 + 2] = ao * 0.94;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colores, 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 export function crearGeometriasFloraYMobiliario() {
@@ -497,13 +677,13 @@ export function crearGeometriasFloraYMobiliario() {
       geo: new THREE.CylinderGeometry(0.085, 0.145, 1.65, 10),
       matriz: new THREE.Matrix4()
         .makeTranslation(-0.46, 3.28, -0.22)
-        .multiply(new THREE.Matrix4().makeRotationZ(0.54))
+        .multiply(new THREE.Matrix4().makeRotationZ(0.58))
         .multiply(new THREE.Matrix4().makeRotationX(-0.20)),
     },
     {
-      geo: new THREE.CylinderGeometry(0.075, 0.125, 1.55, 10),
+      geo: new THREE.CylinderGeometry(0.075, 0.125, 1.52, 10),
       matriz: new THREE.Matrix4()
-        .makeTranslation(-0.18, 3.38, 0.44)
+        .makeTranslation(-0.20, 3.36, 0.44)
         .multiply(new THREE.Matrix4().makeRotationX(0.52)),
     },
     {
@@ -516,94 +696,96 @@ export function crearGeometriasFloraYMobiliario() {
   const troncoArbol = combinarGeometriasSimples(trPartes, false);
   trPartes.forEach((p) => p.geo.dispose());
 
-  // Helper para crear copas orgánicas suaves HD (con racimos delicados de flores tropicales)
+  // Helper para crear copas tropicales orgánicas con follaje esculpido, AO horneado y floración natural
   const construirCopa = (tonosVerde, coloresFlor = null) => {
     const partes = [
       {
-        geo: new THREE.SphereGeometry(1.90, 16, 12),
+        geo: crearFollajeOrganico(1.88, 2, 1.1, 0.24),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0, 4.55, 0)
-          .multiply(new THREE.Matrix4().makeScale(1.26, 0.70, 1.22)),
+          .makeTranslation(0, 4.58, 0)
+          .multiply(new THREE.Matrix4().makeScale(1.32, 0.66, 1.24)),
         color: tonosVerde[0],
       },
       {
-        geo: new THREE.SphereGeometry(1.40, 14, 10),
+        geo: crearFollajeOrganico(1.36, 2, 2.3, 0.26),
         matriz: new THREE.Matrix4()
-          .makeTranslation(1.36, 4.05, 0.58)
-          .multiply(new THREE.Matrix4().makeScale(1.12, 0.66, 1.08)),
+          .makeTranslation(1.48, 4.02, 0.62)
+          .multiply(new THREE.Matrix4().makeRotationY(0.6))
+          .multiply(new THREE.Matrix4().makeScale(1.16, 0.62, 1.08)),
         color: tonosVerde[1],
       },
       {
-        geo: new THREE.SphereGeometry(1.36, 14, 10),
+        geo: crearFollajeOrganico(1.34, 2, 3.7, 0.25),
         matriz: new THREE.Matrix4()
-          .makeTranslation(-1.32, 4.10, -0.52)
-          .multiply(new THREE.Matrix4().makeScale(1.14, 0.66, 1.06)),
+          .makeTranslation(-1.42, 4.08, -0.54)
+          .multiply(new THREE.Matrix4().makeRotationY(1.9))
+          .multiply(new THREE.Matrix4().makeScale(1.18, 0.6, 1.06)),
         color: tonosVerde[2],
       },
       {
-        geo: new THREE.SphereGeometry(1.26, 14, 10),
+        geo: crearFollajeOrganico(1.24, 2, 5.1, 0.26),
         matriz: new THREE.Matrix4()
-          .makeTranslation(-0.48, 4.18, 1.22)
-          .multiply(new THREE.Matrix4().makeScale(1.08, 0.65, 1.06)),
+          .makeTranslation(-0.54, 4.16, 1.32)
+          .multiply(new THREE.Matrix4().makeRotationY(2.8))
+          .multiply(new THREE.Matrix4().makeScale(1.1, 0.6, 1.08)),
         color: tonosVerde[1],
       },
       {
-        geo: new THREE.SphereGeometry(1.22, 14, 10),
+        geo: crearFollajeOrganico(1.2, 2, 6.4, 0.25),
         matriz: new THREE.Matrix4()
-          .makeTranslation(0.55, 4.14, -1.16)
-          .multiply(new THREE.Matrix4().makeScale(1.06, 0.66, 1.08)),
+          .makeTranslation(0.62, 4.12, -1.24)
+          .multiply(new THREE.Matrix4().makeRotationY(4.1))
+          .multiply(new THREE.Matrix4().makeScale(1.08, 0.62, 1.1)),
         color: tonosVerde[2],
       },
       {
-        geo: new THREE.SphereGeometry(1.30, 14, 10),
+        geo: crearFollajeOrganico(1.26, 2, 7.9, 0.24),
         matriz: new THREE.Matrix4()
-          .makeTranslation(-0.08, 5.42, 0.14)
-          .multiply(new THREE.Matrix4().makeScale(1.18, 0.64, 1.15)),
+          .makeTranslation(-0.1, 5.38, 0.16)
+          .multiply(new THREE.Matrix4().makeRotationY(1.2))
+          .multiply(new THREE.Matrix4().makeScale(1.2, 0.58, 1.16)),
+        color: tonosVerde[3],
+      },
+      {
+        geo: crearFollajeOrganico(0.95, 1, 9.2, 0.28),
+        matriz: new THREE.Matrix4()
+          .makeTranslation(1.12, 4.88, -0.78)
+          .multiply(new THREE.Matrix4().makeScale(1.12, 0.55, 1.04)),
         color: tonosVerde[3],
       },
     ];
 
     if (coloresFlor && coloresFlor.length > 0) {
-      // Racimos florales delicados y elegantes en grupos naturales sobre toda la copa
+      // Racimos florales esculpidos y asimétricos integrados en el dosel (sin bolitas plásticas)
       const puntosFlor = [
-        [0.0, 5.98, 0.10, 0.44],
-        [0.52, 5.85, 0.48, 0.36],
-        [-0.48, 5.82, -0.32, 0.38],
-        [1.15, 5.38, 0.55, 0.42],
-        [1.52, 5.05, 0.25, 0.34],
-        [-1.12, 5.35, -0.45, 0.42],
-        [-1.50, 5.02, -0.18, 0.34],
-        [0.45, 5.46, -1.08, 0.40],
-        [-0.52, 5.40, 1.10, 0.40],
-        [2.08, 4.46, 0.72, 0.40],
-        [2.25, 4.15, 0.28, 0.34],
-        [-2.02, 4.48, -0.62, 0.40],
-        [-2.22, 4.18, -0.22, 0.34],
-        [0.85, 4.55, -1.88, 0.38],
-        [0.35, 4.30, -2.02, 0.34],
-        [-0.95, 4.52, 1.86, 0.38],
-        [-0.38, 4.28, 2.02, 0.34],
-        [1.68, 4.72, -0.95, 0.38],
-        [-1.65, 4.68, 0.98, 0.38],
-        [0.12, 4.78, 2.05, 0.36],
-        [-0.15, 4.72, -2.04, 0.36],
-        [1.45, 3.68, 1.32, 0.36],
-        [1.82, 3.74, 0.92, 0.32],
-        [-1.48, 3.70, -1.28, 0.36],
-        [-1.82, 3.76, -0.88, 0.32],
-        [0.98, 3.62, -1.42, 0.34],
-        [-0.96, 3.64, 1.44, 0.34],
-        [2.16, 3.75, -0.35, 0.34],
-        [-2.14, 3.74, 0.38, 0.34],
-        [0.25, 3.68, 1.85, 0.32],
+        [0.08, 5.86, 0.14, 0.42],
+        [0.64, 5.68, 0.56, 0.34],
+        [-0.58, 5.64, -0.38, 0.36],
+        [1.24, 5.22, 0.58, 0.38],
+        [1.68, 4.84, 0.24, 0.32],
+        [-1.22, 5.18, -0.52, 0.38],
+        [-1.62, 4.86, -0.18, 0.32],
+        [0.52, 5.28, -1.16, 0.36],
+        [-0.58, 5.24, 1.18, 0.36],
+        [2.16, 4.32, 0.78, 0.36],
+        [-2.1, 4.34, -0.68, 0.36],
+        [0.92, 4.44, -1.92, 0.34],
+        [-0.98, 4.42, 1.9, 0.34],
+        [1.76, 4.58, -1.02, 0.34],
+        [-1.72, 4.56, 1.04, 0.34],
+        [0.18, 4.62, 2.08, 0.32],
+        [-0.18, 4.58, -2.06, 0.32],
+        [1.54, 3.68, 1.38, 0.32],
+        [-1.54, 3.7, -1.34, 0.32],
       ];
       for (let i = 0; i < puntosFlor.length; i++) {
         const [fx, fy, fz, fr] = puntosFlor[i];
         partes.push({
-          geo: new THREE.SphereGeometry(fr, 10, 8),
+          geo: crearFollajeOrganico(fr, 1, 11.3 + i * 1.7, 0.32),
           matriz: new THREE.Matrix4()
             .makeTranslation(fx, fy, fz)
-            .multiply(new THREE.Matrix4().makeScale(1.22, 0.68, 1.18)),
+            .multiply(new THREE.Matrix4().makeRotationY(i * 0.9))
+            .multiply(new THREE.Matrix4().makeScale(1.32, 0.56, 1.24)),
           color: coloresFlor[i % coloresFlor.length],
         });
       }
@@ -614,24 +796,24 @@ export function crearGeometriasFloraYMobiliario() {
     return res;
   };
 
-  // Árbol verde frondoso de samán / cañaguate
-  const copaArbol = construirCopa([0x36763b, 0x4b8f45, 0x2a6232, 0x62a64f], null);
-  // Árboles florecidos emblemáticos de Casanare (Araguaney dorado, Ocobo rosa/fucsia, Acacia coral)
+  // Árbol verde frondoso de samán / cañaguate (tonos botánicos naturales, menos saturados)
+  const copaArbol = construirCopa([0x316635, 0x437c3d, 0x26542d, 0x559046], null);
+  // Árboles florecidos emblemáticos de Casanare (Araguaney dorado, Ocobo rosa, Acacia coral, Guayacán lila)
   const copaAraguaney = construirCopa(
-    [0x3c7d3c, 0x529245, 0x2f6834, 0x66a34b],
-    [0xffd22e, 0xffe45e, 0xf5b118]
+    [0x356c35, 0x487f3e, 0x295a2e, 0x598f44],
+    [0xf2c12e, 0xf8d75c, 0xdba018]
   );
   const copaOcobo = construirCopa(
-    [0x35743c, 0x4a8a46, 0x2c6134, 0x5a994d],
-    [0xff62b6, 0xff92cf, 0xe03e9b]
+    [0x316537, 0x437a40, 0x27542f, 0x528846],
+    [0xea6aa9, 0xf498c5, 0xcf4c8f]
   );
   const copaAcacia = construirCopa(
-    [0x39783a, 0x4e8e44, 0x2d6431, 0x5f9d4a],
-    [0xff5236, 0xff823e, 0xe63628]
+    [0x346936, 0x467e3e, 0x28562d, 0x568c44],
+    [0xe85a3a, 0xf28246, 0xcf3f2a]
   );
   const copaGuayacan = construirCopa(
-    [0x36753b, 0x4b8c47, 0x2b6233, 0x5d9b4e],
-    [0xc072ff, 0xdca2ff, 0x9944ec]
+    [0x326636, 0x447b41, 0x27542f, 0x538947],
+    [0xb274e8, 0xcca0f4, 0x8f4fd4]
   );
 
   // Alcorque decorativo circular con ladrillo y florecillas alrededor del tronco
@@ -814,17 +996,59 @@ export function crearGeometriasFloraYMobiliario() {
   const bancaParque = combinarGeometriasSimples(bancaPartes, true);
   bancaPartes.forEach((p) => p.geo.dispose());
 
+  // 5. Equipos de azotea colombiana: tanque elevado de agua (azul/negro) en base metálica + unidad HVAC
   const azoteaPartes = [
+    // Unidad de aire acondicionado / cuarto técnico en concreto claro
     {
-      geo: new THREE.BoxGeometry(1.6, 0.85, 1.3),
-      matriz: new THREE.Matrix4().makeTranslation(-0.6, 0.425, 0),
+      geo: new THREE.BoxGeometry(1.45, 0.78, 1.18),
+      matriz: new THREE.Matrix4().makeTranslation(-0.62, 0.39, -0.04),
+      color: 0xcbd2d8,
+    },
+    // Rejilla frontal del condensador
+    {
+      geo: new THREE.BoxGeometry(0.62, 0.52, 0.08),
+      matriz: new THREE.Matrix4().makeTranslation(-0.62, 0.42, 0.56),
+      color: 0x3b434b,
+    },
+    // Base metálica elevada del tanque de agua
+    {
+      geo: new THREE.BoxGeometry(1.12, 0.1, 1.12),
+      matriz: new THREE.Matrix4().makeTranslation(0.95, 0.62, 0.22),
+      color: 0x525a62,
     },
     {
-      geo: new THREE.CylinderGeometry(0.58, 0.62, 1.15, 10),
-      matriz: new THREE.Matrix4().makeTranslation(0.95, 0.575, 0.25),
+      geo: new THREE.BoxGeometry(0.1, 0.62, 0.1),
+      matriz: new THREE.Matrix4().makeTranslation(0.48, 0.31, -0.24),
+      color: 0x454d55,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.1, 0.62, 0.1),
+      matriz: new THREE.Matrix4().makeTranslation(1.42, 0.31, -0.24),
+      color: 0x454d55,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.1, 0.62, 0.1),
+      matriz: new THREE.Matrix4().makeTranslation(0.48, 0.31, 0.68),
+      color: 0x454d55,
+    },
+    {
+      geo: new THREE.BoxGeometry(0.1, 0.62, 0.1),
+      matriz: new THREE.Matrix4().makeTranslation(1.42, 0.31, 0.68),
+      color: 0x454d55,
+    },
+    // Tanque elevado clásico colombiano (polietileno azul oscuro con tapa)
+    {
+      geo: new THREE.CylinderGeometry(0.56, 0.62, 1.12, 12),
+      matriz: new THREE.Matrix4().makeTranslation(0.95, 1.22, 0.22),
+      color: 0x1e5c8a,
+    },
+    {
+      geo: new THREE.CylinderGeometry(0.32, 0.54, 0.2, 12),
+      matriz: new THREE.Matrix4().makeTranslation(0.95, 1.86, 0.22),
+      color: 0x184b72,
     },
   ];
-  const equipoTecho = combinarGeometriasSimples(azoteaPartes, false);
+  const equipoTecho = combinarGeometriasSimples(azoteaPartes, true);
   azoteaPartes.forEach((p) => p.geo.dispose());
 
   // 6. Estación / Sitio de Repartidores a Domicilio (pérgola moderna + casilleros + 2 motos de reparto + repartidor)
@@ -1397,40 +1621,49 @@ export function crearGeometriasFloraYMobiliario() {
   const dispensadorAgua = combinarGeometriasSimples(bebPartes, true);
   bebPartes.forEach((p) => p.geo.dispose());
 
-  // 16. Arbusto floral ornamental HD de parque (follaje orgánico suave con flores tropicales)
+  // 16. Arbusto tropical ornamental orgánico de parque (follaje esculpido con AO horneado)
   const arbPartes = [
     {
-      geo: new THREE.SphereGeometry(0.56, 12, 10),
+      geo: crearFollajeOrganico(0.56, 2, 21.4, 0.28),
       matriz: new THREE.Matrix4()
         .makeTranslation(0, 0.36, 0)
-        .multiply(new THREE.Matrix4().makeScale(1.25, 0.72, 1.15)),
-      color: 0x3b7638,
+        .multiply(new THREE.Matrix4().makeScale(1.28, 0.68, 1.18)),
+      color: 0x336932,
     },
     {
-      geo: new THREE.SphereGeometry(0.42, 12, 10),
+      geo: crearFollajeOrganico(0.42, 1, 22.9, 0.3),
       matriz: new THREE.Matrix4()
-        .makeTranslation(0.42, 0.28, 0.18)
-        .multiply(new THREE.Matrix4().makeScale(1.1, 0.68, 1.0)),
-      color: 0x4f8e42,
+        .makeTranslation(0.44, 0.28, 0.18)
+        .multiply(new THREE.Matrix4().makeRotationY(1.1))
+        .multiply(new THREE.Matrix4().makeScale(1.12, 0.64, 1.04)),
+      color: 0x457d3b,
     },
     {
-      geo: new THREE.SphereGeometry(0.38, 12, 10),
+      geo: crearFollajeOrganico(0.39, 1, 24.3, 0.28),
       matriz: new THREE.Matrix4()
-        .makeTranslation(-0.36, 0.26, -0.22)
-        .multiply(new THREE.Matrix4().makeScale(1.05, 0.65, 1.1)),
-      color: 0x2f632e,
+        .makeTranslation(-0.38, 0.26, -0.22)
+        .multiply(new THREE.Matrix4().makeRotationY(2.6))
+        .multiply(new THREE.Matrix4().makeScale(1.08, 0.62, 1.12)),
+      color: 0x2a592b,
+    },
+    {
+      geo: crearFollajeOrganico(0.32, 1, 25.8, 0.32),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(-0.18, 0.44, 0.28)
+        .multiply(new THREE.Matrix4().makeScale(1.14, 0.56, 1.05)),
+      color: 0x518b42,
     },
   ];
-  for (const [fx, fy, fz, colF] of [
-    [0.14, 0.72, 0.18, 0xff5a9e],
-    [-0.22, 0.68, -0.10, 0xffcf38],
-    [0.48, 0.54, 0.26, 0xff6242],
-    [-0.44, 0.50, -0.28, 0xff82c8],
-    [0.05, 0.64, -0.34, 0xfef4d0],
+  for (const [fx, fy, fz, colF, sF] of [
+    [0.16, 0.68, 0.16, 0xe8649b, 31.1],
+    [-0.24, 0.64, -0.08, 0xf2c23a, 32.7],
+    [0.48, 0.5, 0.26, 0xe46244, 34.2],
   ]) {
     arbPartes.push({
-      geo: new THREE.SphereGeometry(0.115, 10, 8),
-      matriz: new THREE.Matrix4().makeTranslation(fx, fy, fz),
+      geo: crearFollajeOrganico(0.11, 1, sF, 0.35),
+      matriz: new THREE.Matrix4()
+        .makeTranslation(fx, fy, fz)
+        .multiply(new THREE.Matrix4().makeScale(1.25, 0.55, 1.2)),
       color: colF,
     });
   }
@@ -2211,6 +2444,70 @@ class AcumuladorMalla {
     if (this.conColor) {
       this.col.push(cr, cg, cb, cr, cg, cb, cr, cg, cb);
     }
+  }
+
+  /**
+   * Emite un paño vertical con oclusión ambiental (AO) horneada por vértice:
+   * aoBot atenúa el contacto con el suelo/losa y aoTop atenúa bajo el alero/cornisa.
+   */
+  quadMuroAO(
+    ax, az, bx, bz, y0, y1,
+    u0, v0, u1, v1,
+    cr, cg, cb,
+    aoBot = 0.82, aoTop = 0.90
+  ) {
+    const ux = bx - ax, uz = bz - az;
+    const len = Math.hypot(ux, uz);
+    if (len < 1e-6 || y1 <= y0) return;
+    const nx = -uz / len;
+    const nz = ux / len;
+
+    const br = cr * aoBot, bg = cg * aoBot, bb = cb * aoBot;
+    const tr = cr * aoTop, tg = cg * aoTop, tb = cb * aoTop;
+
+    // Triángulo 1: A0, B0, B1
+    this.pos.push(ax, y0, az, bx, y0, bz, bx, y1, bz);
+    this.norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz);
+    if (this.conUv) this.uv.push(u0, v0, u1, v0, u1, v1);
+    if (this.conColor) this.col.push(br, bg, bb, br, bg, bb, tr, tg, tb);
+
+    // Triángulo 2: A0, B1, A1
+    this.pos.push(ax, y0, az, bx, y1, bz, ax, y1, az);
+    this.norm.push(nx, 0, nz, nx, 0, nz, nx, 0, nz);
+    if (this.conUv) this.uv.push(u0, v0, u1, v1, u0, v1);
+    if (this.conColor) this.col.push(br, bg, bb, tr, tg, tb, tr, tg, tb);
+  }
+
+  /**
+   * Emite un volumen 3D saliente (cornisa, losa de balcón, pilastra o cortasol)
+   * apoyado sobre el segmento [ax,az]->[bx,bz] con normal exterior (nx,nz).
+   */
+  prismaFachada(
+    ax, az, bx, bz, nx, nz,
+    y0, y1, d0, d1,
+    cr, cg, cb
+  ) {
+    const p0x = ax + nx * d0, p0z = az + nz * d0;
+    const p1x = bx + nx * d0, p1z = bz + nz * d0;
+    const q0x = ax + nx * d1, q0z = az + nz * d1;
+    const q1x = bx + nx * d1, q1z = bz + nz * d1;
+
+    // Cara frontal exterior (con sutil sombreado vertical)
+    this.quadMuroAO(q0x, q0z, q1x, q1z, y0, y1, 0, 0, 1, 0.25, cr, cg, cb, 0.9, 1.0);
+    // Tapa superior (recibe luz solar directa)
+    const tr = cr * 1.04, tg = cg * 1.04, tb = cb * 1.04;
+    this.triangulo(p0x, y1, p0z, q0x, y1, q0z, q1x, y1, q1z, 0, 0, 0, 0.2, 1, 0.2, tr, tg, tb);
+    this.triangulo(p0x, y1, p0z, q1x, y1, q1z, p1x, y1, p1z, 0, 0, 1, 0.2, 1, 0, tr, tg, tb);
+    // Cara inferior (sombreada por AO)
+    const ur = cr * 0.62, ug = cg * 0.62, ub = cb * 0.64;
+    this.triangulo(p0x, y0, p0z, q1x, y0, q1z, q0x, y0, q0z, 0, 0, 1, 0.2, 0, 0.2, ur, ug, ub);
+    this.triangulo(p0x, y0, p0z, p1x, y0, p1z, q1x, y0, q1z, 0, 0, 1, 0, 1, 0.2, ur, ug, ub);
+    // Tapas laterales (izquierda y derecha)
+    const sr = cr * 0.84, sg = cg * 0.84, sb = cb * 0.85;
+    this.triangulo(p0x, y0, p0z, q0x, y0, q0z, q0x, y1, q0z, 0, 0, 0.2, 0, 0.2, 0.2, sr, sg, sb);
+    this.triangulo(p0x, y0, p0z, q0x, y1, q0z, p0x, y1, p0z, 0, 0, 0.2, 0.2, 0, 0.2, sr, sg, sb);
+    this.triangulo(q1x, y0, q1z, p1x, y0, p1z, p1x, y1, p1z, 0, 0, 0.2, 0, 0.2, 0.2, sr, sg, sb);
+    this.triangulo(q1x, y0, q1z, p1x, y1, p1z, q1x, y1, q1z, 0, 0, 0.2, 0.2, 0, 0.2, sr, sg, sb);
   }
 
   trianguloArriba(
@@ -3241,20 +3538,13 @@ export function construirCelda3D(
       const mx = (a[0] + b[0]) * 0.5;
       const mz = (a[1] + b[1]) * 0.5;
 
-      // Zócalo inferior continuo
-      accZocalo.triangulo(
-        a[0], yFalda, a[1],
-        b[0], yFalda, b[1],
-        b[0], yZocalo, b[1],
-        0, 0, 1, 0, 1, 1,
-        zr, zg, zb
-      );
-      accZocalo.triangulo(
-        a[0], yFalda, a[1],
-        b[0], yZocalo, b[1],
-        a[0], yZocalo, a[1],
-        0, 0, 1, 1, 0, 1,
-        zr, zg, zb
+      // Zócalo inferior continuo con AO de contacto con el andén
+      accZocalo.quadMuroAO(
+        a[0], a[1], b[0], b[1],
+        yFalda, yZocalo,
+        0, 0, 1, 1,
+        zr, zg, zb,
+        0.72, 0.96
       );
 
       // ¿Muro medianero colindante con otro edificio o muro muy angosto (< 2.6 m)?
@@ -3265,25 +3555,18 @@ export function construirCelda3D(
       const miraACalle = !bloqueadoVecino && d2Calle < 24 * 24;
 
       if (bloqueadoVecino || segLen < 2.6 || (!miraACalle && uso !== 'Equipamiento' && segLen < 4.4)) {
-        // Muro lateral / medianero limpio sin puertas cortadas
+        // Muro lateral / medianero limpio con AO inferior y bajo cubierta
         const u1Med = segLen / 6.0;
         const v1Med = hPared / 6.0;
-        const mr = fr * 0.95;
-        const mg = fg * 0.94;
-        const mb = fb * 0.93;
-        accMedianera.triangulo(
-          a[0], yZocalo, a[1],
-          b[0], yZocalo, b[1],
-          b[0], yTecho, b[1],
-          0, 0, u1Med, 0, u1Med, v1Med,
-          mr, mg, mb
-        );
-        accMedianera.triangulo(
-          a[0], yZocalo, a[1],
-          b[0], yTecho, b[1],
-          a[0], yTecho, a[1],
-          0, 0, u1Med, v1Med, 0, v1Med,
-          mr, mg, mb
+        const mr = fr * 0.94;
+        const mg = fg * 0.93;
+        const mb = fb * 0.92;
+        accMedianera.quadMuroAO(
+          a[0], a[1], b[0], b[1],
+          yZocalo, yTecho,
+          0, 0, u1Med, v1Med,
+          mr, mg, mb,
+          0.84, 0.88
         );
         continue;
       }
@@ -3291,122 +3574,168 @@ export function construirCelda3D(
       // Bahías enteras para que nunca se corten puertas ni ventanas en las esquinas
       const nBahias = Math.max(1, Math.round(segLen / 6.8));
       const uSpan = nBahias * 0.5;
+      const uxDir = dx / segLen;
+      const uzDir = dz / segLen;
 
       if (uso === 'Industrial') {
         const uInd = Math.max(1, Math.round(segLen / 8.5));
-        accFachadas.industrial.triangulo(
-          a[0], yZocalo, a[1],
-          b[0], yZocalo, b[1],
-          b[0], yTecho, b[1],
-          0, 0.02, uInd, 0.02, uInd, 0.98,
-          fr, fg, fb
-        );
-        accFachadas.industrial.triangulo(
-          a[0], yZocalo, a[1],
-          b[0], yTecho, b[1],
-          a[0], yTecho, a[1],
-          0, 0.02, uInd, 0.98, 0, 0.98,
-          fr, fg, fb
+        accFachadas.industrial.quadMuroAO(
+          a[0], a[1], b[0], b[1],
+          yZocalo, yTecho,
+          0, 0.02, uInd, 0.98,
+          fr, fg, fb,
+          0.82, 0.90
         );
       } else if (uso === 'Equipamiento') {
         const uEq = Math.max(1, Math.round(segLen / 8.0));
         const pisosEq = Math.max(1, Math.round(hPared / 3.2));
         const vEq = pisosEq * 0.5;
-        accFachadas.equipamiento.triangulo(
-          a[0], yZocalo, a[1],
-          b[0], yZocalo, b[1],
-          b[0], yTecho, b[1],
-          0, 0, uEq, 0, uEq, vEq,
-          fr, fg, fb
-        );
-        accFachadas.equipamiento.triangulo(
-          a[0], yZocalo, a[1],
-          b[0], yTecho, b[1],
-          a[0], yTecho, a[1],
-          0, 0, uEq, vEq, 0, vEq,
-          fr, fg, fb
+        accFachadas.equipamiento.quadMuroAO(
+          a[0], a[1], b[0], b[1],
+          yZocalo, yTecho,
+          0, 0, uEq, vEq,
+          fr, fg, fb,
+          0.82, 0.88
         );
       } else if (hPared > 7.8) {
         // Edificio de 3 o más pisos: zócalo comercial en planta baja + pisos superiores repetibles
         const yPodio = yZocalo + 3.25;
         const vBaseCom = varianteAtlas * 0.25 + 0.005;
         const vTopCom = varianteAtlas * 0.25 + 0.121;
-        accFachadas.comercio.triangulo(
-          a[0], yZocalo, a[1],
-          b[0], yZocalo, b[1],
-          b[0], yPodio, b[1],
-          0, vBaseCom, uSpan, vBaseCom, uSpan, vTopCom,
-          fr, fg, fb
-        );
-        accFachadas.comercio.triangulo(
-          a[0], yZocalo, a[1],
-          b[0], yPodio, b[1],
-          a[0], yPodio, a[1],
-          0, vBaseCom, uSpan, vTopCom, 0, vTopCom,
-          fr, fg, fb
+        accFachadas.comercio.quadMuroAO(
+          a[0], a[1], b[0], b[1],
+          yZocalo, yPodio,
+          0, vBaseCom, uSpan, vTopCom,
+          fr, fg, fb,
+          0.80, 0.88
         );
 
         const pisosSup = Math.max(1, Math.round((yTecho - yPodio) / 3.0));
         const vSup = pisosSup * 0.5;
         const uSup = Math.max(1, Math.round(segLen / 7.5));
-        accFachadas.equipamiento.triangulo(
-          a[0], yPodio, a[1],
-          b[0], yPodio, b[1],
-          b[0], yTecho, b[1],
-          0, 0, uSup, 0, uSup, vSup,
-          fr, fg, fb
-        );
-        accFachadas.equipamiento.triangulo(
-          a[0], yPodio, a[1],
-          b[0], yTecho, b[1],
-          a[0], yTecho, a[1],
-          0, 0, uSup, vSup, 0, vSup,
-          fr, fg, fb
+        accFachadas.equipamiento.quadMuroAO(
+          a[0], a[1], b[0], b[1],
+          yPodio, yTecho,
+          0, 0, uSup, vSup,
+          fr, fg, fb,
+          0.88, 0.88
         );
       } else {
-        // Vivienda o comercio de 1 o 2 pisos con escala humana exacta
+        // Vivienda o comercio de 1 o 2 pisos con escala humana exacta y AO horneado
         const esUnPiso = hPared < 4.35;
         const v0 = varianteAtlas * 0.25 + 0.005;
         const v1 = varianteAtlas * 0.25 + (esUnPiso ? 0.121 : 0.245);
         const accDest = esComercial && miraACalle ? accFachadas.comercio : accFachadas.vivienda;
 
-        accDest.triangulo(
-          a[0], yZocalo, a[1],
-          b[0], yZocalo, b[1],
-          b[0], yTecho, b[1],
-          0, v0, uSpan, v0, uSpan, v1,
-          fr, fg, fb
+        accDest.quadMuroAO(
+          a[0], a[1], b[0], b[1],
+          yZocalo, yTecho,
+          0, v0, uSpan, v1,
+          fr, fg, fb,
+          0.82, 0.87
         );
-        accDest.triangulo(
-          a[0], yZocalo, a[1],
-          b[0], yTecho, b[1],
-          a[0], yTecho, a[1],
-          0, v0, uSpan, v1, 0, v1,
-          fr, fg, fb
+      }
+
+      // === RELIEVE ARQUITECTÓNICO 3D COLOMBIANO (0 draw calls extra, fusionado en accTechoMod / accZocalo) ===
+      if (calidad.detalleFachada && miraACalle && segLen >= 3.8 && uso !== 'Industrial') {
+        const crMold = cCornisa.r * 0.92;
+        const cgMold = cCornisa.g * 0.91;
+        const cbMold = cCornisa.b * 0.89;
+
+        // 1. Cornisa superior 3D de remate bajo el techo / parapeto
+        accTechoMod.prismaFachada(
+          a[0], a[1], b[0], b[1], nx, nz,
+          yTecho - 0.24, yTecho + 0.02, 0.0, 0.22,
+          crMold, cgMold, cbMold
         );
 
-        // Marquesina / voladizo 3D sutil sobre vitrinas comerciales que miran a la calle
-        if (calidad.detalleFachada && esComercial && miraACalle && segLen >= 4.2) {
-          const yMarq = esUnPiso ? yTecho - 0.18 : yZocalo + hPared * 0.5;
-          const saliente = 0.58;
-          const axM = a[0] + nx * saliente;
-          const azM = a[1] + nz * saliente;
-          const bxM = b[0] + nx * saliente;
-          const bzM = b[1] + nz * saliente;
-          accTechoMod.trianguloArriba(
-            a[0], yMarq + 0.10, a[1],
-            b[0], yMarq + 0.10, b[1],
-            bxM, yMarq, bzM,
-            0, 0, 1, 0, 1, 0.2,
-            cCornisa.r * 0.85, cCornisa.g * 0.85, cCornisa.b * 0.85
+        // 2. Pilastras verticales en esquinas y división de bahías (profundidad real a luz rasante)
+        if (segLen >= 5.2) {
+          const wPil = 0.26;
+          const pasosPil = segLen >= 10.5 ? [0.04, 0.5, 0.96] : [0.04, 0.96];
+          for (const tPil of pasosPil) {
+            const dC = tPil * segLen;
+            const dA = Math.max(0.02, dC - wPil * 0.5);
+            const dB = Math.min(segLen - 0.02, dC + wPil * 0.5);
+            accZocalo.prismaFachada(
+              a[0] + uxDir * dA, a[1] + uzDir * dA,
+              a[0] + uxDir * dB, a[1] + uzDir * dB,
+              nx, nz,
+              yZocalo, yTecho - 0.24, 0.0, 0.13,
+              fr * 0.96, fg * 0.95, fb * 0.93
+            );
+          }
+        }
+
+        // 3. Moldura de entrepiso / marquesina comercial 3D
+        const esDosOMas = hPared >= 4.45;
+        if (esComercial && segLen >= 4.2) {
+          const yMarq = esDosOMas ? yZocalo + Math.min(3.35, hPared * 0.49) : yTecho - 0.34;
+          accTechoMod.prismaFachada(
+            a[0], a[1], b[0], b[1], nx, nz,
+            yMarq - 0.14, yMarq + 0.04, 0.0, 0.68,
+            crMold * 0.86, cgMold * 0.86, cbMold * 0.85
           );
-          accTechoMod.trianguloArriba(
-            a[0], yMarq + 0.10, a[1],
-            bxM, yMarq, bzM,
-            axM, yMarq, azM,
-            0, 0, 1, 0.2, 0, 0.2,
-            cCornisa.r * 0.85, cCornisa.g * 0.85, cCornisa.b * 0.85
+        } else if (esDosOMas) {
+          // Losa saliente de entrepiso en edificios de 2+ pisos
+          const yEntre = yZocalo + (hPared > 7.8 ? 3.25 : hPared * 0.5);
+          accTechoMod.prismaFachada(
+            a[0], a[1], b[0], b[1], nx, nz,
+            yEntre - 0.16, yEntre + 0.04, 0.0, 0.2,
+            crMold, cgMold, cbMold
           );
+        }
+
+        // 4. Balcones 3D colombianos en pisos superiores (losa + antepecho oscuro / pasamanos)
+        if (esDosOMas && segLen >= 5.0 && ((k + Math.floor(hRand * 7)) % 2 === 0 || hPared > 7.8)) {
+          const numPisosBalc = hPared > 7.8 ? Math.min(3, Math.floor((hPared - 3.2) / 3.0)) : 1;
+          const numBalcAncho = segLen >= 11.5 ? 2 : 1;
+          for (let pB = 0; pB < numPisosBalc; pB++) {
+            const yLosa = hPared > 7.8 ? yZocalo + 3.25 + pB * 3.0 : yZocalo + hPared * 0.5;
+            if (yLosa + 1.25 > yTecho) break;
+            for (let bIdx = 0; bIdx < numBalcAncho; bIdx++) {
+              const frac0 = numBalcAncho === 2 ? (bIdx === 0 ? 0.14 : 0.56) : 0.22;
+              const frac1 = numBalcAncho === 2 ? (bIdx === 0 ? 0.44 : 0.86) : 0.78;
+              const bx0 = a[0] + uxDir * (segLen * frac0);
+              const bz0 = a[1] + uzDir * (segLen * frac0);
+              const bx1 = a[0] + uxDir * (segLen * frac1);
+              const bz1 = a[1] + uzDir * (segLen * frac1);
+              // Losa de concreto saliente del balcón (0.72 m)
+              accTechoMod.prismaFachada(
+                bx0, bz0, bx1, bz1, nx, nz,
+                yLosa - 0.12, yLosa + 0.08, 0.0, 0.74,
+                crMold, cgMold, cbMold
+              );
+              // Antepecho / baranda frontal en hierro oscuro o mampostería pintada
+              const barOscura = (varianteAtlas + bIdx) % 2 === 0;
+              const brR = barOscura ? 0.2 : fr * 0.88;
+              const brG = barOscura ? 0.24 : fg * 0.88;
+              const brB = barOscura ? 0.28 : fb * 0.86;
+              accZocalo.prismaFachada(
+                bx0, bz0, bx1, bz1, nx, nz,
+                yLosa + 0.08, yLosa + 0.94, 0.62, 0.74,
+                brR, brG, brB
+              );
+              // Pasamanos superior metálico del balcón
+              accZocalo.prismaFachada(
+                bx0, bz0, bx1, bz1, nx, nz,
+                yLosa + 0.94, yLosa + 1.02, 0.58, 0.76,
+                0.18, 0.21, 0.24
+              );
+              // Costados de la baranda cerrando hacia la fachada
+              const pLen = 0.12;
+              accZocalo.prismaFachada(
+                bx0, bz0, bx0 + uxDir * pLen, bz0 + uzDir * pLen, nx, nz,
+                yLosa + 0.08, yLosa + 0.94, 0.0, 0.62,
+                brR, brG, brB
+              );
+              accZocalo.prismaFachada(
+                bx1 - uxDir * pLen, bz1 - uzDir * pLen, bx1, bz1, nx, nz,
+                yLosa + 0.08, yLosa + 0.94, 0.0, 0.62,
+                brR, brG, brB
+              );
+            }
+          }
         }
       }
     }
