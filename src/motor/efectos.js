@@ -199,7 +199,7 @@ export class GestorPostprocesado {
 
       const efectos = [];
       {
-        if (calidad.id === 'alto') efectos.push(new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
+        if (calidad.id === 'alto' && !calidad.esMovil) efectos.push(new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
         else efectos.push(new FXAAEffect());
         this.bloomEffect = new BloomEffect({
           mipmapBlur: true,

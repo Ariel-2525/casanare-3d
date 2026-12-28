@@ -8,6 +8,7 @@ function crearCanvasTex(ancho, alto, dibujar, opciones = {}) {
     wrapT = THREE.RepeatWrapping,
     srgb = true,
     anisotropia = 8,
+    topeAnisotropia = 16,
   } = opciones;
   const canvas = document.createElement('canvas');
   const esc = Math.max(ancho, alto) >= 512 ? _escalaTex : 1;
@@ -20,7 +21,8 @@ function crearCanvasTex(ancho, alto, dibujar, opciones = {}) {
   tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   tex.wrapS = wrapS;
   tex.wrapT = wrapT;
-  tex.anisotropy = anisotropia;
+  tex.anisotropy = Math.min(anisotropia, topeAnisotropia);
+  tex.userData.topeAnisotropia = topeAnisotropia;
   tex.needsUpdate = true;
   return tex;
 }
@@ -1796,7 +1798,7 @@ function texturaSombraContacto() {
     {
       wrapS: THREE.ClampToEdgeWrapping,
       wrapT: THREE.ClampToEdgeWrapping,
-      anisotropia: 2,
+      anisotropia: 2, topeAnisotropia: 2,
     }
   );
 }
@@ -1870,7 +1872,7 @@ function texturaTelaRelieve(anisotropia) {
         ctx.fillRect(rand() * w, rand() * h, 2, 2);
       }
     },
-    { srgb: false, anisotropia: Math.min(4, anisotropia) }
+    { srgb: false, anisotropia, topeAnisotropia: 4 }
   );
 }
 
@@ -1937,7 +1939,7 @@ function texturaRelieveMobiliario(anisotropia) {
         ctx.fillRect(rand() * w, rand() * h, 4 + rand() * 8, 1.4);
       }
     },
-    { srgb: false, anisotropia: Math.min(4, anisotropia) }
+    { srgb: false, anisotropia, topeAnisotropia: 4 }
   );
 }
 
@@ -2044,7 +2046,7 @@ function texturaSenalVial(tipo, anisotropia) {
     {
       wrapS: THREE.ClampToEdgeWrapping,
       wrapT: THREE.ClampToEdgeWrapping,
-      anisotropia: Math.min(4, anisotropia),
+      anisotropia, topeAnisotropia: 4,
     }
   );
 }
@@ -2138,6 +2140,33 @@ export function crearBancoTexturas(anisotropia = 8, escala = 1) {
     totemNeon: texturaTotemNeon(anisotropia),
     sombraContacto: texturaSombraContacto(),
   };
+}
+
+/**
+ * Cambia la nitidez del banco sin reemplazar sus texturas, de modo que todos los
+ * materiales que ya las usan reciben la nueva resolución y anisotropía.
+ */
+export function ajustarBancoTexturas(banco, anisotropia, escala, escalaPrevia, maxAnisotropia = 16) {
+  const nuevo = escala !== escalaPrevia ? crearBancoTexturas(anisotropia, escala) : null;
+  const vistos = new Set();
+  for (const [k, tex] of Object.entries(banco)) {
+    if (!tex?.isTexture || vistos.has(tex)) continue;
+    vistos.add(tex);
+    const fuente = nuevo?.[k];
+    if (fuente && fuente.image.width !== tex.image.width) {
+      tex.dispose();
+      tex.image = fuente.image;
+      tex.needsUpdate = true;
+    }
+    const tope = tex.userData.topeAnisotropia;
+    if (tope && tex.anisotropy > 1) {
+      const aniso = Math.max(1, Math.min(anisotropia, tope, maxAnisotropia));
+      if (tex.anisotropy !== aniso) {
+        tex.anisotropy = aniso;
+        tex.needsUpdate = true;
+      }
+    }
+  }
 }
 
 export function disponerBancoTexturas(banco) {

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { limiteCacheCeldas, resolverCalidad } from '../src/motor/calidad.js';
+import { esMovilSegun, escalaTexturas, limiteCacheCeldas, resolverCalidad } from '../src/motor/calidad.js';
 import { CATALOGO_FLOTA, FLOTA_POR_TIPO, FlotaInstanciada, leerGeometriaFlota, presupuestoFlota } from '../src/motor/flota.js';
 
 globalThis.self = globalThis;
@@ -58,9 +58,11 @@ test('el presupuesto de la flota crece con la calidad y se recorta en el teléfo
   const bajo = presupuestoFlota(resolverCalidad('bajo', false));
   const medio = presupuestoFlota(resolverCalidad('medio', false));
   const alto = presupuestoFlota(resolverCalidad('alto', false));
-  const movil = presupuestoFlota(resolverCalidad('alto', true));
+  const movil = presupuestoFlota(resolverCalidad('medio', true));
+  const altoMovil = presupuestoFlota(resolverCalidad('alto', true));
   assert.ok(bajo.maxCerca < medio.maxCerca && medio.maxCerca < alto.maxCerca);
   assert.ok(movil.maxCerca <= bajo.maxCerca && movil.lejos < medio.lejos && movil.carga < medio.carga);
+  assert.ok(altoMovil.maxCerca > movil.maxCerca && altoMovil.maxCerca < alto.maxCerca);
 });
 
 test('la flota instanciada limita el nivel cercano y comparte un lote por arquetipo', () => {
@@ -79,12 +81,31 @@ test('la flota instanciada limita el nivel cercano y comparte un lote por arquet
   flota.disponer();
 });
 
-test('Alto usa radio 3 y en el teléfono queda limitado', () => {
-  assert.equal(resolverCalidad('alto', false).radio, 3);
+test('Alto en el teléfono usa su propio perfil, mejor que Medio y más liviano que el de escritorio', () => {
+  const alto = resolverCalidad('alto', false);
+  assert.equal(alto.radio, 3);
+  assert.equal(alto.pixelRatio, 1.75);
   const movil = resolverCalidad('alto', true);
-  assert.equal(movil.id, 'medio');
-  assert.equal(movil.radio, 3);
-  assert.equal(movil.limitadaDesde, 'alto');
-  assert.ok(movil.maxVehiculos < resolverCalidad('alto', false).maxVehiculos);
+  const medio = resolverCalidad('medio', true);
+  assert.equal(movil.id, 'alto');
+  assert.equal(movil.nombre, 'Alto');
+  assert.ok(movil.altoMovil && movil.esMovil);
+  for (const k of ['pixelRatio', 'anisotropia', 'radioDetalleCeldas', 'distCerca', 'distArboles', 'densidadArboles', 'densidadUrbana', 'maxVehiculos']) {
+    assert.ok(movil[k] > medio[k], k);
+  }
+  assert.ok(escalaTexturas(movil, true) > escalaTexturas(medio, true));
+  assert.equal(escalaTexturas(resolverCalidad('alto'), false), 1);
+  assert.ok(movil.pixelRatio < alto.pixelRatio && movil.maxVehiculos < alto.maxVehiculos && movil.tamanoMapaSombras < alto.tamanoMapaSombras);
   assert.equal(limiteCacheCeldas({ radio: 3 }), 81);
+});
+
+test('la detección de celular no confunde un computador táctil con un teléfono', () => {
+  const win = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130';
+  assert.equal(esMovilSegun({ ua: win, tactil: 10, punteroFino: true, conHover: true, ancho: 1280, alto: 720 }), false);
+  assert.equal(esMovilSegun({ ua: win, tactil: 10, punteroFino: true, conHover: true, ancho: 700, alto: 600 }), false);
+  assert.equal(esMovilSegun({ ua: win, tactil: 10, punteroGrueso: true, punteroFino: true, conHover: true }), false);
+  assert.equal(esMovilSegun({ ua: 'Mozilla/5.0 (Linux; Android 13; SM-A546E) Mobile', punteroGrueso: true, tactil: 5, ancho: 390 }), true);
+  assert.equal(esMovilSegun({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', punteroGrueso: true, tactil: 5 }), true);
+  assert.equal(esMovilSegun({ ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', punteroGrueso: true, tactil: 5 }), true);
+  assert.equal(esMovilSegun({ ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', punteroFino: true, conHover: true }), false);
 });

@@ -5,6 +5,7 @@ import {
   calidadGuardada,
   calidadInicial,
   esDispositivoMovil,
+  escalaTexturas,
   guardarCalidad,
   obtenerCalidad,
   resolverCalidad,
@@ -30,7 +31,7 @@ import { crearGestorPersonajes, crearNpcExpulsado } from './personajes.js';
 import { formatearLatLon } from './proyeccion.js';
 import { MonitorRendimiento, detectarCapacidadesGPU } from './rendimiento.js';
 import { SistemaSonido } from './sonido.js';
-import { crearBancoTexturas, disponerBancoTexturas } from './texturas.js';
+import { ajustarBancoTexturas, crearBancoTexturas, disponerBancoTexturas } from './texturas.js';
 import { SistemaTrafico } from './trafico.js';
 import { FLOTA_POR_TIPO } from './flota.js';
 import { SistemaCiclistas } from './ciclistas.js';
@@ -252,7 +253,8 @@ export class AplicacionCasanare {
     this.cielo = crearCieloLlanero();
     this.escena.add(this.cielo.mesh);
 
-    this.texturas = crearBancoTexturas(this.calidad.anisotropia || 8, this.esMovil || this.calidad.id === 'bajo' ? 0.5 : 1);
+    this._escalaTexturas = escalaTexturas(this.calidad, this.esMovil);
+    this.texturas = crearBancoTexturas(this.calidad.anisotropia || 8, this._escalaTexturas);
 
     // Iluminación PBR: luz hemisférica + sol direccional cálido
     this.luzHemisferio = new THREE.HemisphereLight(
@@ -759,7 +761,7 @@ export class AplicacionCasanare {
       : Math.min(this.calidad.pixelRatio, window.devicePixelRatio || 1);
     this.renderizador.setPixelRatio(pr);
     const esSoftwareGPU = Boolean(this.monitorRendimiento?.capacidades?.esSoftware);
-    const usarSombras = this.calidad.sombras && !(esSoftwareGPU && this.calidad.id === 'medio');
+    const usarSombras = this.calidad.sombras && !(esSoftwareGPU && (this.calidad.id === 'medio' || this.calidad.altoMovil));
     this.renderizador.shadowMap.enabled = usarSombras;
     this.renderizador.shadowMap.type = THREE.PCFSoftShadowMap;
     this.luzSol.castShadow = usarSombras;
@@ -830,6 +832,11 @@ export class AplicacionCasanare {
     const cambioSombras = nueva.sombras !== this.calidad.sombras;
     this.calidad = nueva;
     if (this.post) this.post._construir(this.calidad, this.ambiente);
+    if (this.esMovil && this.texturas) {
+      const escala = escalaTexturas(this.calidad, true);
+      ajustarBancoTexturas(this.texturas, this.calidad.anisotropia || 2, escala, this._escalaTexturas, this.renderizador.capabilities.getMaxAnisotropy());
+      this._escalaTexturas = escala;
+    }
     this._aplicarCalidadAlRender();
     if (cambioSombras) {
       this.escena.traverse((o) => {
@@ -2936,7 +2943,7 @@ export class AplicacionCasanare {
 
     if (this.renderizador.shadowMap.enabled) {
       this._cuadroSombra = ((this._cuadroSombra || 0) + 1) % 2;
-      this.renderizador.shadowMap.autoUpdate = this.calidad.id === 'alto';
+      this.renderizador.shadowMap.autoUpdate = this.calidad.id === 'alto' && !this.calidad.esMovil;
       if (this._cuadroSombra === 0) this.renderizador.shadowMap.needsUpdate = true;
     }
     this.post.renderizar(dt);

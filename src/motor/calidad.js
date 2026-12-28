@@ -88,13 +88,32 @@ export const NIVELES_CALIDAD = {
   },
 };
 
+/**
+ * Detecta teléfonos y tabletas. Un computador con pantalla táctil conserva un
+ * puntero preciso o el paso del ratón, así que cuenta como escritorio.
+ */
+export function esMovilSegun({ ua = '', uaMovil = false, punteroGrueso = false, punteroFino = false, conHover = false, tactil = 0, ancho = 1280, alto = 720 }) {
+  if (uaMovil || /Android|iPhone|iPad|iPod|Mobile|Silk|Kindle/i.test(ua)) return true;
+  // iPadOS se presenta como Mac de escritorio.
+  if (/Macintosh/i.test(ua) && tactil > 1 && punteroGrueso) return true;
+  if (punteroGrueso) return !punteroFino || !conHover;
+  if (punteroFino || conHover || tactil > 0) return false;
+  return ancho < 820 && Math.min(ancho, alto) < 600 && !/Windows|Macintosh|X11|CrOS|Linux x86/i.test(ua);
+}
+
 export function esDispositivoMovil() {
   if (typeof window === 'undefined') return false;
-  const punteroGrueso =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(pointer: coarse)').matches;
-  const tactil = (navigator.maxTouchPoints || 0) > 0;
-  return punteroGrueso || tactil || window.innerWidth < 820;
+  const mq = (q) => typeof window.matchMedia === 'function' && window.matchMedia(q).matches;
+  return esMovilSegun({
+    ua: navigator.userAgent || '',
+    uaMovil: Boolean(navigator.userAgentData?.mobile),
+    punteroGrueso: mq('(pointer: coarse)'),
+    punteroFino: mq('(any-pointer: fine)'),
+    conHover: mq('(hover: hover)'),
+    tactil: navigator.maxTouchPoints || 0,
+    ancho: window.innerWidth,
+    alto: window.innerHeight,
+  });
 }
 
 const CLAVE_CALIDAD = 'casanare3d.calidad';
@@ -125,20 +144,51 @@ export function obtenerCalidad(id) {
   return NIVELES_CALIDAD[id] || NIVELES_CALIDAD.medio;
 }
 
-/** En el teléfono, Alto no usa el presupuesto de escritorio. */
+/** Perfil Alto propio del celular: más nítido y detallado que Medio, con presupuesto móvil. */
+export const PERFIL_ALTO_MOVIL = {
+  ...NIVELES_CALIDAD.alto,
+  pixelRatio: 1.5,
+  sombras: true,
+  tamanoMapaSombras: 1024,
+  radioSombra: 80,
+  radio: 3,
+  radioDetalleCeldas: 0.95,
+  distCerca: 400,
+  distArboles: 175,
+  distArbolesLejos: 900,
+  niebla: 1000,
+  densidadArboles: 0.85,
+  densidadUrbana: 0.8,
+  maxVehiculos: 28,
+  maxPeatones: 30,
+  maxFauna: 12,
+  maxCiclistas: 8,
+  maxBuses: 4,
+  maxEstacionados: 10,
+  anisotropia: 8,
+  flota: { cerca: 24, maxCerca: 6, moto: 36, lejos: 190, carga: 3 },
+  escalaTexturas: 0.75,
+  altoMovil: true,
+};
+
+/** Resolución del banco de texturas: el celular ahorra memoria salvo en su Alto. */
+export function escalaTexturas(calidad, esMovil = false) {
+  if (esMovil) return calidad.escalaTexturas || 0.5;
+  return calidad.id === 'bajo' ? 0.5 : 1;
+}
+
+/** En el teléfono cada nivel usa un presupuesto propio; Alto tiene su perfil móvil. */
 export function resolverCalidad(id, esMovil = false) {
   const base = obtenerCalidad(id);
   if (!esMovil) return { ...base, esMovil: false };
-  // En el teléfono Alto usa el presupuesto de Medio: es la calidad que realmente corre.
-  const real = base.id === 'alto' ? NIVELES_CALIDAD.medio : base;
-  const f = real.flota;
+  if (base.id === 'alto') return { ...PERFIL_ALTO_MOVIL, flota: { ...PERFIL_ALTO_MOVIL.flota }, esMovil: true };
+  const f = base.flota;
   return {
-    ...real,
+    ...base,
     esMovil: true,
-    ...(base.id === 'alto' ? { limitadaDesde: 'alto' } : {}),
-    maxVehiculos: Math.min(real.maxVehiculos, 24),
-    maxBuses: Math.min(real.maxBuses, 3),
-    maxEstacionados: Math.min(real.maxEstacionados, 8),
+    maxVehiculos: Math.min(base.maxVehiculos, 24),
+    maxBuses: Math.min(base.maxBuses, 3),
+    maxEstacionados: Math.min(base.maxEstacionados, 8),
     flota: {
       cerca: Math.min(f.cerca, 20),
       maxCerca: Math.min(f.maxCerca, 4),
