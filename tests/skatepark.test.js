@@ -8,7 +8,9 @@ import { Mundo3D } from '../src/motor/mundo.js';
 import { Colisiones, RADIO_AVATAR } from '../src/motor/colisiones.js';
 import { IndiceSuperficie, RejillaEspacial } from '../src/motor/superficie.js';
 import { crearProyeccion, puntoEnAnillo, puntoMasCercanoEnSegmento } from '../src/motor/proyeccion.js';
+import * as THREE from 'three';
 import { SKATEPARK, aMundo, dentroDeSkatepark } from '../src/motor/skatepark.js';
+import { VIDA_SKATEPARK, VidaSkatepark, estadoDeportista, presupuestoVida } from '../src/motor/vidaSkatepark.js';
 
 const dir = new URL('../public/datos/aguazul/', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('manifest.json', dir)));
@@ -60,8 +62,9 @@ for (const [nombre, q] of [['móvil bajo', resolverCalidad('bajo', true)], ['mó
     const sk = celda.skatepark;
     assert.ok(celda.capas.includes(sk.malla));
     assert.equal(sk.malla.material, materiales.skatepark);
-    assert.ok(sk.geometria.attributes.position.count / 3 < 7000);
-    for (const e of ['rampa', 'plataforma', 'escalera', 'baranda', 'bordillo', 'cajon', 'bowl', 'circulo', 'calistenia', 'banca', 'jardinera', 'palmera']) assert.ok(sk.elementos[e] > 0, e);
+    assert.ok((sk.geometria.attributes.position.count + sk.grafiti.attributes.position.count) / 3 < 13000);
+    assert.ok(sk.grafiti.attributes.position.count > 600);
+    for (const e of ['rampa', 'plataforma', 'escalera', 'baranda', 'bordillo', 'cajon', 'bowl', 'circulo', 'calistenia', 'banca', 'jardinera', 'palmera', 'grafiti', 'muroMural', 'puesto']) assert.ok(sk.elementos[e] > 0, e);
 
     // El pasto nunca asoma por encima de la losa.
     const pasto = celda.capas.find((m) => m.material === materiales.verde);
@@ -89,7 +92,7 @@ for (const [nombre, q] of [['móvil bajo', resolverCalidad('bajo', true)], ['mó
       const f = mundo.colisiones.ocupa(c.x, c.z, 0.05, c.y);
       assert.ok(f && (f.clave.startsWith('skate_') || f.clave === 'troncoPalma'), c.clave);
     }
-    const [ax, az] = aMundo(0, 30);
+    const [ax, az] = aMundo(60, 0);
     assert.ok(!mundo.colisiones.ocupa(ax, az, RADIO_AVATAR)?.clave?.startsWith('skate_'));
   });
 }
@@ -97,4 +100,41 @@ for (const [nombre, q] of [['móvil bajo', resolverCalidad('bajo', true)], ['mó
 test('las demás celdas no cargan el skate park', () => {
   const otra = JSON.parse(gunzipSync(readFileSync(new URL('celdas/3_-5.json.gz', dir))));
   assert.equal(armar(resolverCalidad('bajo', true), otra).celda.skatepark, null);
+});
+
+test('los deportistas recorren el parque sobre la superficie y sin atravesar obstáculos', () => {
+  const { mundo, celda } = armar(resolverCalidad('alto', true));
+  const sk = celda.skatepark;
+  assert.deepEqual(new Set(sk.recorridos.map((r) => r.tipo)), new Set(['skate', 'scooter', 'bmx', 'patines']));
+  for (const r of sk.recorridos) {
+    assert.ok(r.saltos.length >= 2);
+    for (let d = 0; d < r.largo; d += 0.5) {
+      const e = estadoDeportista(r, r.tipo, d);
+      assert.ok(Number.isFinite(e.y) && e.y >= e.suelo - 1e-6 && e.y < e.suelo + 2.2);
+      const f = mundo.colisiones.ocupa(e.x, e.z, 0.42, e.suelo);
+      assert.equal(f?.clave, undefined, `${r.tipo} ${d}`);
+      assert.ok(Math.abs(mundo.alturaSuperficie(e.x, e.z, true) - e.suelo) < 0.25);
+    }
+  }
+  assert.equal(sk.puestos.length, 4);
+  for (const p of sk.puestos) assert.ok(!mundo.colisiones.ocupa(p.x, p.z, 0.2, p.y));
+});
+
+test('la vida del parque respeta la calidad y solo existe cerca del jugador', () => {
+  const { mundo } = armar(resolverCalidad('bajo', true));
+  for (const q of Object.values(VIDA_SKATEPARK)) assert.ok(q.deportistas >= 4 && q.vendedores >= 2 && q.vendedores <= 4);
+  assert.ok(VIDA_SKATEPARK.bajo.deportistas < VIDA_SKATEPARK.altoMovil.deportistas && VIDA_SKATEPARK.altoMovil.deportistas < VIDA_SKATEPARK.alto.deportistas);
+  const plantilla = { scene: new THREE.Group(), escalaBase: 1, offsetY: 0, rotY: 0, animations: [] };
+  const vida = new VidaSkatepark(new THREE.Group(), mundo, resolverCalidad('bajo', true), new Map([['hombre_casual', plantilla]]));
+  vida.actualizar(0.016, 0, 0);
+  assert.equal(vida.personas.length, 0);
+  vida.actualizar(0.016, SKATEPARK.x, SKATEPARK.z);
+  const pr = presupuestoVida(vida.calidad);
+  assert.equal(vida.personas.length, pr.deportistas + pr.vendedores);
+  assert.deepEqual(new Set(vida.personas.map((p) => p.tipo)), new Set(['skate', 'scooter', 'patines', 'bmx', 'vendedor']));
+  const x0 = vida.personas[0].raiz.position.x;
+  vida.actualizar(0.1, SKATEPARK.x, SKATEPARK.z);
+  assert.notEqual(vida.personas[0].raiz.position.x, x0);
+  vida.actualizar(0.016, 0, 0);
+  assert.equal(vida.personas.length, 0);
 });

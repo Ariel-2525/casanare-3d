@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 import { cargarPlantillaModelo, instanciarModeloAnimado } from './modelos3d.js';
 import { construirSegmentosViales } from './redVial.js';
+import { VidaSkatepark } from './vidaSkatepark.js';
 
 const MODELOS = ['hombre_casual', 'hombre_verano', 'mujer_casual', 'hombre_urbano'];
 
@@ -47,6 +48,8 @@ export class SistemaCiclistas {
     this._listo = false;
     this._semilla = 77123;
     this._version = -1;
+    this.skate = new VidaSkatepark(this.grupo, mundo, calidad, this.plantillas);
+    this.skate.envMap = envMap;
   }
 
   cargarModelos() {
@@ -62,16 +65,19 @@ export class SistemaCiclistas {
 
   cambiarCalidad(calidad) {
     this.calidad = calidad;
+    this.skate.cambiarCalidad(calidad);
     const tope = calidad.maxCiclistas ?? 4;
     while (this.ciclistas.length > tope) this._quitar(this.ciclistas.pop());
   }
 
   establecerEntorno(envMap) {
     this.envMap = envMap;
+    this.skate.establecerEntorno(envMap);
     for (const c of this.ciclistas) c.persona?.establecerEntorno?.(envMap);
   }
 
   reiniciar() {
+    this.skate.limpiar();
     for (const c of this.ciclistas) this._quitar(c);
     this.ciclistas.length = 0;
     this._version = -1;
@@ -83,7 +89,8 @@ export class SistemaCiclistas {
     c.persona?.disponer?.();
   }
 
-  actualizar(dt, focoX, focoZ) {
+  actualizar(dt, focoX, focoZ, altCam = 10, camara = null) {
+    if (this._listo) this.skate.actualizar(dt, focoX, focoZ, altCam, camara);
     if (!this._listo || !this.mundo.proyeccion || this.mundo.celdas.size === 0) return;
     const tope = this.calidad.maxCiclistas ?? 4;
     if (this.ciclistas.length < tope) this._crear(focoX, focoZ);
@@ -161,6 +168,7 @@ export class SistemaCiclistas {
 
   disponer() {
     this.reiniciar();
+    this.skate.disponer();
     this.escena.remove(this.grupo);
   }
 }

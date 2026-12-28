@@ -487,7 +487,72 @@ function crearAnimadorEsqueletoHumano(clon) {
     return { muslo, rodilla, pie };
   };
 
+  // Pose de los deportistas del parque de skate.
+  let pose = null;
+  const posarDeportista = (dt) => {
+    tiempo += Math.min(0.1, dt);
+    const { tipo, fase: ph = 0, aire = 0, giro = 0 } = pose;
+    const s = Math.sin(ph), c = Math.cos(ph);
+    const pierna = (l, muslo, rodilla, abre = 0) => {
+      const sg = l === 'L' ? -1 : 1;
+      aplicar(`UpperLeg${l}`, muslo, 0, sg * abre);
+      aplicar(`LowerLeg${l}`, rodilla, 0, 0);
+      aplicar(`Foot${l}`, -(muslo + rodilla), 0, 0);
+    };
+    // Flexión común: las piernas se doblan y el cuerpo baja lo que acortan.
+    const flex = (tipo === 'bmx' ? 0.55 : tipo === 'patines' ? 0.45 : tipo === 'scooter' ? 0.18 : 0.35) + aire * 0.55;
+    const caida = 0.9 * (1 - Math.cos(flex * 0.5));
+    clon.position.x = baseClonX;
+    clon.position.y = baseClonY - caida + (tipo === 'bmx' ? 0.12 : 0);
+    const incl = (tipo === 'bmx' ? 0.55 : tipo === 'patines' ? 0.35 : tipo === 'scooter' ? 0.15 : 0.3) + aire * 0.15;
+    aplicar('Hips', 0, 0, -giro * 0.08);
+    aplicar('Abdomen', incl * 0.4, 0, 0);
+    aplicar('Torso', incl * 0.35, 0, 0);
+    aplicar('Chest', incl * 0.25, 0, 0);
+    const mira = tipo === 'skate' ? 1.1 : 0;
+    aplicar('Neck', -incl * 0.45, mira * 0.45 + giro * 0.15, 0);
+    aplicar('Head', -incl * 0.4, mira * 0.55 + giro * 0.2, 0);
+    const m0 = -flex * 0.5 - 0.1, r0 = flex;
+    if (tipo === 'bmx') {
+      pierna('L', m0 - 0.35 - s * 0.25 * (1 - aire), r0 + 0.4 + c * 0.2 * (1 - aire), 0.08);
+      pierna('R', m0 - 0.35 + s * 0.25 * (1 - aire), r0 + 0.4 - c * 0.2 * (1 - aire), 0.08);
+    } else if (tipo === 'patines') {
+      const k = 1 - aire;
+      pierna('L', m0 - s * 0.35 * k, r0 + Math.max(0, c) * 0.4 * k, 0.08 + Math.max(0, -s) * 0.25 * k);
+      pierna('R', m0 + s * 0.35 * k, r0 + Math.max(0, -c) * 0.4 * k, 0.08 + Math.max(0, s) * 0.25 * k);
+    } else {
+      // Impulso ocasional con la pierna de atrás.
+      const imp = (1 - aire) * Math.max(0, Math.sin(ph * 0.5)) ** 2 * 0.5;
+      const abre = tipo === 'skate' ? 0.16 : 0.04;
+      pierna('L', m0, r0 + 0.1, abre);
+      pierna('R', m0 + imp, r0 + 0.1 + imp * 0.6, abre);
+    }
+    if (tipo === 'bmx' || tipo === 'scooter') {
+      const alto = tipo === 'bmx' ? 0.45 : 0.55;
+      aplicar('ShoulderL', 0.04, -0.16, -0.06);
+      aplicar('ShoulderR', 0.04, 0.16, 0.06);
+      aplicar('UpperArmL', alto, -1.25, -0.28);
+      aplicar('UpperArmR', alto, 1.25, 0.28);
+      aplicar('LowerArmL', -0.3, -0.12, 0);
+      aplicar('LowerArmR', -0.3, 0.12, 0);
+      posarDedos(0.85);
+    } else {
+      const abrir = tipo === 'skate' ? 0.75 - aire * 0.45 : 1.05 - aire * 0.6;
+      const vaiven = tipo === 'patines' ? s * 0.4 * (1 - aire) : Math.sin(tiempo * 1.7) * 0.08;
+      aplicar('ShoulderL', 0, 0, -0.08);
+      aplicar('ShoulderR', 0, 0, 0.08);
+      aplicar('UpperArmL', vaiven, -0.2, -abrir);
+      aplicar('UpperArmR', -vaiven, 0.2, abrir);
+      aplicar('LowerArmL', 0, -0.35, 0);
+      aplicar('LowerArmR', 0, 0.35, 0);
+      posarDedos(0.2);
+    }
+    aplicar('HandL', 0, 0, 0);
+    aplicar('HandR', 0, 0, 0);
+  };
+
   const actualizarPose = (dt) => {
+    if (pose) { posarDeportista(dt); return; }
     const d = Math.min(0.1, dt);
     tiempo += d;
     // Transición más lenta entre reposo, caminata y carrera para que el cambio no salte
@@ -697,6 +762,9 @@ function crearAnimadorEsqueletoHumano(clon) {
     ajustarVelocidad(ts) {
       timeScale = ts;
     },
+    establecerPose(p) {
+      pose = p;
+    },
     establecerParametros(fasePedal = null, giro = 0) {
       fasePedalExt = fasePedal;
       giroExt = giro;
@@ -864,6 +932,7 @@ export function instanciarModeloAnimado(plantilla, opciones = {}) {
     establecerEstado: controladorAnim.establecerEstado,
     ajustarVelocidad: controladorAnim.ajustarVelocidad,
     establecerParametros: controladorAnim.establecerParametros || null,
+    establecerPose: controladorAnim.establecerPose || null,
     actualizar: controladorAnim.actualizar,
     establecerEntorno(nuevoEnv) {
       for (const m of materialesPropios) {

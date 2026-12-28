@@ -336,6 +336,7 @@ export class AplicacionCasanare {
       this.calidad,
       this.entornoRT?.texture || null
     );
+    if (this.peatones) this.ciclistas.skate.plantillas = this.peatones.plantillas;
     this.estacionados = new SistemaEstacionados(
       this.escena,
       this.mundo,
@@ -2964,7 +2965,7 @@ export class AplicacionCasanare {
       if (this.trafico) {
         this.trafico.actualizar(dt, foco.x, foco.z, jugadorSuelo);
       }
-      if (this.ciclistas) this.ciclistas.actualizar(dt, foco.x, foco.z);
+      if (this.ciclistas) this.ciclistas.actualizar(dt, foco.x, foco.z, altCam, this.camara);
       this._sincronizarColisiones();
       if (this.peatones) {
         this.peatones.actualizar(dt, foco.x, foco.z, jugadorSuelo, altCam);

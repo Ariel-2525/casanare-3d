@@ -18,7 +18,7 @@ import {
 import { crearSpriteEtiqueta, liberarSpriteEtiqueta } from './texturas.js';
 import { IndiceSuperficie } from './superficie.js';
 import { azarEn, crearGeometriasMoriche, elegirMoriches } from './naturaleza.js';
-import { obtenerSkatepark, crearMaterialSkatepark, dentroDeSkatepark, esCeldaSkatepark } from './skatepark.js';
+import { obtenerSkatepark, crearMaterialSkatepark, crearMaterialGrafiti, prepararGrafiti, dentroDeSkatepark, esCeldaSkatepark } from './skatepark.js';
 
 export const ANCHO_VIA_3D = {
   primaria: 10.6,
@@ -64,6 +64,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
 
   const mats = {
     skatepark: crearMaterialSkatepark(calidad),
+    grafiti: crearMaterialGrafiti(calidad),
     terreno: conRelieve
       ? mkStd({
           color: 0xffffff,
@@ -631,6 +632,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
 
 export function disponerMaterialesMundo(mats) {
   if (!mats) return;
+  mats.grafiti?.map?.dispose();
   for (const m of Object.values(mats)) {
     if (m && typeof m.dispose === 'function') m.dispose();
   }
@@ -4530,6 +4532,13 @@ export function construirCelda3D(
     malla.renderOrder = materiales.skatepark.userData.orden;
     capas.push(malla);
     skatepark.malla = malla;
+    prepararGrafiti(materiales.grafiti, calidad);
+    const grafiti = new THREE.Mesh(skatepark.grafiti, materiales.grafiti);
+    grafiti.name = 'grafitis';
+    grafiti.receiveShadow = Boolean(calidad.sombras);
+    grafiti.renderOrder = malla.renderOrder + 1;
+    grafiti.userData.omitirLejos = true;
+    capas.push(grafiti);
   }
 
   // Preprocesar huellas de edificios de la celda para detectar muros medianeros colindantes
@@ -6025,7 +6034,11 @@ export function construirCelda3D(
         posFarolas, posBancas, posSillas, posInfantiles, posCanecas, posBebederos, posArbustos, posJardineras, posCarretas, posArboles, posPalmas, posAlcorques, posDomicilios, posSemaforosNS, posSemaforosEO, posSemaforosTodos, posSenalPare, posSenalNoParquear, posSenalGiroIzq, posSenalGiroDer, posSenalesTodas, posParaderos, posTerrazas, posTotems, posHidrantes, posParasolesCasa, posParasolesComercio, posAntejardines, posAcopiosBasura, posVallasTodas, ...posVallas, posEquiposTecho, posArcosMicro, posArosBalon, posConchas, posGradasCancha, posPostesCancha, semaforosMeta, farolesMeta,
       ]) {
         let n = 0;
-        for (const p of lista) if (!dentroDeSkatepark(p.sx ?? p.x, p.sz ?? p.z, 2)) lista[n++] = p;
+        for (const p of lista) {
+          const px = p.sx ?? p.x, pz = p.sz ?? p.z;
+          if (dentroDeSkatepark(px, pz, 3) || skatepark.puestos.some((q) => Math.hypot(q.x - px, q.z - pz) < 4)) continue;
+          lista[n++] = p;
+        }
         lista.length = n;
       }
       let nc = 0;
