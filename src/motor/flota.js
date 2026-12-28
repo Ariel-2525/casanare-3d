@@ -1,86 +1,71 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { resolverCalidad } from './calidad.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 /**
- * Flota optimizada: un GLB por arquetipo, un material con clearcoat y color por vértice.
- * LOD cercano 6k–10k tris (moto 4k–8k). LOD lejano más liviano.
+ * Flota optimizada: un GLB Meshopt por arquetipo y nivel de detalle, con un solo material.
+ * Cada vértice lleva su color y una clase de superficie en `_mascara`:
+ * 0 mate, 1 pintura, 2 faro, 3 freno, 4 vidrio, 5 cromo, 6 llanta.
  * Frente y faros en -Z.
  */
+const archivo = (n) => ({ cerca: `./modelos/flota_${n}.glb`, lejos: `./modelos/flota_${n}_lejano.glb` });
+
 export const CATALOGO_FLOTA = {
-  sedan: { cerca: './modelos/flota_sedan.glb', lejos: './modelos/flota_sedan_lejano.glb' },
-  pickup: { cerca: './modelos/flota_pickup.glb', lejos: './modelos/flota_pickup_lejano.glb' },
-  coupe: { cerca: './modelos/flota_coupe.glb', lejos: './modelos/flota_coupe_lejano.glb' },
-  furgon: { cerca: './modelos/flota_furgon.glb', lejos: './modelos/flota_furgon_lejano.glb' },
-  moto: { cerca: './modelos/flota_moto.glb', lejos: './modelos/flota_moto_lejano.glb' },
-  bus: { cerca: './modelos/flota_bus.glb', lejos: './modelos/flota_bus_lejano.glb' },
-  buseta: { cerca: './modelos/flota_buseta.glb', lejos: './modelos/flota_buseta_lejano.glb' },
-  camion: { cerca: './modelos/flota_camion.glb', lejos: './modelos/flota_camion_lejano.glb' },
-  caja: { cerca: './modelos/flota_camion_caja.glb', lejos: './modelos/flota_camion_caja_lejano.glb' },
-  cisterna: { cerca: './modelos/flota_cisterna.glb', lejos: './modelos/flota_cisterna_lejano.glb' },
-  plataformaBaja: { cerca: './modelos/flota_plataforma_baja.glb', lejos: './modelos/flota_plataforma_baja_lejano.glb' },
-  plataformaAlta: { cerca: './modelos/flota_plataforma_alta.glb', lejos: './modelos/flota_plataforma_alta_lejano.glb' },
+  sedan: archivo('sedan'),
+  pickup: archivo('pickup'),
+  coupe: archivo('coupe'),
+  moto: archivo('moto'),
+  furgon: archivo('furgon'),
+  bus: archivo('bus'),
+  buseta: archivo('buseta'),
+  camion: archivo('camion'),
+  caja: archivo('camion_caja'),
+  cisterna: archivo('cisterna'),
+  plataformaBaja: archivo('plataforma_baja'),
+  plataformaAlta: archivo('plataforma_alta'),
+  pickupCarga: archivo('pickup_carga'),
+  suv: archivo('suv'),
+  piloto: archivo('piloto'),
 };
+
+/** Arquetipo de flota para cada tipo de tráfico. */
+export const FLOTA_POR_TIPO = [
+  'sedan', 'pickup', 'coupe', 'moto', 'furgon', 'bus', 'buseta',
+  'camion', 'caja', 'cisterna', 'plataformaBaja', 'plataformaAlta', 'pickupCarga', 'suv',
+];
 
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 
-function leerGeometria(gltf) {
-  let geo = null;
+function aplanar(attr, n) {
+  const out = new Float32Array(attr.count * n);
+  for (let i = 0; i < attr.count; i++) {
+    for (let c = 0; c < n; c++) out[i * n + c] = attr.getComponent(i, c);
+  }
+  return new THREE.BufferAttribute(out, n);
+}
+
+export function leerGeometriaFlota(gltf) {
+  let mesh = null;
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((o) => {
-    if (geo || !o.isMesh) return;
-    // meshopt deja escala y traslado en el nodo: hay que hornearlos en metros.
-    geo = o.geometry.clone();
-    for (const nombre of ['position', 'normal']) {
-      const attr = geo.attributes[nombre];
-      if (!attr || (!attr.normalized && attr.array instanceof Float32Array)) continue;
-      const plano = new Float32Array(attr.count * 3);
-      for (let i = 0; i < attr.count; i++) {
-        plano[i * 3] = attr.getX(i);
-        plano[i * 3 + 1] = attr.getY(i);
-        plano[i * 3 + 2] = attr.getZ(i);
-      }
-      geo.setAttribute(nombre, new THREE.BufferAttribute(plano, 3));
-    }
-    geo.applyMatrix4(o.matrixWorld);
-    const color = geo.attributes.color;
-    if (color && (color.normalized || !(color.array instanceof Float32Array))) {
-      const plano = new Float32Array(color.count * 3);
-      for (let i = 0; i < color.count; i++) {
-        plano[i * 3] = color.getX(i);
-        plano[i * 3 + 1] = color.getY(i);
-        plano[i * 3 + 2] = color.getZ(i);
-      }
-      geo.setAttribute('color', new THREE.BufferAttribute(plano, 3));
-    }
+    if (!mesh && o.isMesh) mesh = o;
   });
-  if (!geo) throw new Error('GLB de flota sin malla');
-  if (!geo.attributes._mascara && geo.attributes._MASCARA) {
-    geo.setAttribute('_mascara', geo.attributes._MASCARA);
-  }
-  const mascara = geo.attributes._mascara;
-  if (mascara && !(mascara.array instanceof Float32Array)) {
-    const plano = new Float32Array(mascara.count);
-    for (let i = 0; i < mascara.count; i++) plano[i] = mascara.getX(i);
-    geo.setAttribute('_mascara', new THREE.BufferAttribute(plano, 1));
-  }
+  if (!mesh) throw new Error('GLB de flota sin malla');
+  const src = mesh.geometry;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', aplanar(src.attributes.position, 3));
+  geo.setAttribute('normal', aplanar(src.attributes.normal, 3));
+  geo.setAttribute('color', aplanar(src.attributes.color, 3));
+  geo.setAttribute('_mascara', aplanar(src.attributes._mascara || src.attributes._MASCARA, 1));
+  geo.setIndex(src.index.clone());
+  // Meshopt deja escala y traslado en el nodo: se hornean en metros.
+  geo.applyMatrix4(mesh.matrixWorld);
   geo.computeBoundingBox();
-  const caja = geo.boundingBox;
-  const largo = Math.max(0.01, caja.max.z - caja.min.z);
-  const mascaraLuces = geo.attributes._mascara;
-  if (mascaraLuces) {
-    const pos = geo.attributes.position;
-    for (let i = 0; i < mascara.count; i++) {
-      const z = pos.getZ(i);
-      const m = mascaraLuces.getX(i);
-      if (m > 1.5 && m < 2.5 && z > caja.min.z + largo * 0.32) mascaraLuces.setX(i, 0);
-      if (m > 2.5 && z < caja.max.z - largo * 0.32) mascaraLuces.setX(i, 0);
-    }
-    mascaraLuces.needsUpdate = true;
-  }
   geo.computeBoundingSphere();
+  src.dispose();
   return geo;
 }
 
@@ -90,58 +75,261 @@ export function cargarNivelFlota(clave, nivel = 'cerca') {
   const url = info[nivel] || info.cerca;
   if (cache.has(url)) return cache.get(url);
   const promesa = new Promise((resolve, reject) => {
-    loader.load(url, (gltf) => resolve(leerGeometria(gltf)), undefined, reject);
+    loader.load(url, (gltf) => resolve(leerGeometriaFlota(gltf)), undefined, (err) => {
+      cache.delete(url);
+      reject(err);
+    });
   });
   cache.set(url, promesa);
   return promesa;
 }
 
-export function crearMaterialFlota(envMap = null) {
-  const mat = new THREE.MeshPhysicalMaterial({
+/**
+ * Material único de la flota. El color por instancia solo tiñe la pintura;
+ * vidrio, llantas, cromo y luces conservan su propio color y acabado.
+ * `ligero` usa MeshStandardMaterial para el perfil Bajo.
+ */
+export function crearMaterialFlota(envMap = null, ligero = false) {
+  const comunes = {
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.34,
-    metalness: 0.38,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.1,
+    roughness: 0.4,
+    metalness: 0.3,
     envMap,
-    envMapIntensity: 1.05,
-  });
+    envMapIntensity: 1.0,
+  };
+  const mat = ligero
+    ? new THREE.MeshStandardMaterial(comunes)
+    : new THREE.MeshPhysicalMaterial({ ...comunes, clearcoat: 0.85, clearcoatRoughness: 0.12 });
   const uNoche = { value: 0 };
+  const uPintura = { value: new THREE.Color(0xffffff) };
+  const uFreno = { value: 0 };
   mat.userData.uNoche = uNoche;
-  mat.customProgramCacheKey = () => 'casanare_flota_atlas_v1';
+  mat.userData.uPintura = uPintura;
+  mat.userData.uFreno = uFreno;
+  mat.customProgramCacheKey = () => `casanare_flota_v3_${ligero ? 'l' : 'p'}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNocheFlota = uNoche;
+    shader.uniforms.uPinturaFlota = uPintura;
+    shader.uniforms.uFrenoFlota = uFreno;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float _mascara;\nattribute float aFreno;\nvarying float vMascara;\nvarying float vFreno;\nvarying vec3 vPintura;')
-      .replace('#include <color_vertex>', `#include <color_vertex>
+      .replace('#include <common>', `#include <common>
+        attribute float _mascara;
+        attribute float aFreno;
+        uniform vec3 uPinturaFlota;
+        uniform float uFrenoFlota;
+        varying float vMascara;
+        varying float vFreno;
+        varying vec3 vPintura;`)
+      .replace('#include <color_vertex>', `
+        vColor.xyz = color.rgb;
         vMascara = _mascara;
-        vFreno = aFreno;
         #ifdef USE_INSTANCING_COLOR
-          vPintura = instanceColor;
+          vPintura = instanceColor.rgb;
+          vFreno = aFreno;
         #else
-          vPintura = vec3(1.0);
+          vPintura = uPinturaFlota;
+          vFreno = uFrenoFlota;
         #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNocheFlota;\nvarying float vMascara;\nvarying float vFreno;\nvarying vec3 vPintura;')
+      .replace('#include <common>', `#include <common>
+        uniform float uNocheFlota;
+        varying float vMascara;
+        varying float vFreno;
+        varying vec3 vPintura;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        if (vMascara > 0.5 && vMascara < 1.5) {
-          float brillo = clamp(dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11)) * 1.8, 0.55, 1.2);
-          diffuseColor.rgb = vPintura * brillo;
-        } else if (vMascara < 0.5 && diffuseColor.r > 0.92 && diffuseColor.g > 0.92 && diffuseColor.b > 0.92) {
-          diffuseColor.rgb = vec3(0.08, 0.09, 0.10);
-        }`)
+        float clase = floor(vMascara + 0.5);
+        if (clase == 1.0) diffuseColor.rgb = vPintura * 0.92;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clase == 1.0 ? 0.28 : clase == 4.0 ? 0.08 : clase == 5.0 ? 0.24 : clase == 6.0 ? 0.9 : 0.55;`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = clase == 1.0 ? 0.35 : clase == 4.0 ? 0.2 : clase == 5.0 ? 0.75 : 0.0;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        if (vMascara > 2.5) {
-          float rojo = mix(0.55 + uNocheFlota * 0.35, 1.65, vFreno);
+        if (clase == 3.0) {
+          float rojo = mix(0.45 + uNocheFlota * 0.45, 1.8, vFreno);
           totalEmissiveRadiance += vec3(rojo, rojo * 0.03, rojo * 0.02);
-        } else if (vMascara > 1.5) {
-          totalEmissiveRadiance += vec3(0.92, 0.96, 1.0) * (0.25 + uNocheFlota * 1.8);
+        } else if (clase == 2.0) {
+          totalEmissiveRadiance += vec3(0.92, 0.96, 1.0) * (0.35 + uNocheFlota * 1.8);
         }`);
+    if (!ligero) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat *= (clase == 1.0 || clase == 4.0) ? 1.0 : 0.0;
+        #endif`);
+    }
   };
   return mat;
 }
 
-export function distanciaLodCerca(esMovil) {
-  return esMovil ? 20 : 25;
+/** Presupuesto de la flota según el perfil de calidad. */
+export function presupuestoFlota(calidad = {}) {
+  if (calidad.flota) return calidad.flota;
+  return resolverCalidad(calidad.id || 'medio', Boolean(calidad.esMovil)).flota;
+}
+
+function marcar(a, n) {
+  a.clearUpdateRanges();
+  a.addUpdateRange(0, n * a.itemSize);
+  a.needsUpdate = true;
+}
+
+/**
+ * Lote compartido de tráfico y estacionados: una InstancedMesh por arquetipo y nivel.
+ * Los arquetipos se cargan bajo demanda y el nivel cercano tiene un tope por cuadro.
+ */
+export class FlotaInstanciada {
+  constructor(padre, calidad, envMap = null, capacidad = 96) {
+    this.grupo = new THREE.Group();
+    this.grupo.name = 'flota_instanciada';
+    padre.add(this.grupo);
+    this.calidad = calidad;
+    this.presupuesto = presupuestoFlota(calidad);
+    this.capacidad = capacidad;
+    this.mat = crearMaterialFlota(envMap, calidad.id === 'bajo');
+    this.lotes = new Map();
+    this._pendientes = [];
+    this._pool = [];
+    this._color = new THREE.Color();
+    this._vivo = true;
+  }
+
+  _malla(geo, cerca) {
+    const g = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a);
+    g.setIndex(geo.index);
+    g.boundingBox = geo.boundingBox;
+    g.boundingSphere = geo.boundingSphere;
+    const freno = new THREE.InstancedBufferAttribute(new Float32Array(this.capacidad), 1);
+    freno.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute('aFreno', freno);
+    const m = new THREE.InstancedMesh(g, this.mat, this.capacidad);
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(this.capacidad * 3).fill(1), 3);
+    m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    m.frustumCulled = false;
+    m.castShadow = cerca && Boolean(this.calidad.sombras);
+    m.receiveShadow = Boolean(this.calidad.sombras);
+    m.count = 0;
+    m.visible = false;
+    this.grupo.add(m);
+    return m;
+  }
+
+  lote(clave) {
+    let l = this.lotes.get(clave);
+    if (l) return l;
+    l = { clave, cerca: null, lejos: null, nCerca: 0, nLejos: 0, error: false };
+    this.lotes.set(clave, l);
+    cargarNivelFlota(clave, 'lejos').then((g) => { if (this._vivo) l.lejos = this._malla(g, false); }).catch(() => { l.error = true; });
+    cargarNivelFlota(clave, 'cerca').then((g) => { if (this._vivo) l.cerca = this._malla(g, true); }).catch(() => { l.error = true; });
+    return l;
+  }
+
+  precargar(claves) {
+    for (const c of claves) this.lote(c);
+  }
+
+  iniciar() {
+    for (const l of this.lotes.values()) l.nCerca = l.nLejos = 0;
+    this._pendientes.length = 0;
+  }
+
+  /** Encola una instancia. `obj` guarda la histéresis de LOD entre cuadros. */
+  agregar(clave, obj, matriz, color, d2, freno = 0) {
+    const l = this.lote(clave);
+    if (l.error && !l.cerca && !l.lejos) return false;
+    const p = this.presupuesto;
+    if (clave === 'piloto') {
+      if (d2 <= p.lejos * p.lejos) this._escribir(l, d2 <= p.moto * p.moto, matriz, color, 0);
+      return true;
+    }
+    const lim = clave === 'moto' ? p.moto : p.cerca;
+    if (d2 > p.lejos * p.lejos) return true;
+    const umbral = obj._lodCerca ? lim * 1.15 : lim;
+    const quiere = d2 <= umbral * umbral;
+    if (quiere) {
+      const i = this._pendientes.length;
+      const e = this._pool[i] || (this._pool[i] = { m: new THREE.Matrix4() });
+      e.l = l; e.obj = obj; e.color = color; e.d2 = d2; e.freno = freno;
+      e.m.copy(matriz);
+      this._pendientes.push(e);
+    } else {
+      obj._lodCerca = false;
+      this._escribir(l, false, matriz, color, freno);
+    }
+    return true;
+  }
+
+  _escribir(l, cerca, matriz, color, freno) {
+    const usarCerca = cerca ? Boolean(l.cerca) : !l.lejos;
+    const m = usarCerca ? l.cerca : l.lejos;
+    if (!m) return;
+    const slot = usarCerca ? l.nCerca : l.nLejos;
+    if (slot >= this.capacidad) return;
+    m.setMatrixAt(slot, matriz);
+    this._color.setHex(color);
+    m.instanceColor.setXYZ(slot, this._color.r, this._color.g, this._color.b);
+    m.geometry.attributes.aFreno.setX(slot, freno);
+    if (usarCerca) l.nCerca++;
+    else l.nLejos++;
+  }
+
+  finalizar() {
+    const pend = this._pendientes;
+    pend.sort((a, b) => a.d2 - b.d2);
+    let usados = 0;
+    for (const e of pend) {
+      const cerca = usados < this.presupuesto.maxCerca && Boolean(e.l.cerca);
+      if (cerca) usados++;
+      e.obj._lodCerca = cerca;
+      this._escribir(e.l, cerca, e.m, e.color, e.freno);
+    }
+    pend.length = 0;
+    for (const l of this.lotes.values()) {
+      this._cerrar(l.cerca, l.nCerca);
+      this._cerrar(l.lejos, l.nLejos);
+    }
+  }
+
+  _cerrar(m, n) {
+    if (!m) return;
+    m.count = n;
+    m.visible = n > 0;
+    if (!n) return;
+    marcar(m.instanceMatrix, n);
+    marcar(m.instanceColor, n);
+    marcar(m.geometry.attributes.aFreno, n);
+  }
+
+  cambiarCalidad(calidad) {
+    this.calidad = calidad;
+    this.presupuesto = presupuestoFlota(calidad);
+    for (const l of this.lotes.values()) {
+      if (l.cerca) {
+        l.cerca.castShadow = Boolean(calidad.sombras);
+        l.cerca.receiveShadow = Boolean(calidad.sombras);
+      }
+      if (l.lejos) l.lejos.receiveShadow = Boolean(calidad.sombras);
+    }
+  }
+
+  establecerEntorno(envMap) {
+    this.mat.envMap = envMap;
+    this.mat.needsUpdate = true;
+  }
+
+  establecerLuces(n) {
+    this.mat.userData.uNoche.value = n;
+  }
+
+  disponer() {
+    this._vivo = false;
+    for (const l of this.lotes.values()) {
+      l.cerca?.dispose();
+      l.lejos?.dispose();
+    }
+    this.lotes.clear();
+    this.mat.dispose();
+    this.grupo.parent?.remove(this.grupo);
+  }
 }

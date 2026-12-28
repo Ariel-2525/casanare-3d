@@ -419,7 +419,7 @@ function crearSparkGT(texSombra) {
   let velPrev = 0;
   let frenandoActual = false;
 
-  const crearProcedural = (perfil) => {
+  const crearProcedural = (perfil, claveFlota) => {
     const g = crearGeometriaVehiculoProcedural(perfil);
     const raiz = new THREE.Group();
     const mPint = new THREE.MeshPhysicalMaterial({
@@ -434,42 +434,41 @@ function crearSparkGT(texSombra) {
       raiz.add(m);
     }
     g.carroceria.computeBoundingBox();
+    const flota = claveFlota || { moto: 'moto', bus: 'bus', furgon: 'furgon' }[perfil];
+    const mat = crearMaterialFlota(envMapActual);
+    mat.userData.uPintura.value.setHex(colorActual);
     const inst = {
       raiz,
       clave: `proc_${perfil}`,
       alturaTechoTaxi: g.carroceria.boundingBox.max.y + 0.06,
-      aplicarColor: (hex) => mPint.color.setHex(hex),
-      establecerEntorno: (env) => { mPint.envMap = mDet.envMap = env; mPint.needsUpdate = mDet.needsUpdate = true; },
+      aplicarColor: (hex) => { mPint.color.setHex(hex); mat.userData.uPintura.value.setHex(hex); },
+      establecerEntorno: (env) => {
+        for (const m of [mPint, mDet, mat]) { m.envMap = env; m.needsUpdate = true; }
+      },
       establecerLuces: (n, frenando) => {
         const k = frenando ? 1.85 : 0.92 + n * 0.55;
         mLuz.color.setRGB(k, k, k);
+        mat.userData.uNoche.value = n || 0;
+        mat.userData.uFreno.value = frenando ? 1 : 0;
       },
-      disponer: () => { Object.values(g).forEach((x) => x.dispose()); [mPint, mDet, mLuz].forEach((x) => x.dispose()); },
+      disponer: () => { Object.values(g).forEach((x) => x.dispose()); [mPint, mDet, mLuz, mat].forEach((x) => x.dispose()); },
     };
-    if (perfil === 'moto') {
-      const mat = crearMaterialFlota(envMapActual);
-      cargarNivelFlota('moto', 'cerca').then((geo) => {
+    if (flota) {
+      cargarNivelFlota(flota, 'cerca').then((geo) => {
         if (!vivo) return;
-        const copia = geo.clone();
-        if (!copia.attributes.aFreno) copia.setAttribute('aFreno', new THREE.BufferAttribute(new Float32Array(copia.attributes.position.count), 1));
-        raiz.clear();
-        const malla = new THREE.Mesh(copia, mat);
+        const malla = new THREE.Mesh(geo, mat);
         malla.castShadow = true;
+        malla.receiveShadow = true;
+        raiz.clear();
         raiz.add(malla);
-        inst.alturaTechoTaxi = 1.45;
-        inst.aplicarColor = () => {};
-        inst.establecerEntorno = (env) => { mat.envMap = env; mat.needsUpdate = true; };
-        inst.establecerLuces = (n, frenando) => {
-          mat.userData.uNoche.value = n;
-          const freno = copia.attributes.aFreno;
-          if (freno) { freno.array.fill(frenando ? 1 : 0); freno.needsUpdate = true; }
-        };
+        inst.alturaTechoTaxi = geo.boundingBox.max.y + 0.06;
       }).catch(() => {});
     }
     return inst;
   };
 
   const resolverClave = (estilo) => {
+    if (estilo.flota) return `flota_${estilo.flota}`;
     if (estilo.perfil === 'moto') return 'proc_moto';
     if (estilo.perfil === 'bus') return 'proc_bus';
     if (estilo.perfil === 'furgon') return 'proc_furgon';
@@ -483,9 +482,9 @@ function crearSparkGT(texSombra) {
     inst.aplicarColor(colorActual);
     inst.establecerLuces(nivelNoche, false);
     letreroTaxi.position.set(0, inst.alturaTechoTaxi, 0.12);
-    const moto = inst.clave === 'proc_moto';
+    const moto = inst.clave === 'proc_moto' || inst.clave === 'flota_moto';
     const camioneta = inst.clave === 'auto_camioneta';
-    const bus = inst.clave === 'proc_bus';
+    const bus = inst.clave === 'proc_bus' || /^flota_(bus|camion|caja|cisterna|plataforma)/.test(inst.clave);
     sombra.scale.set(moto ? 0.45 : bus ? 1.28 : camioneta ? 1.18 : 1.02, 1, moto ? 0.55 : bus ? 1.85 : camioneta ? 1.22 : 1.05);
     haces[0].position.x = moto ? 0 : -0.56;
     haces[1].userData.oculta = moto;
@@ -504,6 +503,11 @@ function crearSparkGT(texSombra) {
     const existente = instancias.get(clave);
     if (existente) return mostrar(existente);
     if (clave.startsWith('proc_')) return mostrar(registrar(clave, crearProcedural(perfil)));
+    if (clave.startsWith('flota_')) {
+      const inst = crearProcedural(perfil, clave.slice(6));
+      inst.clave = clave;
+      return mostrar(registrar(clave, inst));
+    }
     cargarVehiculoGLB(clave)
       .then((plantilla) => {
         if (!vivo) return;
@@ -553,7 +557,7 @@ function crearSparkGT(texSombra) {
       const vib = Math.abs(velocidad) > 0.4
         ? Math.sin(tiempo * 22) * Math.min(0.014, Math.abs(velocidad) * 0.0007)
         : Math.sin(tiempo * 34) * 0.0018;
-      const moto = activo?.clave === 'proc_moto';
+      const moto = activo?.clave === 'proc_moto' || activo?.clave === 'flota_moto';
       chasis.position.y = THREE.MathUtils.lerp(chasis.position.y, vib, Math.min(1, dt * 14));
       chasis.rotation.z = THREE.MathUtils.lerp(chasis.rotation.z, -(giro || 0) * Math.min(1, Math.abs(velocidad) / 14) * (moto ? -0.3 : 0.058), Math.min(1, dt * 7));
       chasis.rotation.x = THREE.MathUtils.lerp(chasis.rotation.x, acel * 0.0021, Math.min(1, dt * 6));

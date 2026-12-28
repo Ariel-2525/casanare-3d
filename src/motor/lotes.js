@@ -40,11 +40,19 @@ export class LotesInstanciados {
   finalizar() {
     for (const [clave, l] of this.lotes) {
       if (l.n === 0 && l.malla) {
-        // Dejar el lote vacío montado evita el parpadeo al volver a aparecer.
+        // Un lote vacío se conserva un tiempo para reutilizarlo sin reasignar memoria.
+        l.vacio = (l.vacio || 0) + 1;
+        if (l.vacio > 40) {
+          this.grupo.remove(l.malla);
+          l.malla.dispose();
+          this.lotes.delete(clave);
+          continue;
+        }
         l.malla.count = 0;
         l.malla.visible = false;
         continue;
       }
+      l.vacio = 0;
       if (l.recrear) {
         if (l.malla) {
           this.grupo.remove(l.malla);
@@ -292,7 +300,9 @@ export class BloquesEstaticos {
       return { b, d: Math.hypot(dx, dz) };
     }).sort((p, q) => p.d - q.d);
     for (const { b, d } of orden) {
-      const modo = d <= distCerca ? 'cerca' : 'lejos';
+      // Histéresis para que un bloque en el borde no alterne de nivel.
+      const umbral = b.modo === 'cerca' ? distCerca * 1.12 : distCerca;
+      const modo = d <= umbral ? 'cerca' : 'lejos';
       if (b.sucio || !b[modo]) {
         if (performance.now() - inicio > presupuestoMs && (b.cerca || b.lejos)) {
           pendiente = true;
@@ -300,16 +310,10 @@ export class BloquesEstaticos {
         }
         // Conservar la malla anterior hasta tener la nueva, para que el bloque no parpadee.
         const anterior = b[modo];
-        const nuevo = modo === 'cerca' ? this._construirCerca(b) : this._construirLejos(b);
-        b[modo] = nuevo;
-        this.grupo.add(nuevo);
-        if (anterior) this._liberarGrupo(anterior);
-        if (b.sucio) {
-          const otroSucio = modo === 'cerca' ? 'lejos' : 'cerca';
-          if (b[otroSucio] && b[otroSucio] !== anterior) this._liberarGrupo(b[otroSucio]);
-          if (b[otroSucio] !== anterior) b[otroSucio] = null;
-          b.sucio = false;
-        }
+        b[modo] = modo === 'cerca' ? this._construirCerca(b) : this._construirLejos(b);
+        this.grupo.add(b[modo]);
+        this._liberarGrupo(anterior);
+        b.sucio = false;
       }
       const otro = modo === 'cerca' ? 'lejos' : 'cerca';
       b[modo].visible = true;

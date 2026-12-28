@@ -94,22 +94,34 @@ export class Mundo3D {
 
   _recortarPlazasVecinas(_celda) {
     // Todas las canchas cargadas: una plaza vecina puede llegar después de la celda de la cancha.
-    const exclusiones = [];
+    const canchas = [];
     for (const otra of this.celdas.values()) {
-      for (const rect of otra.exclusionesCancha || []) exclusiones.push(rect);
+      if (otra.exclusionesCancha?.length) canchas.push(otra);
     }
-    if (exclusiones.length === 0) return;
+    if (canchas.length === 0) return;
     for (const otra of this.celdas.values()) {
+      const exclusiones = [];
+      for (const c of canchas) {
+        if (Math.abs(c.cx - otra.cx) <= 1 && Math.abs(c.cz - otra.cz) <= 1) exclusiones.push(...c.exclusionesCancha);
+      }
+      if (exclusiones.length === 0) continue;
+      const firma = exclusiones.map((r) => `${r.cx.toFixed(1)},${r.cz.toFixed(1)}`).sort().join('|');
+      if (otra._firmaPlazas === firma) continue;
+      otra._firmaPlazas = firma;
+      let cambio = false;
       for (const malla of otra.capas || []) {
         if (malla.material !== this.materiales.plaza) continue;
         if (!malla.userData.geoPlazaBase) malla.userData.geoPlazaBase = malla.geometry;
         const recortada = recortarGeometriaPlaza(malla.userData.geoPlazaBase, exclusiones);
         if (malla.geometry !== malla.userData.geoPlazaBase) malla.geometry.dispose();
         malla.geometry = recortada;
+        cambio = true;
       }
-      this.bloques.agregar(otra);
+      if (cambio) {
+        this.bloques.agregar(otra);
+        this._bloquesPendientes = true;
+      }
     }
-    this._bloquesPendientes = true;
   }
 
   _celdaEn(cx, cz) {
@@ -352,21 +364,30 @@ export class Mundo3D {
     this.ultimoCentroCz = null;
   }
 
-  _sincronizarDetalleFachada(cx, cz) {
+  _sincronizarDetalleFachada(cx, cz, maximo = Infinity) {
     if (!this.manifest) return;
+    this._fachadasPendientes = false;
+    let hechas = 0;
     for (const celda of [...this.celdas.values()]) {
       const cerca = Math.max(Math.abs(celda.cx - cx), Math.abs(celda.cz - cz)) <= 1;
       const quiere = Boolean(this.calidad.detalleFachada) && cerca;
       if (Boolean(celda.detalleFachada) === quiere) continue;
-      this.grupoCeldas.remove(celda.grupo);
-      this.bloques.quitar(celda);
-      disponerCelda3D(celda);
-      this.celdas.delete(`${celda.cx}_${celda.cz}`);
+      if (hechas >= maximo) {
+        this._fachadasPendientes = true;
+        return;
+      }
+      hechas++;
+      // La celda nueva entra al bloque antes de retirar la anterior, así el bloque no queda vacío.
       const calidadCelda = { ...this.calidad, detalleFachada: quiere };
       const nueva = construirCelda3D(celda.datos, this.manifest, calidadCelda, this.materiales, this.geoFlora);
       nueva.detalleFachada = quiere;
+      nueva.grupoDetalle.visible = celda.grupoDetalle.visible;
       this.grupoCeldas.add(nueva.grupo);
       this._registrarCelda(`${celda.cx}_${celda.cz}`, nueva);
+      this.grupoCeldas.remove(celda.grupo);
+      this.bloques.quitar(celda);
+      disponerCelda3D(celda);
+      this.versionCeldas++;
     }
   }
 
@@ -403,7 +424,7 @@ export class Mundo3D {
       this.bloques.actualizar(x, z, celdaM, (this.calidad.distCerca || 300), Infinity);
       this._bloquesPendientes = false;
     }
-    this._sincronizarDetalleFachada(cx, cz);
+    this._sincronizarDetalleFachada(cx, cz, forzar ? Infinity : 1);
 
     // Planificar carga ordenada por distancia al foco
     const solicitadas = [];
@@ -956,6 +977,9 @@ export class Mundo3D {
     const maxDistArbol = q.distArboles || 260;
     const maxDistArbolLejos = q.distArbolesLejos || 700;
 
+    if (this._fachadasPendientes && this.ultimoCentroCx !== null) {
+      this._sincronizarDetalleFachada(this.ultimoCentroCx, this.ultimoCentroCz, forzar ? Infinity : 1);
+    }
     camara.getWorldDirection(this._dirTmp);
     const movido = this._lotesPos.distanceToSquared(cam) > 24 * 24;
     const girado = this._lotesDir.dot(this._dirTmp) < 0.94;
@@ -986,12 +1010,13 @@ export class Mundo3D {
         const cx = x0 + celdaM / 2 - cam.x, cz = z0 + celdaM / 2 - cam.z;
         // Descartar celdas claramente detrás de la cámara
         const detras = !vistaElevada && d > 120 && (cx * ux + cz * uz) < -celdaM * 0.75;
-        const detalle = !detras && d <= maxDistDetalle;
+        const detalle = !detras && d <= maxDistDetalle * (celda.grupoDetalle.visible ? 1.1 : 1);
         celda.grupoDetalle.visible = detalle;
         if (detras) continue;
         if (d <= maxDistArbolLejos + alturaCam) {
           for (const i of celda.instancias) this.lotes.agregar(i);
-          const arboles = d <= maxDistArbol ? celda.instanciasArboles : celda.instanciasLejanas;
+          celda._arbolCerca = d <= maxDistArbol * (celda._arbolCerca ? 1.12 : 1);
+          const arboles = celda._arbolCerca ? celda.instanciasArboles : celda.instanciasLejanas;
           for (const i of arboles) this.lotes.agregar(i);
         }
         if (detalle) {

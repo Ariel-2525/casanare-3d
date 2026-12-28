@@ -30,6 +30,7 @@ import { MonitorRendimiento, detectarCapacidadesGPU } from './rendimiento.js';
 import { SistemaSonido } from './sonido.js';
 import { crearBancoTexturas, disponerBancoTexturas } from './texturas.js';
 import { SistemaTrafico } from './trafico.js';
+import { FLOTA_POR_TIPO } from './flota.js';
 import { SistemaCiclistas } from './ciclistas.js';
 import { SistemaEstacionados } from './estacionados.js';
 import { avanzarVehiculo, frenteVehiculo, yawTrasGiro } from './conduccion.js';
@@ -333,6 +334,7 @@ export class AplicacionCasanare {
       this.calidad,
       this.entornoRT?.texture || null
     );
+    this.trafico.alDibujarFlota = (flota, x, z) => this.estacionados.dibujarEn(flota, x, z);
     this.fauna = new SistemaFauna(
       this.escena,
       this.mundo,
@@ -1403,6 +1405,7 @@ export class AplicacionCasanare {
         color: capturado.color,
         velMax: capturado.velMax || 20,
         esTaxi: Boolean(capturado.esTaxi),
+        flota: capturado.tipo >= 3 && capturado.tipo <= 12 ? FLOTA_POR_TIPO[capturado.tipo] : null,
       };
       esRoboTrafico = true;
     } else if (objetivo.origen === 'estacionado' && this.vehiculoEstacionado) {

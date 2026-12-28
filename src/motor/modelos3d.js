@@ -176,11 +176,12 @@ export function fusionarMallasEsqueleto(escena) {
   base.skeleton.bones.forEach((h, i) => {
     if (/^(hand|index|middle|ring|pinky|thumb)/i.test(h.name.replace(/[._]/g, ''))) huesosMano.add(i);
   });
-  let ranuraPiel = porNombre.get('skin');
-  if (ranuraPiel === undefined) {
+  let ranuraPiel = -1;
+  if (huesosMano.size) {
+    const piel = piezas.find((pz) => (pz.material.name || '').toLowerCase() === 'skin');
     ranuraPiel = ranuras.length;
     porNombre.set('skin', ranuraPiel);
-    ranuras.push({ nombre: 'skin', color: new THREE.Color(0xd69b72) });
+    ranuras.push({ nombre: 'skin', color: piel ? piel.material.color.clone() : new THREE.Color(0xd69b72) });
   }
   for (const pz of piezas) {
     const g = pz.geometry;
@@ -207,9 +208,9 @@ export function fusionarMallasEsqueleto(escena) {
       // Las manos vienen pintadas como tela o guante: los vértices de la mano pasan a piel.
       let ranuraVert = r;
       if (ranuraPiel >= 0 && nombre !== 'skin') {
-        let mejor = 0;
-        for (let c = 1; c < 4; c++) if (sW[k * 4 + c] > sW[k * 4 + mejor]) mejor = c;
-        if (huesosMano.has(sIdx[k * 4 + mejor])) ranuraVert = ranuraPiel;
+        let pesoMano = 0;
+        for (let c = 0; c < 4; c++) if (huesosMano.has(sIdx[k * 4 + c])) pesoMano += sW[k * 4 + c];
+        if (pesoMano > 0.35) ranuraVert = ranuraPiel;
       }
       ranura[k] = ranuraVert;
     }
@@ -347,12 +348,10 @@ function crearAnimadorEsqueletoHumano(clon) {
     'UpperArmL',
     'LowerArmL',
     'HandL',
-    'Index2L', 'Middle2L', 'Ring2L', 'Pinky2L', 'Thumb2L',
     'ShoulderR',
     'UpperArmR',
     'LowerArmR',
     'HandR',
-    'Index2R', 'Middle2R', 'Ring2R', 'Pinky2R', 'Thumb2R',
     'UpperLegL',
     'LowerLegL',
     'FootL',
@@ -360,6 +359,17 @@ function crearAnimadorEsqueletoHumano(clon) {
     'LowerLegR',
     'FootR',
   ];
+
+  const dedos = [];
+  for (const lado of ['L', 'R']) {
+    const s = lado === 'L' ? 1 : -1;
+    [['Index', 0.8, 0.05], ['Middle', 1, 0], ['Ring', 1.12, -0.04], ['Pinky', 1.25, -0.08]].forEach(([d, k, abre]) => {
+      dedos.push({ n: `${d}2${lado}`, s, k, abre });
+      dedos.push({ n: `${d}3${lado}`, s, k: k * 1.15, abre: 0 });
+    });
+  }
+  for (const d of dedos) nombres.push(d.n);
+  nombres.push('Thumb2L', 'Thumb2R');
 
   const rig = {};
   const qInvParent = new THREE.Quaternion();
@@ -411,6 +421,16 @@ function crearAnimadorEsqueletoHumano(clon) {
     b.bone.quaternion.copy(_qTmpA).multiply(b.qRest);
   };
 
+  // En la pose T la palma mira hacia abajo: girar sobre Z curva los dedos hacia la palma.
+  let curvaDedos = -1;
+  const posarDedos = (curva) => {
+    if (Math.abs(curva - curvaDedos) < 0.01) return;
+    curvaDedos = curva;
+    for (const d of dedos) aplicar(d.n, 0, -d.abre * d.s, -curva * d.k * d.s);
+    aplicar('Thumb2L', 0, 0.12, -curva * 0.6);
+    aplicar('Thumb2R', 0, -0.12, curva * 0.6);
+  };
+
   let estado = 'idle';
   let timeScale = 1.0;
   let pesoWalk = 0;
@@ -434,10 +454,11 @@ function crearAnimadorEsqueletoHumano(clon) {
     const c0 = Math.cos(ph);
     const s2 = Math.sin(ph * 2 - 0.5);
 
-    const ampAdel = 0.54 * wWalk + 1.06 * wRun;
-    const ampAtras = 0.40 * wWalk + 0.70 * wRun;
+    const ampAdel = 0.46 * wWalk + 1.0 * wRun;
+    const ampAtras = 0.34 * wWalk + 0.66 * wRun;
+    const amp = ampAtras + (ampAdel - ampAtras) * (0.5 + 0.5 * c0);
     const muslo =
-      -c0 * (c0 > 0 ? ampAdel : ampAtras) -
+      -c0 * amp -
       s2 * (0.045 * wWalk + 0.085 * wRun) -
       (0.05 * wWalk + 0.14 * wRun);
 
@@ -450,14 +471,16 @@ function crearAnimadorEsqueletoHumano(clon) {
 
     // Doble pico anatómico de rodilla: amortiguación suave tras choque de talón + flexión amplia en fase de balanceo
     const picoCarga = gauss(0.14, 0.095) * (0.2 * wWalk + 0.36 * wRun);
-    const picoSwing = gauss(0.73, 0.14) * (0.86 * wWalk + 1.4 * wRun);
+    const picoSwing = gauss(0.72, 0.15) * (0.78 * wWalk + 1.35 * wRun);
     const rodilla = (0.05 * wWalk + 0.12 * wRun) + picoCarga + picoSwing;
 
     // Tobillo con dorsiflexión en contacto y empuje plantar al despegar
     const empuje = gauss(0.52, 0.095) * (0.38 * wWalk + 0.54 * wRun);
     const talon = gauss(0.02, 0.085) * (-0.18 * wWalk - 0.14 * wRun);
     const despeje = gauss(0.76, 0.11) * (-0.16 * wWalk - 0.22 * wRun);
-    const pie = empuje + talon + despeje;
+    // El tobillo compensa la inclinación de la pierna para que el pie apoye plano.
+    const apoyo = gauss(0.25, 0.16);
+    const pie = empuje + talon + despeje - (muslo + rodilla) * (0.35 + 0.45 * apoyo);
 
     return { muslo, rodilla, pie };
   };
@@ -482,8 +505,9 @@ function crearAnimadorEsqueletoHumano(clon) {
 
     const mov = Math.min(1, pesoWalk + pesoRun);
     const idleW = Math.max(0, 1 - mov - pesoSit - pesoDrive);
-    const freq = (pesoRun > 0.35 ? 10.2 : 6.6) * Math.max(0.5, timeScale);
-    fase += d * (mov > 0.03 ? freq * 0.92 : 1.45);
+    const mezclaRun = mov > 0.001 ? pesoRun / (pesoWalk + pesoRun) : 0;
+    const freq = (6.2 + 3.6 * mezclaRun) * Math.max(0.5, timeScale);
+    fase = (fase + d * (mov > 0.03 ? freq : 1.45)) % (Math.PI * 2000);
 
     const c = Math.cos(fase);
     const s = Math.sin(fase);
@@ -493,18 +517,18 @@ function crearAnimadorEsqueletoHumano(clon) {
 
     // 1. Cadera / pelvis: desplazamiento lateral real de peso + descenso suave en apoyo doble + contrapposto en reposo
     const bobY =
-      (-c2 * 0.5 + 0.5) * (0.036 * pesoWalk + 0.082 * pesoRun) -
+      (-c2 * 0.5 + 0.5) * (0.028 * pesoWalk + 0.075 * pesoRun) -
       (0.018 * pesoWalk + 0.042 * pesoRun) +
       resp * 0.006 * idleW;
     const shiftX =
-      s * (0.036 * pesoWalk + 0.022 * pesoRun) +
+      s * (0.024 * pesoWalk + 0.018 * pesoRun) +
       vaivenIdle * 0.016 * idleW;
 
     clon.position.x = baseClonX + shiftX * (1 - pesoSit) * (1 - pesoDrive);
     clon.position.y = baseClonY + bobY - 0.02 * pesoSit - 0.18 * pesoDrive;
 
     const inclColumna =
-      0.11 * pesoWalk +
+      0.07 * pesoWalk +
       0.27 * pesoRun +
       0.52 * pesoSit +
       0.16 * pesoDrive +
@@ -590,8 +614,9 @@ function crearAnimadorEsqueletoHumano(clon) {
       const idleMusloR = 0.03 * idleW;
       const idleRodR = 0.03 * idleW;
 
-      aplicar('UpperLegL', pL.muslo + idleMusloL, 0, -0.035 - 0.015 * idleW);
-      aplicar('UpperLegR', pR.muslo + idleMusloR, 0, 0.035 + 0.015 * idleW);
+      // Las piernas compensan el giro de la pelvis para avanzar en línea recta.
+      aplicar('UpperLegL', pL.muslo + idleMusloL, -yawPelvis * 0.8, -0.03 - 0.015 * idleW);
+      aplicar('UpperLegR', pR.muslo + idleMusloR, -yawPelvis * 0.8, 0.03 + 0.015 * idleW);
       aplicar('LowerLegL', pL.rodilla + idleRodL, 0, 0);
       aplicar('LowerLegR', pR.rodilla + idleRodR, 0, 0);
       aplicar('FootL', pL.pie - 0.03 * idleW, 0, 0);
@@ -647,21 +672,16 @@ function crearAnimadorEsqueletoHumano(clon) {
       aplicar('ShoulderR', cArm * 0.09 * mov, c * 0.06 * mov, 0.08 - resp * 0.018 * idleW);
       aplicar('UpperArmL', brazoL, 0.06 * mov, -bajarBrazo);
       aplicar('UpperArmR', brazoR, -0.06 * mov, bajarBrazo);
-      aplicar('LowerArmL', codoL, -0.08 * mov, 0);
-      aplicar('LowerArmR', codoR, 0.08 * mov, 0);
-      aplicar('HandL', -0.08 * mov, 0, -0.06 * idleW);
-      aplicar('HandR', -0.08 * mov, 0, 0.06 * idleW);
-      // Manos abiertas y relajadas: los dedos no quedan en puño ni rígidos.
-      const abrir = 0.18 + 0.06 * mov;
-      for (const lado of ['L', 'R']) {
-        const signo = lado === 'L' ? 1 : -1;
-        aplicar(`Index2${lado}`, abrir, 0, 0.04 * signo);
-        aplicar(`Middle2${lado}`, abrir * 1.05, 0, 0);
-        aplicar(`Ring2${lado}`, abrir * 0.95, 0, -0.03 * signo);
-        aplicar(`Pinky2${lado}`, abrir * 0.85, 0, -0.06 * signo);
-        aplicar(`Thumb2${lado}`, 0.12, 0.18 * signo, 0.1 * signo);
-      }
+      // En la pose T el codo flexiona sobre Y; X solo gira el antebrazo.
+      aplicar('LowerArmL', 0, codoL, 0);
+      aplicar('LowerArmR', 0, -codoR, 0);
+      const muneca = Math.cos(fase - 0.9) * 0.06 * mov;
+      aplicar('HandL', 0, -0.04 - muneca, -0.04);
+      aplicar('HandR', 0, 0.04 - muneca, 0.04);
     }
+    // Manos abiertas y relajadas al caminar; agarre al conducir o empujar.
+    const agarre = Math.max(pesoSit, pesoDrive, pesoCarry);
+    posarDedos(0.16 + 0.06 * pesoWalk + 0.3 * pesoRun + 0.7 * agarre);
   };
 
   // Aplicar pose relajada inicial de inmediato (nunca se verá en pose T!)

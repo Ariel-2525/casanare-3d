@@ -1,24 +1,24 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 import { frenteVehiculo } from './conduccion.js';
-import { cargarNivelFlota, crearMaterialFlota, distanciaLodCerca } from './flota.js';
+import { FLOTA_POR_TIPO, FlotaInstanciada } from './flota.js';
 import { construirSegmentosViales } from './redVial.js';
 
 // Paletas automotrices tropicales y urbanas inspiradas en GTA VI / Casanare
 const COLORES_SEDAN = [
-  0xf5f7fa, // blanco perlado
+  0xeef1f4, // blanco perlado
   0xf2be22, // taxi amarillo colombiano
-  0xd5dce3, // plata metálico
+  0x9aa6b2, // plata metálico
   0xc62a34, // rojo cereza
   0x22548a, // azul océano
   0x363d46, // gris grafito
-  0xe8dfd0, // arena perla
+  0xc9a86a, // arena dorada
   0x1e6652, // verde esmeralda
 ];
 
 const COLORES_CAMIONETA = [
-  0xf6f7f9, // blanco llanero
-  0xced5dc, // plata titanio
+  0xe6e9ed, // blanco llanero
+  0x8c98a4, // plata titanio
   0x303740, // antracita
   0x8f262c, // vino metálico
   0xc8b89d, // champaña
@@ -29,7 +29,7 @@ const COLORES_DEPORTIVO = [
   0xff5d6c, // coral Vice
   0x1fd0c8, // turquesa tropical
   0xf7c52b, // amarillo solar
-  0xf8f9fc, // blanco glaciar
+  0x2fbf5a, // verde lima
   0xd63694, // magenta atardecer
   0xe02828, // rojo deportivo
   0x2874ff, // azul eléctrico
@@ -44,19 +44,27 @@ const COLORES_DELIVERY = [
 ];
 
 const COLORES_BUS = [
-  0xf2f4f6,
-  0xe7eef4,
+  0x2e8b57,
+  0xe07a1f,
   0x2f6fad,
   0xc23b32,
   0xf0c14a,
 ];
 
 const COLORES_FURGON = [
-  0xf4f5f7, // blanco reparto
-  0xe9eef2, // gris claro comercial
+  0xe8ebee, // blanco reparto
+  0xb8322c, // rojo comercial
   0xf2c94c, // amarillo transporte
   0x2c6e8f, // azul logístico
-  0xd9e8df, // menta suave
+  0x3f8f6a, // verde reparto
+];
+
+const COLORES_CARGA = [0xc0392b, 0x2c6e8f, 0xe0a020, 0x2f7d4f, 0xdfe3e7, 0xe06a1b];
+
+// Medio largo y medio ancho de la sombra de contacto por tipo.
+const HUELLA = [
+  [2.25, 1.0], [2.6, 1.05], [2.25, 1.0], [1.1, 0.5], [2.7, 1.1], [5.6, 1.3], [3.6, 1.15],
+  [3.9, 1.25], [3.9, 1.25], [4.4, 1.25], [3.9, 1.25], [3.9, 1.25], [2.6, 1.05], [2.4, 1.05],
 ];
 
 const VEL_VIA = {
@@ -731,91 +739,7 @@ export class SistemaTrafico {
     this.capacidadMax = 64;
     this.objetivoActivos = calidad.maxVehiculos ?? 36;
 
-    this.matPintura = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      roughness: 0.27,
-      metalness: 0.48,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.08,
-      envMap,
-      envMapIntensity: 1.18,
-    });
-    this.matTraficoGLB = new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
-      roughness: 0.27,
-      metalness: 0.48,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.08,
-      envMap,
-      envMapIntensity: 1.18,
-    });
-    this._uNocheTrafico = { value: 0 };
-    this.matTraficoGLB.customProgramCacheKey = () => 'casanare_trafico_glb_v1';
-    this.matTraficoGLB.onBeforeCompile = (shader) => {
-      shader.uniforms.uNocheTrafico = this._uNocheTrafico;
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aMascara;\nvarying float vMascara;\nvarying vec3 vPintura;')
-        .replace('#include <color_vertex>', `#include <color_vertex>
-          vMascara = aMascara;
-          #ifdef USE_INSTANCING_COLOR
-            vPintura = instanceColor;
-            vColor = vec3(1.0);
-          #else
-            vPintura = vec3(1.0);
-          #endif`);
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uNocheTrafico;\nvarying float vMascara;\nvarying vec3 vPintura;')
-        .replace('#include <map_fragment>', `#include <map_fragment>
-          if (vMascara > 0.5 && vMascara < 1.5) {
-            float brillo = clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 2.4, 0.72, 1.15);
-            diffuseColor.rgb = vPintura * brillo;
-          }`)
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          if (vMascara > 1.5) totalEmissiveRadiance += vec3(0.94, 0.97, 1.0) * (0.18 + uNocheTrafico * 2.4);`);
-    };
-    this.matDetalle = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      roughness: 0.38,
-      metalness: 0.2,
-      envMap,
-      envMapIntensity: 0.85,
-    });
-    this.matLuces = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      toneMapped: false,
-    });
-    this._uFrenoTrafico = { value: 0 };
-    this.matLuces.customProgramCacheKey = () => 'casanare_luces_proc_v1';
-    this.matLuces.onBeforeCompile = (shader) => {
-      shader.uniforms.uNocheProc = this._uNocheTrafico;
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aFreno;\nvarying float vFreno;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFreno = aFreno;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uNocheProc;\nvarying float vFreno;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          float esFreno = step(diffuseColor.g, 0.42) * step(0.55, diffuseColor.r);
-          float rojo = mix(0.86 + uNocheProc * 0.36, 1.72, vFreno);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(rojo, rojo * 0.018, rojo * 0.012), esFreno);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.985, 1.0) * (0.9 + uNocheProc * 0.7), 1.0 - esFreno);`);
-    };
-
-    this.modelos = [
-      crearGeometriaSedan(),
-      crearGeometriaCamioneta(),
-      crearGeometriaDeportivo(),
-      crearGeometriaMotoDelivery(),
-      crearGeometriaFurgon(),
-      crearGeometriaBus(),
-      crearGeometriaBus(),
-      crearGeometriaFurgon(),
-      crearGeometriaFurgon(),
-      crearGeometriaFurgon(),
-      crearGeometriaCamioneta(),
-      crearGeometriaCamioneta(),
-    ];
+    this.envMap = envMap;
 
     // Sombra de contacto bajo cada vehículo para que ninguno parezca flotar
     const geoSombra = new THREE.PlaneGeometry(1, 1);
@@ -832,40 +756,11 @@ export class SistemaTrafico {
     ctxSombra.fillRect(0, 0, 64, 64);
     const texSombra = new THREE.CanvasTexture(lienzoSombra);
     this.matSombra = new THREE.MeshBasicMaterial({ map: texSombra, color: 0x000000, transparent: true, opacity: 0.96, depthWrite: false });
-    this.mallaSombra = new THREE.InstancedMesh(geoSombra, this.matSombra, this.capacidadMax * 5);
+    this.mallaSombra = new THREE.InstancedMesh(geoSombra, this.matSombra, this.capacidadMax);
     this.mallaSombra.frustumCulled = false;
     this.mallaSombra.renderOrder = 3;
     this.mallaSombra.count = 0;
     this.grupo.add(this.mallaSombra);
-
-    this.mallas = this.modelos.map((m) => {
-      const iPint = new THREE.InstancedMesh(m.carroceria, this.matPintura, this.capacidadMax);
-      const iDet = new THREE.InstancedMesh(m.detalle, this.matDetalle, this.capacidadMax);
-      m.luces.setAttribute('aFreno', new THREE.InstancedBufferAttribute(new Float32Array(this.capacidadMax), 1));
-      const iLuz = new THREE.InstancedMesh(m.luces, this.matLuces, this.capacidadMax);
-      iPint.frustumCulled = false;
-      iDet.frustumCulled = false;
-      iLuz.frustumCulled = false;
-      iPint.castShadow = Boolean(calidad.sombras);
-      iPint.receiveShadow = Boolean(calidad.sombras);
-      iPint.count = 0;
-      iDet.count = 0;
-      iLuz.count = 0;
-      _cTmp.setHex(0xffffff);
-      for (let k = 0; k < this.capacidadMax; k++) {
-        iPint.setColorAt(k, _cTmp);
-      }
-      if (iPint.instanceColor) iPint.instanceColor.needsUpdate = true;
-      this.grupo.add(iPint, iDet, iLuz);
-      return {
-        iPint,
-        iDet,
-        iLuz,
-        iGlb: null,
-        usaGLB: false,
-        colores: new Uint32Array(this.capacidadMax),
-      };
-    });
 
     this._dispuesto = false;
     this._cargarFlotaGLB();
@@ -881,53 +776,10 @@ export class SistemaTrafico {
     this._cuadroTrafico = 0;
   }
 
-  _mallaFlota(geo) {
-    if (!geo.attributes.aFreno) {
-      geo.setAttribute('aFreno', new THREE.InstancedBufferAttribute(new Float32Array(this.capacidadMax), 1));
-    }
-    const malla = new THREE.InstancedMesh(geo, this.matFlota, this.capacidadMax);
-    malla.frustumCulled = false;
-    malla.castShadow = Boolean(this.calidad.sombras);
-    malla.receiveShadow = Boolean(this.calidad.sombras);
-    malla.count = 0;
-    _cTmp.setHex(0xffffff);
-    for (let k = 0; k < this.capacidadMax; k++) malla.setColorAt(k, _cTmp);
-    if (malla.instanceColor) malla.instanceColor.needsUpdate = true;
-    this.grupo.add(malla);
-    return malla;
-  }
-
   _cargarFlotaGLB() {
-    // Tráfico con GLB horneado de un material. Nunca se instancia la camioneta héroe de 41k tris.
-    this.matFlota = crearMaterialFlota(this.envMap || null);
-    const mapa = [
-      [0, 'sedan'],
-      [1, 'pickup'],
-      [2, 'coupe'],
-      [3, 'moto'],
-      [4, 'furgon'],
-      [5, 'bus'],
-      [6, 'buseta'],
-      [7, 'camion'],
-      [8, 'caja'],
-      [9, 'cisterna'],
-      [10, 'plataformaBaja'],
-      [11, 'plataformaAlta'],
-    ];
-    for (const [idx, clave] of mapa) {
-      Promise.all([cargarNivelFlota(clave, 'cerca'), cargarNivelFlota(clave, 'lejos')])
-        .then(([cerca, lejos]) => {
-          if (this._dispuesto) return;
-          const batch = this.mallas[idx];
-          if (!batch || batch.lod) return;
-          batch.lod = { cerca: this._mallaFlota(cerca), lejos: this._mallaFlota(lejos) };
-          batch.usaGLB = true;
-          batch.iPint.visible = batch.iDet.visible = batch.iLuz.visible = false;
-        })
-        .catch(() => {
-          // Si el GLB no carga, queda la malla procedural de respaldo.
-        });
-    }
+    // Tráfico y estacionados comparten un lote instanciado por arquetipo y nivel de detalle.
+    this.flota = new FlotaInstanciada(this.grupo, this.calidad, this.envMap || null, this.capacidadMax + 56);
+    this.flota.precargar(['sedan', 'pickup', 'coupe', 'moto', 'furgon', 'buseta', 'suv']);
   }
 
   _rand() {
@@ -936,65 +788,18 @@ export class SistemaTrafico {
   }
 
   establecerEntorno(envMap) {
-    if (this.matFlota) {
-      this.matFlota.envMap = envMap;
-      this.matFlota.needsUpdate = true;
-    }
-    this.matPintura.envMap = envMap;
-    this.matTraficoGLB.envMap = envMap;
-    this.matDetalle.envMap = envMap;
-    this.matPintura.needsUpdate = true;
-    this.matTraficoGLB.needsUpdate = true;
-    this.matDetalle.needsUpdate = true;
-    for (const batch of this.mallas) {
-      for (const p of batch.partes || []) {
-        if (p.mat.isMeshStandardMaterial || p.mat.isMeshPhysicalMaterial) {
-          p.mat.envMap = envMap;
-          p.mat.needsUpdate = true;
-        }
-      }
-    }
+    this.envMap = envMap;
+    this.flota.establecerEntorno(envMap);
   }
 
   establecerLuces(nivelNoche) {
-    const n = Math.min(1, nivelNoche || 0);
-    // Luces siempre nítidas de día y brillantes de noche
-    const brillo = 0.92 + n * 0.45;
-    this.matLuces.color.setRGB(brillo, brillo, brillo);
-    this._uNocheTrafico.value = n;
-    if (this.matFlota?.userData?.uNoche) this.matFlota.userData.uNoche.value = n;
-    for (const batch of this.mallas) {
-      for (const p of batch.partes || []) {
-        if (p.mat.userData.freno) {
-          const rojo = 0.86 + n * 0.36;
-          p.mat.color.setRGB(rojo, rojo * 0.018, rojo * 0.012);
-        } else if (p.mat.userData.faro) {
-          const blanco = 0.84 + n * 0.52;
-          p.mat.color.setRGB(blanco, blanco * 0.995, blanco * 1.03);
-        }
-      }
-    }
+    this.flota.establecerLuces(Math.min(1, nivelNoche || 0));
   }
 
   cambiarCalidad(nuevaCalidad) {
     this.calidad = nuevaCalidad;
-    this.objetivoActivos = nuevaCalidad.maxVehiculos ?? 36;
-    for (const m of this.mallas) {
-      m.iPint.castShadow = Boolean(nuevaCalidad.sombras);
-      m.iPint.receiveShadow = Boolean(nuevaCalidad.sombras);
-      for (const p of m.partes || []) {
-        p.malla.castShadow = Boolean(nuevaCalidad.sombras);
-        p.malla.receiveShadow = Boolean(nuevaCalidad.sombras);
-      }
-      if (m.lod) {
-        m.lod.cerca.castShadow = Boolean(nuevaCalidad.sombras);
-        m.lod.lejos.castShadow = Boolean(nuevaCalidad.sombras);
-      }
-      if (m.iGlb) {
-        m.iGlb.castShadow = Boolean(nuevaCalidad.sombras);
-        m.iGlb.receiveShadow = Boolean(nuevaCalidad.sombras);
-      }
-    }
+    this.objetivoActivos = Math.min(this.capacidadMax, nuevaCalidad.maxVehiculos ?? 36);
+    this.flota.cambiarCalidad(nuevaCalidad);
     if (this.vehiculos.length > this.objetivoActivos) {
       this.vehiculos.length = this.objetivoActivos;
     }
@@ -1002,6 +807,10 @@ export class SistemaTrafico {
 
   reiniciar() {
     this.vehiculos.length = 0;
+    this.flota.iniciar();
+    this.flota.finalizar();
+    this.mallaSombra.count = 0;
+    this.mallaSombra.visible = false;
     this.carriles.length = 0;
     this.salidasNodo.clear();
     this._versionRed = -1;
@@ -1009,13 +818,6 @@ export class SistemaTrafico {
     this._centroRedCz = null;
     this._cooldownRed = 0;
     this._carrilesCercanos = null;
-    for (const m of this.mallas) {
-      m.iPint.count = 0;
-      m.iDet.count = 0;
-      m.iLuz.count = 0;
-      if (m.iGlb) m.iGlb.count = 0;
-      for (const p of m.partes || []) p.malla.count = 0;
-    }
   }
 
   _reconstruirRed(focoX, focoZ) {
@@ -1153,39 +955,46 @@ export class SistemaTrafico {
       if (ocupado) continue;
       if (this.mundo.puntoDentroDeEdificio(x, z, 0.9)) continue;
 
-      // Distribución realista GTA VI + Casanare: sedanes, 4×4, deportivos, motos delivery, furgones
+      // Distribución urbana de Casanare: sedanes, 4×4, SUV, coupés, motos de domicilio y furgones.
       const rTipo = this._rand();
       let tipo = 0;
       let paleta = COLORES_SEDAN;
-      let radio = 1.6;
-      if (rTipo < 0.30) {
+      let radio = 1.62;
+      if (rTipo < 0.24) {
         tipo = 0; paleta = COLORES_SEDAN; radio = 1.62;
-      } else if (rTipo < 0.54) {
+      } else if (rTipo < 0.38) {
         tipo = 1; paleta = COLORES_CAMIONETA; radio = 1.92;
-      } else if (rTipo < 0.72) {
+      } else if (rTipo < 0.46) {
+        tipo = 12; paleta = COLORES_CAMIONETA; radio = 1.92;
+      } else if (rTipo < 0.58) {
+        tipo = 13; paleta = COLORES_CAMIONETA; radio = 1.85;
+      } else if (rTipo < 0.68) {
         tipo = 2; paleta = COLORES_DEPORTIVO; radio = 1.72;
-      } else if (rTipo < 0.90) {
+      } else if (rTipo < 0.86) {
         tipo = 3; paleta = COLORES_DELIVERY; radio = 0.92;
       } else {
         tipo = 4; paleta = COLORES_FURGON; radio = 2.05;
       }
 
       const viaBus = carril.tipo === 'primaria' || carril.tipo === 'secundaria';
+      const viaCarga = viaBus || carril.tipo === 'terciaria';
+      const carga = this.vehiculos.reduce((n, v) => n + (v.tipo >= 7 && v.tipo <= 11 ? 1 : 0), 0);
       if (viaBus && buses < (this.calidad.maxBuses ?? 3) && (buses === 0 || this._rand() < 0.34)) {
-        tipo = this._rand() < 0.45 ? 6 : 5;
+        tipo = this._rand() < 0.5 ? 6 : 5;
         paleta = COLORES_BUS;
         radio = tipo === 6 ? 2.35 : 2.85;
-      } else if (viaBus && this._rand() < (this.calidad.esMovil ? 0.08 : 0.16)) {
-        const carga = this._rand();
-        tipo = carga < 0.28 ? 7 : carga < 0.5 ? 8 : carga < 0.68 ? 9 : carga < 0.84 ? 10 : 11;
-        paleta = COLORES_CAMIONETA;
-        radio = tipo >= 10 ? 2.3 : 2.6;
+      } else if (viaCarga && carga < this.flota.presupuesto.carga && this._rand() < (carga === 0 ? 0.5 : 0.18)) {
+        // Rota entre los arquetipos de carga para que no se repitan.
+        this._turnoCarga = ((this._turnoCarga ?? Math.floor(this._rand() * 5)) + 1) % 5;
+        tipo = 7 + this._turnoCarga;
+        paleta = COLORES_CARGA;
+        radio = 2.6;
       }
 
       const color = paleta[Math.floor(this._rand() * paleta.length)];
       const yaw = Math.atan2(-carril.ux, -carril.uz);
       const y = this.mundo.alturaTerreno(x, z);
-      const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo >= 5 ? 0.76 : tipo === 4 ? 0.86 : 1.0;
+      const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo >= 5 && tipo <= 11 ? 0.76 : tipo === 4 ? 0.86 : 1.0;
 
       return {
         tipo,
@@ -1228,6 +1037,8 @@ export class SistemaTrafico {
     if (v.tipo === 9) return { nombre: 'Carrotanque', perfil: 'furgon', velMax: 14.5, esTaxi: false };
     if (v.tipo === 10) return { nombre: 'Plataforma Baja', perfil: 'camioneta', velMax: 16.0, esTaxi: false };
     if (v.tipo === 11) return { nombre: 'Plataforma Alta', perfil: 'camioneta', velMax: 15.5, esTaxi: false };
+    if (v.tipo === 12) return { nombre: 'Pickup de Carga', perfil: 'camioneta', velMax: 19.5, esTaxi: false };
+    if (v.tipo === 13) return { nombre: 'SUV Urbana', perfil: 'camioneta', velMax: 21.0, esTaxi: false };
     return { nombre: 'Furgón Urbano', perfil: 'furgon', velMax: 18.0, esTaxi: false };
   }
 
@@ -1304,17 +1115,11 @@ export class SistemaTrafico {
 
     if (this.carriles.length === 0) {
       this.vehiculos.length = 0;
-      for (const m of this.mallas) {
-        m.iPint.count = 0;
-        m.iDet.count = 0;
-        m.iLuz.count = 0;
-        if (m.iGlb) m.iGlb.count = 0;
-        for (const p of m.partes || []) p.malla.count = 0;
-        if (m.lod) {
-          m.lod.cerca.count = 0;
-          m.lod.lejos.count = 0;
-        }
-      }
+      this.mallaSombra.count = 0;
+      this.mallaSombra.visible = false;
+      this.flota.iniciar();
+      this.alDibujarFlota?.(this.flota, focoX, focoZ);
+      this.flota.finalizar();
       return;
     }
 
@@ -1456,161 +1261,42 @@ export class SistemaTrafico {
       v.pitch = THREE.MathUtils.lerp(v.pitch, v._pitchObj, Math.min(1, dt * 10));
     }
     this._cuadroTrafico = (this._cuadroTrafico || 0) + 1;
-    for (const batch of this.mallas) {
-      batch._nCerca = 0;
-      batch._nLejos = 0;
-    }
-
-    const nModelos = this.mallas.length;
-    const conteos = this._conteos || (this._conteos = new Int32Array(nModelos));
-    conteos.fill(0);
-    const lodCerca = distanciaLodCerca(Boolean(this.calidad.esMovil));
-    const lodCerca2 = lodCerca * lodCerca;
-    _esc.set(1, 1, 1);
-
-    for (let i = 0; i < this.vehiculos.length; i++) {
-      const v = this.vehiculos[i];
-      const idxM = v.tipo;
-      const batch = this.mallas[idxM];
-      if (batch.lod) {
-        const d2 = (v.x - focoX) ** 2 + (v.z - focoZ) ** 2;
-        const cerca = v.tipo === 3 ? d2 <= 60 * 60 : d2 <= lodCerca2;
-        const malla = cerca ? batch.lod.cerca : batch.lod.lejos;
-        const slot = cerca ? (batch._nCerca || 0) : (batch._nLejos || 0);
-        if (slot >= this.capacidadMax) continue;
-        if (cerca) batch._nCerca = slot + 1;
-        else batch._nLejos = slot + 1;
-        _pos.set(v.x, v.y, v.z);
-        _euler.set(v.pitch, v.yaw, 0);
-        _quat.setFromEuler(_euler);
-        _mat4.compose(_pos, _quat, _esc);
-        malla.setMatrixAt(slot, _mat4);
-        const frenos = malla.geometry.attributes.aFreno;
-        if (frenos) {
-          frenos.setX(slot, v.frenando ? 1 : 0);
-          frenos.needsUpdate = true;
-        }
-        _cTmp.setHex(v.color);
-        malla.setColorAt(slot, _cTmp);
-        if (malla.instanceColor) malla.instanceColor.needsUpdate = true;
-        continue;
-      }
-      const slot = conteos[idxM];
-      if (slot >= this.capacidadMax) continue;
-      conteos[idxM]++;
-
+    const flota = this.flota;
+    flota.iniciar();
+    let nSombra = 0;
+    const limSombra2 = Math.min(flota.presupuesto.lejos, 120) ** 2;
+    for (const v of this.vehiculos) {
+      _esc.set(1, 1, 1);
       _pos.set(v.x, v.y, v.z);
       _euler.set(v.pitch, v.yaw, 0);
       _quat.setFromEuler(_euler);
       _mat4.compose(_pos, _quat, _esc);
-
-      if (batch.usaGLB && batch.partes) {
-        for (const p of batch.partes) {
-          p.malla.setMatrixAt(slot, _mat4);
-          const frenos = p.malla.geometry.attributes.aFreno;
-          if (frenos) {
-            frenos.setX(slot, v.frenando ? 1 : 0);
-            frenos.needsUpdate = true;
-          }
-        }
-        if (batch.colores[slot] !== v.color) {
-          batch.colores[slot] = v.color;
-          _cTmp.setHex(v.color);
-          for (const p of batch.partes) {
-            if (!p.pintura) continue;
-            p.malla.setColorAt(slot, _cTmp);
-            p.malla.instanceColor.needsUpdate = true;
-          }
-        }
-      } else {
-        batch.iPint.setMatrixAt(slot, _mat4);
-        batch.iDet.setMatrixAt(slot, _mat4);
-        batch.iLuz.setMatrixAt(slot, _mat4);
-        const frenosProc = batch.iLuz.geometry.attributes.aFreno;
-        if (frenosProc) {
-          frenosProc.setX(slot, v.frenando ? 1 : 0);
-          frenosProc.needsUpdate = true;
-        }
-        if (batch.colores[slot] !== v.color) {
-          batch.colores[slot] = v.color;
-          _cTmp.setHex(v.color);
-          batch.iPint.setColorAt(slot, _cTmp);
-          if (batch.iPint.instanceColor) batch.iPint.instanceColor.needsUpdate = true;
-        }
+      const d2 = (v.x - focoX) ** 2 + (v.z - focoZ) ** 2;
+      flota.agregar(FLOTA_POR_TIPO[v.tipo] || 'sedan', v, _mat4, v.color, d2, v.frenando ? 1 : 0);
+      if (v.tipo === 3) flota.agregar('piloto', v, _mat4, v.color, d2);
+      if (d2 < limSombra2 && nSombra < this.capacidadMax) {
+        const [largo, ancho] = HUELLA[v.tipo] || HUELLA[0];
+        _pos.y += 0.028;
+        _esc.set(ancho * 2.15, 1, largo * 2.2);
+        _mat4.compose(_pos, _quat, _esc);
+        this.mallaSombra.setMatrixAt(nSombra++, _mat4);
       }
     }
-
-    let nSombra = 0;
-    for (let i = 0; i < this.vehiculos.length && nSombra < this.capacidadMax * 5; i++) {
-      const v = this.vehiculos[i];
-      const largo = v.tipo === 3 ? 1.1 : v.tipo === 5 ? 5.4 : v.tipo === 6 ? 4.1 : v.tipo >= 7 ? 4.4 : v.tipo === 4 ? 2.7 : 2.25;
-      const ancho = v.tipo === 3 ? 0.5 : v.tipo >= 5 ? 1.2 : 1.0;
-      _pos.set(v.x, v.y + 0.028, v.z);
-      _euler.set(0, v.yaw, 0);
-      _quat.setFromEuler(_euler);
-      _esc.set(ancho * 2.15, 1, largo * 2.2);
-      _mat4.compose(_pos, _quat, _esc);
-      this.mallaSombra.setMatrixAt(nSombra++, _mat4);
-    }
+    this.alDibujarFlota?.(flota, focoX, focoZ);
+    flota.finalizar();
     this.mallaSombra.count = nSombra;
     this.mallaSombra.visible = nSombra > 0;
     if (nSombra > 0) this.mallaSombra.instanceMatrix.needsUpdate = true;
-
-    for (let m = 0; m < nModelos; m++) {
-      const batch = this.mallas[m];
-      const c = conteos[m];
-      if (batch.lod) {
-        batch.lod.cerca.count = batch._nCerca || 0;
-        batch.lod.lejos.count = batch._nLejos || 0;
-        batch.lod.cerca.visible = batch.lod.cerca.count > 0;
-        batch.lod.lejos.visible = batch.lod.lejos.count > 0;
-        if (batch.lod.cerca.count) batch.lod.cerca.instanceMatrix.needsUpdate = true;
-        if (batch.lod.lejos.count) batch.lod.lejos.instanceMatrix.needsUpdate = true;
-        batch.iPint.visible = batch.iDet.visible = batch.iLuz.visible = false;
-      } else if (batch.usaGLB && batch.partes) {
-        for (const p of batch.partes) {
-          p.malla.count = c;
-          p.malla.visible = c > 0;
-          if (c > 0) p.malla.instanceMatrix.needsUpdate = true;
-        }
-      } else {
-        batch.iPint.visible = batch.iDet.visible = batch.iLuz.visible = c > 0;
-        batch.iPint.count = c;
-        batch.iDet.count = c;
-        batch.iLuz.count = c;
-        if (c > 0) {
-          batch.iPint.instanceMatrix.needsUpdate = true;
-          batch.iDet.instanceMatrix.needsUpdate = true;
-          batch.iLuz.instanceMatrix.needsUpdate = true;
-        }
-      }
-    }
   }
 
   disponer() {
     this._dispuesto = true;
     this.reiniciar();
-    for (const mod of this.modelos) {
-      mod.carroceria.dispose();
-      mod.detalle.dispose();
-      mod.luces.dispose();
-    }
-    for (const m of this.mallas) {
-      m.iPint.dispose();
-      m.iDet.dispose();
-      m.iLuz.dispose();
-      if (m.iGlb) m.iGlb.dispose();
-      for (const p of m.partes || []) p.malla.dispose();
-      if (m.lod) {
-        m.lod.cerca.dispose();
-        m.lod.lejos.dispose();
-      }
-    }
-    this.matPintura.dispose();
-    this.matTraficoGLB.dispose();
-    this.matDetalle.dispose();
-    this.matLuces.dispose();
-    if (this.matFlota) this.matFlota.dispose();
+    this.flota.disponer();
+    this.mallaSombra.geometry.dispose();
+    this.matSombra.map?.dispose();
+    this.matSombra.dispose();
+    this.mallaSombra.dispose();
     this.escena.remove(this.grupo);
   }
 }

@@ -26,6 +26,7 @@ export const NIVELES_CALIDAD = {
     maxBuses: 2,
     maxEstacionados: 6,
     anisotropia: 2,
+    flota: { cerca: 16, maxCerca: 4, moto: 28, lejos: 150, carga: 2 },
   },
   medio: {
     id: 'medio',
@@ -54,6 +55,7 @@ export const NIVELES_CALIDAD = {
     maxBuses: 4,
     maxEstacionados: 12,
     anisotropia: 4,
+    flota: { cerca: 25, maxCerca: 8, moto: 45, lejos: 220, carga: 4 },
   },
   alto: {
     id: 'alto',
@@ -82,6 +84,7 @@ export const NIVELES_CALIDAD = {
     maxBuses: 6,
     maxEstacionados: 18,
     anisotropia: 8,
+    flota: { cerca: 25, maxCerca: 12, moto: 60, lejos: 280, carga: 6 },
   },
 };
 
@@ -125,9 +128,25 @@ export function obtenerCalidad(id) {
 /** En el teléfono, Alto no usa el presupuesto de escritorio. */
 export function resolverCalidad(id, esMovil = false) {
   const base = obtenerCalidad(id);
-  if (!esMovil || base.id !== 'alto') return { ...base, esMovil: Boolean(esMovil) };
+  if (!esMovil) return { ...base, esMovil: false };
   // En el teléfono Alto usa el presupuesto de Medio: es la calidad que realmente corre.
-  return { ...NIVELES_CALIDAD.medio, esMovil: true, limitadaDesde: 'alto' };
+  const real = base.id === 'alto' ? NIVELES_CALIDAD.medio : base;
+  const f = real.flota;
+  return {
+    ...real,
+    esMovil: true,
+    ...(base.id === 'alto' ? { limitadaDesde: 'alto' } : {}),
+    maxVehiculos: Math.min(real.maxVehiculos, 24),
+    maxBuses: Math.min(real.maxBuses, 3),
+    maxEstacionados: Math.min(real.maxEstacionados, 8),
+    flota: {
+      cerca: Math.min(f.cerca, 20),
+      maxCerca: Math.min(f.maxCerca, 4),
+      moto: Math.min(f.moto, 28),
+      lejos: Math.min(f.lejos, 160),
+      carga: Math.min(f.carga, 2),
+    },
+  };
 }
 
 export function limiteCacheCeldas(calidad) {
