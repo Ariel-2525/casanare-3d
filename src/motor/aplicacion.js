@@ -29,6 +29,7 @@ import { MonitorRendimiento, detectarCapacidadesGPU } from './rendimiento.js';
 import { SistemaSonido } from './sonido.js';
 import { crearBancoTexturas, disponerBancoTexturas } from './texturas.js';
 import { SistemaTrafico } from './trafico.js';
+import { avanzarVehiculo, frenteVehiculo, yawTrasGiro } from './conduccion.js';
 
 const ARRIBA = new THREE.Vector3(0, 1, 0);
 
@@ -2163,17 +2164,27 @@ export class AplicacionCasanare {
         ? 1.0 / (1.0 + Math.pow(velAbs / 22.0, 1.25))
         : 1.0 / (1.0 + Math.pow(velAbs / 16.0, 1.15));
       const velGiro = (esAuto ? 1.85 : 1.95) * factorArranque * factorAltaVel;
-      this.jugador.yaw -= this.jugador.anguloDireccion * sentido * velGiro * dt;
+      this.jugador.yaw = yawTrasGiro(
+        this.jugador.yaw,
+        this.jugador.anguloDireccion,
+        velGiro,
+        dt,
+        sentido
+      );
       this.jugador.giroVisual = -this.jugador.anguloDireccion;
 
-      const fx = -Math.sin(this.jugador.yaw);
-      const fz = -Math.cos(this.jugador.yaw);
+      const frente = frenteVehiculo(this.jugador.yaw);
+      const fx = frente.x;
+      const fz = frente.z;
       const radio = esAuto ? 1.35 : 0.85;
-      let nuevo = this.mundo.resolverColision2D(
-        this.jugador.x + fx * this.jugador.velocidadActual * dt,
-        this.jugador.z + fz * this.jugador.velocidadActual * dt,
-        radio
+      const paso = avanzarVehiculo(
+        this.jugador.x,
+        this.jugador.z,
+        this.jugador.yaw,
+        this.jugador.velocidadActual,
+        dt
       );
+      let nuevo = this.mundo.resolverColision2D(paso.x, paso.z, radio);
       if (this.trafico) {
         const ev = this.trafico.resolverColisionJugador(nuevo.x, nuevo.z, radio);
         if (Math.hypot(ev.x - nuevo.x, ev.z - nuevo.z) > 0.02) {
@@ -2257,17 +2268,18 @@ export class AplicacionCasanare {
       if (Math.abs(this.jugador.velocidadActual) < 0.05 && Math.abs(inp.adelante) < 0.01) {
         this.jugador.velocidadActual = 0;
       }
-      this.jugador.yaw -= inp.derecha * 1.45 * dt;
+      this.jugador.yaw = yawTrasGiro(this.jugador.yaw, inp.derecha, 1.45, dt);
       this.jugador.giroVisual = -inp.derecha;
       this.jugador.ascensoVisual = inp.subir;
 
-      const fx = -Math.sin(this.jugador.yaw);
-      const fz = -Math.cos(this.jugador.yaw);
-      const lim = this.mundo.limitarAlMapa(
-        this.jugador.x + fx * this.jugador.velocidadActual * dt,
-        this.jugador.z + fz * this.jugador.velocidadActual * dt,
-        24
+      const pasoAvion = avanzarVehiculo(
+        this.jugador.x,
+        this.jugador.z,
+        this.jugador.yaw,
+        this.jugador.velocidadActual,
+        dt
       );
+      const lim = this.mundo.limitarAlMapa(pasoAvion.x, pasoAvion.z, 24);
       this.jugador.x = lim.x;
       this.jugador.z = lim.z;
       this.jugador.y = this.mundo.alturaTerreno(this.jugador.x, this.jugador.z);

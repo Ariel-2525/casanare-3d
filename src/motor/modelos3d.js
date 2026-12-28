@@ -32,7 +32,8 @@ export const CATALOGO_VEHICULOS = {
   auto_camioneta: {
     archivo: './modelos/auto_camioneta.glb',
     largo: 5.05,
-    rotY: 0,
+    // El GLB de la Navara trae la parrilla y los faros en +Z. Media vuelta deja el frente en -Z.
+    rotY: Math.PI,
     pintura: ['navara'],
     vidrio: ['glass1', 'glass2', 'glass3', '9___default'],
     faroDel: [],

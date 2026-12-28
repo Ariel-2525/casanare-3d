@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
+import { frenteVehiculo } from './conduccion.js';
 import { cargarPartesVehiculoHeroe } from './modelos3d.js';
 import { construirSegmentosViales } from './redVial.js';
 
@@ -1204,8 +1205,9 @@ export class SistemaTrafico {
         continue;
       }
 
-      const fx = -Math.sin(v.yaw);
-      const fz = -Math.cos(v.yaw);
+      const frente = frenteVehiculo(v.yaw);
+      const fx = frente.x;
+      const fz = frente.z;
       let velDeseada = v.carril.velMax * v.factorVel;
 
       const restante = v.carril.largo - v.s;
@@ -1294,7 +1296,8 @@ export class SistemaTrafico {
       // Planimetría exacta sobre la calzada renderizada (refresco escalonado cada 3 cuadros por vehículo)
       if (v._yObj === undefined || ((i + this._cuadroTrafico) % 4 === 0 && v.vel > 0.05)) {
         const yCentro = this.mundo.alturaSuperficie(v.x, v.z, false);
-        const yAdel = this.mundo.alturaSuperficie(v.x - Math.sin(v.yaw) * 1.65, v.z - Math.cos(v.yaw) * 1.65, false);
+        const frenteAdel = frenteVehiculo(v.yaw);
+        const yAdel = this.mundo.alturaSuperficie(v.x + frenteAdel.x * 1.65, v.z + frenteAdel.z * 1.65, false);
         v._yObj = yCentro;
         v._pitchObj = Math.atan2(yAdel - yCentro, 1.65);
         if (v._yInit !== true) {
