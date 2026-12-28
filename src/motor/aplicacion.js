@@ -10,7 +10,9 @@ import {
   resolverCalidad,
   obtenerNiebla,
 } from './calidad.js';
-import { cargarIndice, cargarManifest, cargarMinimapa } from './carga.js';
+import { cargarIndice, cargarManifest, cargarMinimapa, conLimite, conReintento } from './carga.js';
+import { PantallaCarga } from './pantallaCarga.js';
+import { cargarVehiculoGLB } from './modelos3d.js';
 import { GestorPostprocesado, configurarRimAmbiente } from './efectos.js';
 import { ControladorEntrada } from './entrada.js';
 import {
@@ -297,9 +299,12 @@ export class AplicacionCasanare {
       this.texturas,
       this.calidad
     );
+    this.pantallaCarga = new PantallaCarga();
+    this.cargando = false;
     this.mundo.onEstadoCarga = (est) => this._actualizarAvisoCarga(est);
-    this.mundo.onPrimeraCelda = () => this._ajustarAparicionInicial();
+    this.mundo.onPrimeraCelda = () => { if (!this.cargando) this._ajustarAparicionInicial(); };
     this.mundo.onCeldaCargada = (celda) => {
+      if (this.cargando) return;
       if (this.modo !== 'explorador' || this.vehiculo === 'avioneta') return;
       const c = this.mundo.proyeccion.celdaDe(this.jugador.x, this.jugador.z);
       if (c.cx !== celda.cx || c.cz !== celda.cz) return;
@@ -441,6 +446,8 @@ export class AplicacionCasanare {
         this.renderizador.setPixelRatio(prNuevo);
         if (this.post) {
           this.post.redimensionar(window.innerWidth, Math.max(1, window.innerHeight));
+          // Cambiar el tamaño borra el lienzo: se redibuja para no mostrar un cuadro vacío.
+          if (this.modo !== 'portada') this.post.renderizar(0.016);
         }
       },
     });
@@ -806,7 +813,7 @@ export class AplicacionCasanare {
   }
 
   _bajarCalidadAutomatica() {
-    if (!this.calidadAuto || this.modo === 'portada' || this.mundo.enCarga > 0) return;
+    if (!this.calidadAuto || this.modo === 'portada' || this.cargando || this.mundo.enCarga > 0) return;
     const inferior = { alto: 'medio', medio: 'bajo' }[this.calidad.id];
     if (!inferior) return;
     this.cambiarCalidad(inferior, { automatico: true });
@@ -1109,25 +1116,29 @@ export class AplicacionCasanare {
     this.sonido.actualizarMotor(false, 0, false);
 
     this.cerrarModalEdificio();
+    this.cerrarMenu();
+    this._cerrarPopovers();
     this.transicion = null;
     this.dom.portada.hidden = true;
-    this.dom.hud.hidden = false;
-    this._mostrarAvisoEstado('Cargando cartografía del municipio…');
+    const ficha = this.indice?.ciudades?.find((c) => c.id === ciudadId);
+    const nombre = ficha?.nombre || ciudadId;
+    this._iniciarCarga(ciudadId, nombre);
 
     try {
+      this.pantallaCarga.progreso(0.02, `Cargando el mapa de ${nombre}…`);
       const [manifest, minimapa] = await Promise.all([
-        cargarManifest(ciudadId, './datos', signal),
-        cargarMinimapa(ciudadId, './datos', signal),
+        conReintento((s) => cargarManifest(ciudadId, './datos', s), { signal }),
+        conReintento((s) => cargarMinimapa(ciudadId, './datos', s), { signal }).catch((err) => {
+          if (signal.aborted) throw err;
+          console.warn('No se pudo cargar el minimapa:', err);
+          return null;
+        }),
       ]);
       if (signal.aborted) return;
 
       this.manifest = manifest;
       this.ciudadActual = ciudadId;
-      if (this.trafico) this.trafico.reiniciar();
-      if (this.peatones) this.peatones.reiniciar();
-      if (this.ciclistas) this.ciclistas.reiniciar();
-      if (this.estacionados) this.estacionados.reiniciar();
-      if (this.fauna) this.fauna.reiniciar();
+      this._reiniciarPoblacion();
       this.mundo.configurarMunicipio(manifest);
       this.mundo.establecerAmbienteLuz(this.ambiente);
       this.minimapa.cargarDatos(minimapa, manifest.puntos || []);
@@ -1148,17 +1159,251 @@ export class AplicacionCasanare {
       this.jugador.velocidadActual = 0;
       this.camExplorador.yaw = 0;
       this.camExplorador.pitch = PRESETS_CAMARA[0].pitchBase;
-
-      this.establecerModo('explorador');
-      this.mundo.actualizarCentro(0, 0, true);
       this._actualizarHudMunicipio();
-      this._colocarCamaraExploradorInmediata();
-      this._forzarLod = true;
+
+      this.modo = 'explorador';
+      await this._prepararZona(0, 0, signal, { desde: 0.08 });
+      if (signal.aborted) return;
+      this._terminarCarga();
       this._mostrarRotulo(manifest.nombre);
     } catch (err) {
-      if (err && err.name === 'AbortError') return;
-      this._mostrarToast(`Error cargando ${ciudadId}: ${err.message}`);
+      if (signal.aborted || (err && err.name === 'AbortError')) return;
+      this.cargando = false;
+      this.mundo.establecerModoCarga(false);
+      this.entrada.establecerHabilitado(true);
+      this.pantallaCarga.ocultar(true);
+      this._mostrarToast(`Error cargando ${nombre}: ${err.message}`);
       this.abrirPortada();
+    }
+  }
+
+  _reiniciarPoblacion() {
+    this.trafico?.reiniciar();
+    this.peatones?.reiniciar();
+    this.ciclistas?.reiniciar();
+    this.estacionados?.reiniciar();
+    this.fauna?.reiniciar();
+  }
+
+  _iniciarCarga(ciudadId, titulo, lema) {
+    this.cargando = true;
+    clearTimeout(this._respaldoOcultar);
+    this._cuadrosParaOcultar = 0;
+    this._inicioCarga = performance.now();
+    this._fasesCarga = {};
+    this.dom.hud.hidden = true;
+    this.dom.rotuloCiudad.hidden = true;
+    this.entrada.establecerHabilitado(false);
+    this.controls.enabled = false;
+    this.mundo.establecerModoCarga(true);
+    this.pantallaCarga.mostrar(ciudadId, titulo, lema);
+  }
+
+  _terminarCarga() {
+    this.mundo.establecerModoCarga(false);
+    this.cargando = false;
+    this._ultimoMsBucle = performance.now();
+    this._reloj.getDelta();
+    this.ultimaCarga = { totalMs: Math.round(performance.now() - this._inicioCarga), fases: this._fasesCarga };
+    this.pantallaCarga.progreso(1, '¡Listo!');
+    // La pantalla se retira cuando ya se presentaron cuadros del mapa.
+    this._cuadrosParaOcultar = 2;
+    clearTimeout(this._respaldoOcultar);
+    this._respaldoOcultar = setTimeout(() => this._retirarPantallaCarga(), 1500);
+    this._cargarEnSegundoPlano();
+  }
+
+  _retirarPantallaCarga() {
+    clearTimeout(this._respaldoOcultar);
+    this._cuadrosParaOcultar = 0;
+    if (this.cargando || this.modo === 'portada') return;
+    this.controls.enabled = this.modo === 'aereo';
+    this.entrada.establecerHabilitado(true);
+    this.dom.hud.hidden = false;
+    this.pantallaCarga.ocultar();
+  }
+
+  /** Prepara una zona completa antes de mostrarla. */
+  async _prepararZona(x, z, signal, { desde = 0 } = {}) {
+    const pc = this.pantallaCarga;
+    const nombre = this.manifest.nombre;
+    const avance = (f, texto) => pc.progreso(desde + (1 - desde) * f, texto);
+    let t0 = performance.now();
+    const fase = (k) => { this._fasesCarga[k] = Math.round(performance.now() - t0); t0 = performance.now(); };
+    const aereo = this.modo === 'aereo';
+
+    // 1. Las 9 celdas alrededor del punto de aparición.
+    const textoMapa = `Cargando el mapa de ${nombre}…`;
+    avance(0, textoMapa);
+    await esperarPintado();
+    this.mundo.actualizarCentro(x, z, true, 1);
+    await this.mundo.esperarCeldas(this.mundo.celdasEnRadio(x, z, 1), (f, n, tot) => avance(0.28 * f, `${textoMapa} ${n}/${tot}`), 30000, signal);
+    if (signal.aborted) return;
+    fase('celdasIniciales');
+
+    // 2. Avatar, vehículos principales y algunos peatones.
+    avance(0.28, 'Preparando al personaje…');
+    await conLimite(this.personajes.avatarListo, 32000);
+    avance(0.32, 'Preparando vehículos…');
+    await conLimite(this.trafico.promesaBase, 32000);
+    avance(0.37, 'Preparando peatones…');
+    await conLimite(this.peatones.promesaBase, 32000);
+    if (signal.aborted) return;
+    fase('modelos');
+
+    // El punto de aparición se decide aquí para construir el radio visible a su alrededor.
+    if (!aereo) {
+      const libre = this.mundo.buscarViaLibreCercana(x, z, true);
+      this.jugador.x = libre.x;
+      this.jugador.z = libre.z;
+      this.jugador.y = this.mundo.alturaSuperficie(libre.x, libre.z, true);
+      this._orientarSegunVia(libre);
+      x = libre.x;
+      z = libre.z;
+    }
+
+    // 3. Resto del radio visible, bloques, árboles y mobiliario.
+    const textoBarrios = 'Construyendo barrios, árboles y calles…';
+    avance(0.4, textoBarrios);
+    this.mundo.actualizarCentro(x, z, true);
+    await this.mundo.esperarCeldas(this.mundo.celdasEnRadio(x, z), (f, n, tot) => avance(0.4 + 0.32 * f, `${textoBarrios} ${n}/${tot}`), 45000, signal);
+    if (signal.aborted) return;
+
+    if (aereo) {
+      const y = this.mundo.alturaTerreno(x, z);
+      this._vaciarInerciaOrbit();
+      this.controls.target.set(x, y, z);
+      this.camara.position.set(x, y + 320, z + 360);
+      this.camara.lookAt(this.controls.target);
+      this.controls.update();
+    } else {
+      this.establecerModo('explorador');
+      this.controls.enabled = false;
+      this._ajustarAparicionInicial();
+      const c = this.mundo.proyeccion.celdaDe(this.jugador.x, this.jugador.z);
+      if (c.cx !== this.mundo.ultimoCentroCx || c.cz !== this.mundo.ultimoCentroCz) {
+        this.mundo.actualizarCentro(this.jugador.x, this.jugador.z, true);
+        await this.mundo.esperarCeldas(this.mundo.celdasEnRadio(this.jugador.x, this.jugador.z), null, 20000, signal);
+        if (signal.aborted) return;
+      }
+      this._actualizarExplorador(0.001);
+      this._colocarCamaraExploradorInmediata();
+    }
+    this.camara.updateMatrixWorld(true);
+    this.cielo.mesh.position.copy(this.camara.position);
+    const celdaM = this.manifest.proyeccion.celda || 256;
+    const cam = this.camara.position;
+    const alturaCam = Math.max(0, cam.y - this.mundo.alturaTerreno(cam.x, cam.z));
+    const distCerca = (this.calidad.distCerca || 300) + alturaCam * 0.6;
+    while (this.mundo.bloques.actualizar(cam.x, cam.z, celdaM, distCerca, 40)) {
+      await esperarPintado();
+      if (signal.aborted) return;
+    }
+    this.mundo.actualizarEtiquetas(this.camara, aereo || this.vehiculo === 'avioneta', true);
+    this._forzarLod = false;
+    fase('radioVisible');
+
+    // 4. Compilar materiales, subir texturas y dibujar un cuadro de calentamiento.
+    avance(0.76, 'Preparando materiales y texturas…');
+    await esperarPintado();
+    await this._calentarRender(signal, (f) => avance(0.76 + 0.12 * f));
+    if (signal.aborted) return;
+    fase('materiales');
+
+    // 5. Colocar al jugador y poblar la zona.
+    avance(0.9, 'Llenando las calles de vida…');
+    await new Promise((r) => setTimeout(r, 0));
+    if (!aereo) {
+      this._ajustarAparicionInicial();
+      this._actualizarExplorador(0.001);
+      this._colocarCamaraExploradorInmediata();
+    }
+    const foco = this._obtenerFoco();
+    this.estacionados.actualizar(foco.x, foco.z);
+    this.trafico.poblarInicial(foco.x, foco.z, Math.ceil(this.trafico.objetivoActivos * 0.75));
+    avance(0.94);
+    await new Promise((r) => setTimeout(r, 0));
+    this.peatones.poblarInicial(foco.x, foco.z, Math.min(14, Math.ceil(this.peatones.objetivoActivos * 0.6)));
+    this.peatones.actualizar(0.016, foco.x, foco.z, aereo ? null : this.jugador, aereo ? 320 : 10);
+    this.mundo.actualizarSemaforos(this._tiempoTotal);
+    this._ajustarPlanoCercano();
+    this._actualizarLuzYSombras();
+    this.mundo.actualizarEtiquetas(this.camara, aereo || this.vehiculo === 'avioneta', true);
+    if (this.renderizador.shadowMap.enabled) this.renderizador.shadowMap.needsUpdate = true;
+    this.post.renderizar(0.016);
+    this._actualizarTelemetria();
+    fase('poblacion');
+  }
+
+  _compilarEscena() {
+    const r = this.renderizador;
+    const previo = r.getRenderTarget();
+    // Compilar con el mismo destino que usa el postprocesado para no repetir el trabajo.
+    const destino = this.post?.activo ? this.post.composer?.inputBuffer || null : null;
+    r.setRenderTarget(destino);
+    const paralelo = r.compileAsync && r.extensions.has('KHR_parallel_shader_compile');
+    const prom = paralelo ? r.compileAsync(this.escena, this.camara) : Promise.resolve(r.compile(this.escena, this.camara));
+    r.setRenderTarget(previo);
+    return prom;
+  }
+
+  async _calentarRender(signal, alAvanzar) {
+    const r = this.renderizador;
+    const texturas = new Set();
+    for (const tex of Object.values(this.texturas || {})) if (tex?.isTexture) texturas.add(tex);
+    this.escena.traverse((o) => {
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of mats) {
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'emissiveMap', 'bumpMap', 'alphaMap']) {
+          if (m[k]?.isTexture) texturas.add(m[k]);
+        }
+      }
+    });
+    let i = 0;
+    let t0 = performance.now();
+    for (const tex of texturas) {
+      if (!tex.isRenderTargetTexture && tex.image) r.initTexture(tex);
+      i++;
+      if (performance.now() - t0 > 30) {
+        alAvanzar(0.4 * (i / texturas.size));
+        await esperarPintado();
+        if (signal.aborted) return;
+        t0 = performance.now();
+      }
+    }
+    alAvanzar(0.4);
+    this._ajustarPlanoCercano();
+    this._actualizarLuzYSombras();
+    // Un peatón y un vehículo de muestra compilan sus materiales antes de poblar la zona.
+    const foco = this._obtenerFoco();
+    this.peatones.poblarInicial(foco.x, foco.z, 1);
+    this.trafico.poblarInicial(foco.x, foco.z, 1);
+    await conLimite(this._compilarEscena(), 12000);
+    if (signal.aborted) return;
+    alAvanzar(0.85);
+    await esperarPintado();
+    if (r.shadowMap.enabled) r.shadowMap.needsUpdate = true;
+    this.post.renderizar(0.016);
+    alAvanzar(1);
+  }
+
+  /** Animales y modelos poco usados llegan después, de uno en uno. */
+  async _cargarEnSegundoPlano() {
+    if (this._fondoIniciado) return;
+    this._fondoIniciado = true;
+    const pausa = (ms) => new Promise((res) => setTimeout(res, ms));
+    await pausa(800);
+    const tareas = [
+      () => this.ciclistas.cargarModelos(),
+      async () => { await Promise.all(this.fauna.tareasFondo().map((t) => t())); this.fauna.habilitar(); },
+      () => Promise.all(this.trafico.tareasFondo().map((t) => t())),
+      () => Promise.all(this.peatones.modelosSecundarios().map((t) => t())),
+      () => cargarVehiculoGLB('auto_camioneta'),
+    ];
+    for (const tarea of tareas) {
+      while (this.cargando) await pausa(300);
+      try { await tarea(); } catch { /* Un modelo secundario que falla no detiene el juego. */ }
+      await pausa(60);
     }
   }
 
@@ -1212,11 +1457,19 @@ export class AplicacionCasanare {
   }
 
   irAPuntoClave(pt) {
-    if (!this.manifest || !pt) return;
+    if (!this.manifest || !pt || this.cargando) return;
     this._cancelarAnimacionPuerta();
     this.cerrarModalEdificio();
     this.cerrarMenu();
     this.transicion = null;
+
+    const faltan = this.mundo.celdasEnRadio(pt.x, pt.z).filter((c) => !this.mundo.celdas.has(c.clave)).length;
+    const c0 = this.mundo.proyeccion.celdaDe(pt.x, pt.z);
+    const lejos = Math.max(Math.abs(c0.cx - (this.mundo.ultimoCentroCx ?? c0.cx)), Math.abs(c0.cz - (this.mundo.ultimoCentroCz ?? c0.cz)));
+    if (!this.mundo.celdas.has(`${c0.cx}_${c0.cz}`) || (lejos >= 2 && faltan > 0)) {
+      this._viajarConCarga(pt);
+      return;
+    }
 
     if (this.modo === 'aereo') {
       const y = this.mundo.alturaTerreno(pt.x, pt.z);
@@ -1241,6 +1494,29 @@ export class AplicacionCasanare {
       this.jugador.anguloDireccion = 0;
       this._colocarCamaraExploradorInmediata();
     }
+    this._mostrarToast(`Ubicado en ${pt.nombre}`);
+  }
+
+  async _viajarConCarga(pt) {
+    const signal = this._abortCiudad?.signal || new AbortController().signal;
+    this._limpiarNpcsExpulsados();
+    this._iniciarCarga(this.ciudadActual, pt.nombre, `Viajando por ${this.manifest.nombre}`);
+    this._reiniciarPoblacion();
+    this._destinoPendiente = false;
+    const destino = this.mundo.limitarAlMapa(pt.x, pt.z, 18);
+    if (this.modo !== 'aereo') {
+      this.jugador.x = destino.x;
+      this.jugador.z = destino.z;
+      this.jugador.velocidadActual = 0;
+      this.jugador.anguloDireccion = 0;
+    }
+    try {
+      await this._prepararZona(destino.x, destino.z, signal);
+    } catch (err) {
+      console.warn('No se pudo preparar el destino:', err);
+    }
+    if (signal.aborted) return;
+    this._terminarCarga();
     this._mostrarToast(`Ubicado en ${pt.nombre}`);
   }
 
@@ -2585,7 +2861,7 @@ export class AplicacionCasanare {
     }
 
     // Sin renderizar detrás de la portada ni con el menú abierto
-    if (this.modo === 'portada' || !this.dom.menuJuego.hidden) return;
+    if (this.modo === 'portada' || this.cargando || !this.dom.menuJuego.hidden) return;
 
     // Ciclo automático Día / Noche si está activo
     this._actualizarCicloDiaNoche(dt);
@@ -2620,6 +2896,8 @@ export class AplicacionCasanare {
           : this.vehiculo === 'avioneta'
             ? this.jugador.alturaVuelo
             : 10;
+
+      this.mundo.precargarEnDireccion(foco.x, foco.z, ahoraMs);
 
       // Actualizar fase real de semáforos (Verde -> Amarillo -> Rojo)
       this.mundo.actualizarSemaforos(this._tiempoTotal);
@@ -2662,6 +2940,7 @@ export class AplicacionCasanare {
       if (this._cuadroSombra === 0) this.renderizador.shadowMap.needsUpdate = true;
     }
     this.post.renderizar(dt);
+    if (this._cuadrosParaOcultar > 0 && --this._cuadrosParaOcultar === 0) this._retirarPantallaCarga();
 
     // Telemetría real de rendimiento y Resolución Dinámica Adaptable (DRS)
     if (this.monitorRendimiento && this.monitorRendimiento.registrarCuadro(dtReal, ahoraMs)) {

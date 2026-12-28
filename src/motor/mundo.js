@@ -20,6 +20,23 @@ import {
   puntoMasCercanoEnSegmento,
 } from './proyeccion.js';
 
+/** Celdas justo fuera del radio visible en la dirección de avance. */
+export function celdasPorDelante(cx, cz, ux, uz, radio) {
+  const ox = Math.round(ux * 1.4), oz = Math.round(uz * 1.4);
+  const lista = [];
+  for (let dx = -radio; dx <= radio; dx++) {
+    for (let dz = -radio; dz <= radio; dz++) {
+      const tx = dx + ox, tz = dz + oz;
+      if (Math.abs(tx) <= radio && Math.abs(tz) <= radio) continue;
+      const frente = tx * ux + tz * uz;
+      const lateral = Math.abs(-tx * uz + tz * ux);
+      if (frente <= 0 || lateral > radio) continue;
+      lista.push({ cx: cx + tx, cz: cz + tz, lateral });
+    }
+  }
+  return lista.sort((a, b) => a.lateral - b.lateral).slice(0, 2 * radio + 1);
+}
+
 export class Mundo3D {
   constructor(escena, texturas, calidad) {
     this.escena = escena;
@@ -61,6 +78,9 @@ export class Mundo3D {
     this.enCarga = 0;
     this.cola = [];
     this.maxConcurrentes = 6;
+    this.modoCarga = false;
+    this._precarga = { x: null, z: null, t: 0 };
+    this.fallidas = new Set();
     this.onEstadoCarga = null;
     this.onPrimeraCelda = null;
     this._notificoPrimera = false;
@@ -314,7 +334,7 @@ export class Mundo3D {
     this.limpiar();
     this.manifest = manifest;
     this.proyeccion = crearProyeccion(manifest);
-    this.cacheCeldas = new CacheCeldas(manifest.id, './datos', limiteCacheCeldas(this.calidad));
+    this.cacheCeldas = new CacheCeldas(manifest.id, './datos', limiteCacheCeldas(this.calidad), manifest.generado || '');
     this.abortador = new AbortController();
     this._notificoPrimera = false;
     this.versionCeldas++;
@@ -391,7 +411,69 @@ export class Mundo3D {
     }
   }
 
-  actualizarCentro(x, z, forzar = false) {
+  /** Durante la pantalla de carga se construye con un presupuesto mayor. */
+  establecerModoCarga(activo) {
+    this.modoCarga = Boolean(activo);
+    if (activo) this.fallidas.clear();
+    this.maxConcurrentes = activo ? 10 : 6;
+  }
+
+  /** Celdas del mapa dentro de un radio alrededor de un punto. */
+  celdasEnRadio(x, z, radio = this.calidad.radio) {
+    const { cx, cz } = this.proyeccion.celdaDe(x, z);
+    const lim = this.manifest.limites;
+    const lista = [];
+    for (let dx = -radio; dx <= radio; dx++) {
+      for (let dz = -radio; dz <= radio; dz++) {
+        const tx = cx + dx, tz = cz + dz;
+        if (tx < lim.minCx || tx > lim.maxCx || tz < lim.minCz || tz > lim.maxCz) continue;
+        lista.push({ cx: tx, cz: tz, clave: `${tx}_${tz}` });
+      }
+    }
+    return lista;
+  }
+
+  /**
+   * Espera a que las celdas pedidas estén construidas o hayan fallado.
+   * Nunca espera más de `limiteMs`.
+   */
+  async esperarCeldas(celdas, alAvanzar = null, limiteMs = 30000, signal = null) {
+    const inicio = performance.now();
+    for (;;) {
+      if (signal?.aborted) return;
+      let listas = 0;
+      for (const c of celdas) {
+        if (this.celdas.has(c.clave) || (!this.pendientes.has(c.clave) && !this.cola.some((q) => q.clave === c.clave))) listas++;
+      }
+      alAvanzar?.(celdas.length ? listas / celdas.length : 1, listas, celdas.length);
+      if (listas === celdas.length || performance.now() - inicio > limiteMs) return;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+  }
+
+  /** Adelanta la descarga de las celdas que vienen en la dirección de avance. */
+  precargarEnDireccion(x, z, ahora = performance.now()) {
+    const p = this._precarga;
+    if (!this.cacheCeldas || !this.abortador || this.modoCarga) return 0;
+    if (p.x === null) { p.x = x; p.z = z; p.t = ahora; return 0; }
+    if (ahora - p.t < 1000) return 0;
+    const dx = x - p.x, dz = z - p.z;
+    const dist = Math.hypot(dx, dz);
+    p.x = x; p.z = z; p.t = ahora;
+    if (dist < 3 || this.enCarga > 0 || this.cola.length > 0) return 0;
+    const ux = dx / dist, uz = dz / dist;
+    const { cx, cz } = this.proyeccion.celdaDe(x, z);
+    const radio = this.calidad.radio;
+    const lim = this.manifest.limites;
+    let n = 0;
+    for (const c of celdasPorDelante(cx, cz, ux, uz, radio)) {
+      if (c.cx < lim.minCx || c.cx > lim.maxCx || c.cz < lim.minCz || c.cz > lim.maxCz) continue;
+      if (this.cacheCeldas.precargar(c.cx, c.cz, this.abortador.signal)) n++;
+    }
+    return n;
+  }
+
+  actualizarCentro(x, z, forzar = false, radioCarga = this.calidad.radio) {
     if (!this.manifest || !this.proyeccion) return;
     const { cx, cz } = this.proyeccion.celdaDe(x, z);
     if (!forzar && cx === this.ultimoCentroCx && cz === this.ultimoCentroCz) {
@@ -428,8 +510,9 @@ export class Mundo3D {
 
     // Planificar carga ordenada por distancia al foco
     const solicitadas = [];
-    for (let dx = -radio; dx <= radio; dx++) {
-      for (let dz = -radio; dz <= radio; dz++) {
+    const radioPedido = Math.min(radio, radioCarga);
+    for (let dx = -radioPedido; dx <= radioPedido; dx++) {
+      for (let dz = -radioPedido; dz <= radioPedido; dz++) {
         const tx = cx + dx;
         const tz = cz + dz;
         if (tx < lim.minCx || tx > lim.maxCx || tz < lim.minCz || tz > lim.maxCz) {
@@ -437,6 +520,7 @@ export class Mundo3D {
         }
         const clave = `${tx}_${tz}`;
         if (this.celdas.has(clave) || this.pendientes.has(clave)) continue;
+        if (this.modoCarga && this.fallidas.has(clave)) continue;
         solicitadas.push({ cx: tx, cz: tz, clave, d2: dx * dx + dz * dz });
       }
     }
@@ -462,6 +546,7 @@ export class Mundo3D {
           // Una respuesta de un municipio anterior no debe tocar el estado actual
           if (signal.aborted) return;
           if (!datos) {
+            this.fallidas.add(item.clave);
             this._terminarCarga(item);
             return;
           }
@@ -471,6 +556,7 @@ export class Mundo3D {
         .catch((err) => {
           if (signal.aborted) return;
           console.warn(`No se pudo cargar la celda ${item.clave}:`, err);
+          this.fallidas.add(item.clave);
           this._terminarCarga(item);
         });
     }
@@ -486,16 +572,26 @@ export class Mundo3D {
   _programarConstruccion() {
     if (this._construccionProgramada) return;
     this._construccionProgramada = true;
-    setTimeout(() => {
+    let hecho = false;
+    const turno = () => {
+      if (hecho) return;
+      hecho = true;
       this._construccionProgramada = false;
       this._construirPendientes();
-    }, 0);
+    };
+    if (this.modoCarga && typeof requestAnimationFrame === 'function') {
+      // Cede un cuadro a la animación de carga entre tandas.
+      requestAnimationFrame(() => setTimeout(turno, 0));
+      setTimeout(turno, 120);
+    } else {
+      setTimeout(turno, 0);
+    }
   }
 
   /** Construye celdas con un presupuesto de tiempo por turno para no congelar la interfaz. */
   _construirPendientes() {
     const inicio = performance.now();
-    const presupuesto = this.celdas.size < 9 ? 24 : 8;
+    const presupuesto = this.modoCarga ? 40 : this.celdas.size < 9 ? 24 : 8;
     this._colaConstruccion.sort((p, q) => p.item.d2 - q.item.d2);
     while (this._colaConstruccion.length > 0) {
       const { item, datos, signal } = this._colaConstruccion.shift();
@@ -1056,6 +1152,9 @@ export class Mundo3D {
     this._colaConstruccion = [];
     this.pendientes.clear();
     this.enCarga = 0;
+    this._precarga = { x: null, z: null, t: 0 };
+    this.fallidas.clear();
+    this._fachadasPendientes = false;
     this._ultimaCelda = null;
     this.ultimoCentroCx = null;
     this.ultimoCentroCz = null;

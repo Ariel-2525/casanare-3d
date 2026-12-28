@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
 import { frenteVehiculo } from './conduccion.js';
-import { FLOTA_POR_TIPO, FlotaInstanciada } from './flota.js';
+import { FLOTA_POR_TIPO, FLOTA_PRINCIPAL, FlotaInstanciada } from './flota.js';
 import { construirSegmentosViales } from './redVial.js';
 
 // Paletas automotrices tropicales y urbanas inspiradas en GTA VI / Casanare
@@ -779,7 +779,28 @@ export class SistemaTrafico {
   _cargarFlotaGLB() {
     // Tráfico y estacionados comparten un lote instanciado por arquetipo y nivel de detalle.
     this.flota = new FlotaInstanciada(this.grupo, this.calidad, this.envMap || null, this.capacidadMax + 56);
-    this.flota.precargar(['sedan', 'pickup', 'coupe', 'moto', 'furgon', 'buseta', 'suv']);
+    this.promesaBase = this.flota.precargar(FLOTA_PRINCIPAL);
+  }
+
+  /** Arquetipos poco frecuentes para descargar en segundo plano. */
+  tareasFondo() {
+    return FLOTA_POR_TIPO.filter((k) => !FLOTA_PRINCIPAL.includes(k)).map((k) => () => this.flota.precargar([k]));
+  }
+
+  /** Llena la calle alrededor del punto de aparición antes de mostrar el mapa. */
+  poblarInicial(focoX, focoZ, cantidad) {
+    if (!this.mundo.manifest || this.mundo.celdas.size === 0) return 0;
+    this._reconstruirRed(focoX, focoZ);
+    this._cooldownRed = 1.0;
+    const meta = Math.min(cantidad, this.objetivoActivos);
+    let fallos = 0;
+    while (this.vehiculos.length < meta && fallos < 8) {
+      const v = this._crearVehiculoEnRed(focoX, focoZ, true);
+      if (v) this.vehiculos.push(v);
+      else fallos++;
+    }
+    this.actualizar(0.016, focoX, focoZ, null);
+    return this.vehiculos.length;
   }
 
   _rand() {
@@ -989,6 +1010,17 @@ export class SistemaTrafico {
         tipo = 7 + this._turnoCarga;
         paleta = COLORES_CARGA;
         radio = 2.6;
+      }
+
+      if (!this.flota.estaLista(FLOTA_POR_TIPO[tipo])) {
+        // Mientras el arquetipo llega en segundo plano se usa uno ya preparado.
+        if (tipo === 5 && this.flota.estaLista('buseta')) {
+          tipo = 6; radio = 2.35;
+        } else if (tipo >= 7 && tipo <= 11) {
+          tipo = 4; paleta = COLORES_FURGON; radio = 2.05;
+        } else if (tipo === 12) {
+          tipo = 1;
+        }
       }
 
       const color = paleta[Math.floor(this._rand() * paleta.length)];

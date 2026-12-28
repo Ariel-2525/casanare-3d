@@ -5,16 +5,18 @@
  *    Network-First y los recursos con hash Cache-First.
  * 2. Índice, manifiestos y minimapas: Network-First con caché permanente.
  * 3. Modelos 3D: Cache-First.
- * 4. Celdas cartográficas: Network-First con caché acotada.
+ * 4. Celdas cartográficas: Cache-First en una caché versionada por el contenido de los datos.
  */
 
 const VERSION = 'casanare-3d-dev';
 const RECURSOS = [];
+const VERSION_DATOS = 'dev';
+const VERSION_MODELOS = 'dev';
 const CACHE_SHELL = `${VERSION}-shell`;
 const CACHE_DATOS = `${VERSION}-datos`;
-const CACHE_MODELOS = `${VERSION}-modelos`;
-const CACHE_CELDAS = `${VERSION}-celdas`;
-const MAX_CELDAS_CACHE = 160;
+const CACHE_MODELOS = `casanare-3d-modelos-${VERSION_MODELOS}`;
+const CACHE_CELDAS = `casanare-3d-celdas-${VERSION_DATOS}`;
+const MAX_CELDAS_CACHE = 240;
 
 const SHELL_URLS = ['./', './index.html', './favicon.svg', './manifest.webmanifest', './icono-192.png', ...RECURSOS];
 const MODELOS_BASE = ['./modelos/llanero.glb', './modelos/auto_deportivo.glb'];
@@ -79,13 +81,18 @@ async function primeroRed(event, nombre, limite = 0) {
   }
 }
 
-async function primeroCache(event, nombre) {
+async function primeroCache(event, nombre, limite = 0) {
   const cache = await caches.open(nombre);
   // Algunos servidores envían `Vary: Origin`; los recursos estáticos son los mismos para todos.
   const enCache = await cache.match(event.request, { ignoreVary: true });
   if (enCache) return enCache;
   const resp = await fetch(event.request);
-  if (resp.ok) event.waitUntil(cache.put(event.request, resp.clone()).catch(() => {}));
+  if (resp.ok) {
+    const copia = resp.clone();
+    event.waitUntil(
+      cache.put(event.request, copia).then(() => (limite ? recortarCache(cache, limite) : null)).catch(() => {})
+    );
+  }
   return resp;
 }
 
@@ -103,7 +110,10 @@ self.addEventListener('fetch', (event) => {
   } else if (ruta.includes('/modelos/')) {
     event.respondWith(primeroCache(event, CACHE_MODELOS));
   } else if (ruta.includes('/celdas/')) {
-    event.respondWith(primeroRed(event, CACHE_CELDAS, MAX_CELDAS_CACHE));
+    // Sin versión de datos (desarrollo) se consulta la red para no servir celdas viejas.
+    event.respondWith(VERSION_DATOS === 'dev'
+      ? primeroRed(event, CACHE_CELDAS, MAX_CELDAS_CACHE)
+      : primeroCache(event, CACHE_CELDAS, MAX_CELDAS_CACHE));
   } else if (ruta.includes('/datos/')) {
     event.respondWith(primeroRed(event, CACHE_DATOS));
   } else if (ruta.includes('/recursos/')) {

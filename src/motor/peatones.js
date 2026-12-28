@@ -5,7 +5,6 @@ import { construirSegmentosViales, orientarSegmentos } from './redVial.js';
 import {
   cargarPlantillaModelo,
   instanciarModeloAnimado,
-  precargarModelos,
 } from './modelos3d.js';
 
 const MODELOS_PEATON = [
@@ -19,6 +18,8 @@ const MODELOS_PEATON = [
   'mujer_elegante',
   'mujer_urbana',
 ];
+
+export const PEATONES_PRINCIPALES = ['hombre_casual', 'mujer_casual', 'hombre_urbano', 'mujer_urbana', 'hombre_verano'];
 
 const COLORES_CAMISA_URBANA = [
   0xf5f2ea, // blanco lino
@@ -209,17 +210,36 @@ export class SistemaPeatones {
     this._semilla = 4242;
     this._cuadro = 0;
 
-    // Precarga asíncrona de los 7 modelos 3D esqueléticos reales (CC0 Quaternius)
-    precargarModelos(MODELOS_PEATON).then(() => {
-      for (const k of MODELOS_PEATON) {
-        cargarPlantillaModelo(k)
-          .then((pl) => {
-            this.plantillas.set(k, pl);
-            this._listo = true;
-          })
-          .catch(() => {});
-      }
-    });
+    this.promesaBase = Promise.all(PEATONES_PRINCIPALES.map((k) => this._cargarModelo(k)));
+  }
+
+  _cargarModelo(k) {
+    return cargarPlantillaModelo(k)
+      .then((pl) => {
+        this.plantillas.set(k, pl);
+        this._listo = true;
+      })
+      .catch(() => {});
+  }
+
+  /** Modelos de peatón menos usados, para cargarlos en segundo plano. */
+  modelosSecundarios() {
+    return MODELOS_PEATON.filter((k) => !this.plantillas.has(k)).map((k) => () => this._cargarModelo(k));
+  }
+
+  /** Coloca un grupo inicial de peatones alrededor del punto de aparición. */
+  poblarInicial(focoX, focoZ, cantidad) {
+    if (!this._listo || this.mundo.celdas.size === 0) return 0;
+    this._reconstruirRutas(focoX, focoZ);
+    this._cooldownRed = 1.2;
+    const meta = Math.min(cantidad, this.objetivoActivos);
+    let fallos = 0;
+    while (this.peatones.length < meta && fallos < 6) {
+      const p = this._crearPeaton(focoX, focoZ, true);
+      if (p) this.peatones.push(p);
+      else fallos++;
+    }
+    return this.peatones.length;
   }
 
   _calcularObjetivo(calidad) {

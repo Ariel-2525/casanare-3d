@@ -50,7 +50,7 @@ function crearLlanero(texSombra, opciones = {}) {
   let estadoAnim = null;
   let inclinacionSuave = 0;
 
-  cargarPlantillaModelo('llanero')
+  const promesaAvatar = cargarPlantillaModelo('llanero')
     .then((plantilla) => {
       if (eliminado) return;
       instancia3d = instanciarModeloAnimado(plantilla, {
@@ -97,6 +97,7 @@ function crearLlanero(texSombra, opciones = {}) {
 
   return {
     grupo,
+    listo: promesaAvatar,
     establecerEntorno(envMap) {
       envMapActual = envMap;
       if (instancia3d) instancia3d.establecerEntorno(envMap);
@@ -874,6 +875,7 @@ export function crearGestorPersonajes(texturas) {
   return {
     raiz,
     autoGrupo,
+    avatarListo: modelos.a_pie.listo,
     seleccionar(vehiculo, opciones = {}) {
       const { animarPop = true, mantenerAutoVisible = false } = opciones;
       const nuevo = modelos[vehiculo] ? vehiculo : 'a_pie';

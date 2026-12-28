@@ -15,6 +15,7 @@ export class ControladorEntrada {
     this.onAlternarModo = opciones.onAlternarModo;
     this.onEscape = opciones.onEscape;
 
+    this.habilitado = true;
     this.teclas = new Set();
     this.joyX = 0; // -1 izquierda, +1 derecha
     this.joyY = 0; // -1 arriba (adelante), +1 abajo (atrás)
@@ -274,7 +275,13 @@ export class ControladorEntrada {
     }
   }
 
+  establecerHabilitado(activo) {
+    this.habilitado = Boolean(activo);
+    this._manejarBlur();
+  }
+
   _manejarKeyDown(e) {
+    if (!this.habilitado) return;
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
       return;
     }
@@ -323,6 +330,7 @@ export class ControladorEntrada {
   }
 
   _manejarWheel(e) {
+    if (!this.habilitado) return;
     if (e.target !== this._canvasActual) return;
     if (this.obtenerModo() !== 'explorador') return;
     if (this.estaModalAbierto && this.estaModalAbierto()) return;
@@ -354,6 +362,7 @@ export class ControladorEntrada {
   }
 
   _manejarDblClick(e) {
+    if (!this.habilitado) return;
     if (e.target !== this._canvasActual) return;
     if (this.obtenerModo() !== 'aereo') return;
     const ahora = performance.now();
@@ -370,6 +379,7 @@ export class ControladorEntrada {
   }
 
   _manejarPointerDown(e) {
+    if (!this.habilitado) return;
     if (e.target !== this._canvasActual) return;
     if (this.estaModalAbierto && this.estaModalAbierto()) return;
 

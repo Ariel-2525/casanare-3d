@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { aplicarShaderPersonaje } from './efectos.js';
+import { cargarGLBConReintento } from './carga.js';
 
 /**
  * Catálogo de modelos 3D GLB reales con esqueleto (SkinnedMesh, licencia CC0 Quaternius).
@@ -258,8 +259,7 @@ export function cargarPlantillaModelo(clave) {
   if (!info) return Promise.reject(new Error(`Modelo desconocido: ${clave}`));
 
   const prom = new Promise((resolve, reject) => {
-    _loader.load(
-      info.archivo,
+    cargarGLBConReintento(_loader, info.archivo).then(
       (gltf) => {
         const escena = gltf.scene;
         escena.traverse((o) => {
@@ -288,12 +288,14 @@ export function cargarPlantillaModelo(clave) {
         _promesas.delete(clave);
         resolve(plantilla);
       },
-      undefined,
       (err) => {
         _promesas.delete(clave);
         reject(err);
       }
-    );
+    ).catch((err) => {
+      _promesas.delete(clave);
+      reject(err);
+    });
   });
 
   _promesas.set(clave, prom);
@@ -905,8 +907,7 @@ export function cargarVehiculoGLB(clave) {
   const prom = _meshoptListo.then(
     () =>
       new Promise((resolve, reject) => {
-        _loader.load(
-          info.archivo,
+        cargarGLBConReintento(_loader, info.archivo).then(
           (gltf) => {
             const escena = gltf.scene;
             escena.rotation.set(0, info.rotY || 0, 0);
@@ -935,12 +936,14 @@ export function cargarVehiculoGLB(clave) {
             _promesasVehiculos.delete(clave);
             resolve(plantilla);
           },
-          undefined,
           (err) => {
             _promesasVehiculos.delete(clave);
             reject(err);
           }
-        );
+        ).catch((err) => {
+          _promesasVehiculos.delete(clave);
+          reject(err);
+        });
       })
   );
 
@@ -1315,8 +1318,7 @@ export function cargarGeometriaTraficoGLB(clave) {
   const prom = _meshoptListo.then(
     () =>
       new Promise((resolve, reject) => {
-        _loader.load(
-          info.archivo,
+        cargarGLBConReintento(_loader, info.archivo).then(
           (gltf) => {
             const escena = gltf.scene;
             escena.rotation.set(0, info.rotY || 0, 0);

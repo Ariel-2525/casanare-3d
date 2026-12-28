@@ -23,6 +23,67 @@ async function decodificarJsonPosibleGzip(respuesta) {
   return JSON.parse(texto);
 }
 
+export const LIMITE_CARGA_MS = 12000;
+
+function errorAbortado() {
+  const e = new Error('Carga cancelada');
+  e.name = 'AbortError';
+  return e;
+}
+
+/**
+ * Ejecuta una carga con límite de tiempo y un único reintento.
+ * `tarea(signal)` recibe una señal que se cancela al vencer el plazo.
+ */
+export async function conReintento(tarea, { limiteMs = LIMITE_CARGA_MS, signal = null, reintentos = 1 } = {}) {
+  let ultimo;
+  for (let intento = 0; intento <= reintentos; intento++) {
+    if (signal?.aborted) throw errorAbortado();
+    const ctrl = new AbortController();
+    let timer;
+    let alAbortar;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(() => tarea(ctrl.signal, intento)),
+        new Promise((_, rej) => {
+          timer = setTimeout(() => {
+            ctrl.abort();
+            rej(new Error('Tiempo de carga agotado'));
+          }, limiteMs);
+          if (signal) {
+            alAbortar = () => { ctrl.abort(); rej(errorAbortado()); };
+            signal.addEventListener('abort', alAbortar, { once: true });
+          }
+        }),
+      ]);
+    } catch (err) {
+      if (signal?.aborted) throw errorAbortado();
+      ultimo = err;
+    } finally {
+      clearTimeout(timer);
+      if (alAbortar) signal.removeEventListener('abort', alAbortar);
+    }
+  }
+  throw ultimo;
+}
+
+/** Espera una promesa como máximo `ms`; devuelve `respaldo` si falla o se demora. */
+export function conLimite(promesa, ms, respaldo = null) {
+  let timer;
+  return Promise.race([
+    Promise.resolve(promesa).catch(() => respaldo),
+    new Promise((res) => { timer = setTimeout(() => res(respaldo), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** Carga un GLB con límite de tiempo y un reintento. */
+export function cargarGLBConReintento(loader, url, limiteMs = 15000) {
+  return conReintento((signal) => new Promise((res, rej) => {
+    signal.addEventListener('abort', () => rej(errorAbortado()), { once: true });
+    loader.load(url, res, undefined, rej);
+  }), { limiteMs });
+}
+
 export async function cargarJson(url, signal) {
   const resp = await fetch(url, { signal });
   if (!resp.ok) {
@@ -53,8 +114,9 @@ export async function cargarMinimapa(ciudadId, baseDatos = './datos', signal) {
 }
 
 export class CacheCeldas {
-  constructor(ciudadId, baseDatos = './datos', limite = 220) {
+  constructor(ciudadId, baseDatos = './datos', limite = 220, version = '') {
     this.ciudadId = ciudadId;
+    this.version = version ? `?v=${encodeURIComponent(version)}` : '';
     this.baseDatos = baseDatos;
     this.limite = limite;
     this.cache = new Map();
@@ -76,8 +138,8 @@ export class CacheCeldas {
     if (this.enVuelo.has(k)) {
       return this.enVuelo.get(k);
     }
-    const url = `${this.baseDatos}/${this.ciudadId}/celdas/${k}.json.gz`;
-    const promesa = cargarJsonComprimido(url, signal)
+    const url = `${this.baseDatos}/${this.ciudadId}/celdas/${k}.json.gz${this.version}`;
+    const promesa = conReintento((s) => cargarJsonComprimido(url, s), { limiteMs: this.limiteMs || LIMITE_CARGA_MS, signal })
       .then((datos) => {
         this.enVuelo.delete(k);
         if (datos) {
@@ -97,6 +159,14 @@ export class CacheCeldas {
 
     this.enVuelo.set(k, promesa);
     return promesa;
+  }
+
+  /** Descarga una celda por adelantado sin construirla. */
+  precargar(cx, cz, signal) {
+    const k = this.clave(cx, cz);
+    if (this.cache.has(k) || this.enVuelo.has(k)) return false;
+    this.obtener(cx, cz, signal).catch(() => {});
+    return true;
   }
 
   limpiar() {

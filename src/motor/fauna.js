@@ -6,7 +6,6 @@ import { fusionarJerarquia } from './fusion.js';
 import {
   cargarPlantillaModelo,
   instanciarModeloAnimado,
-  precargarModelos,
 } from './modelos3d.js';
 
 const MODELOS_FAUNA_GLB = ['perro_shiba', 'perro_husky', 'zorro', 'caballo'];
@@ -228,14 +227,16 @@ export class SistemaFauna {
     this._tiempo = 0;
     this._cuadro = 0;
 
-    // Precarga asíncrona de los 4 modelos 3D animados reales (CC0 Quaternius)
-    precargarModelos(MODELOS_FAUNA_GLB).then(() => {
-      for (const k of MODELOS_FAUNA_GLB) {
-        cargarPlantillaModelo(k)
-          .then((pl) => this.plantillas.set(k, pl))
-          .catch(() => {});
-      }
-    });
+    this._habilitada = false;
+  }
+
+  /** La fauna se descarga en segundo plano después de entrar al mapa. */
+  tareasFondo() {
+    return MODELOS_FAUNA_GLB.map((k) => () => cargarPlantillaModelo(k).then((pl) => this.plantillas.set(k, pl)).catch(() => {}));
+  }
+
+  habilitar() {
+    this._habilitada = true;
   }
 
   _calcularObjetivo(calidad) {
@@ -541,7 +542,7 @@ export class SistemaFauna {
   }
 
   actualizar(dt, focoX, focoZ, jugador = null, camaraY = 10) {
-    if (!this.mundo.manifest || this.mundo.celdas.size === 0) return;
+    if (!this._habilitada || !this.mundo.manifest || this.mundo.celdas.size === 0) return;
 
     if (camaraY > 360) {
       this.grupo.visible = false;

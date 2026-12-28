@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ANCHO_VIA_3D } from './mallas.js';
-import { cargarPlantillaModelo, instanciarModeloAnimado, precargarModelos } from './modelos3d.js';
+import { cargarPlantillaModelo, instanciarModeloAnimado } from './modelos3d.js';
 import { construirSegmentosViales } from './redVial.js';
 
 const MODELOS = ['hombre_casual', 'hombre_verano', 'mujer_casual', 'hombre_urbano'];
@@ -47,10 +47,11 @@ export class SistemaCiclistas {
     this._listo = false;
     this._semilla = 77123;
     this._version = -1;
-    precargarModelos(MODELOS).then(() => {
-      Promise.all(MODELOS.map((k) => cargarPlantillaModelo(k).then((pl) => this.plantillas.set(k, pl)).catch(() => null))).then(() => {
-        this._listo = this.plantillas.size > 0;
-      });
+  }
+
+  cargarModelos() {
+    return Promise.all(MODELOS.map((k) => cargarPlantillaModelo(k).then((pl) => this.plantillas.set(k, pl)).catch(() => null))).then(() => {
+      this._listo = this.plantillas.size > 0;
     });
   }
 

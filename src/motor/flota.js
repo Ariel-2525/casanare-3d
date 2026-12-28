@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { resolverCalidad } from './calidad.js';
+import { cargarGLBConReintento } from './carga.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 /**
@@ -34,6 +35,9 @@ export const FLOTA_POR_TIPO = [
   'sedan', 'pickup', 'coupe', 'moto', 'furgon', 'bus', 'buseta',
   'camion', 'caja', 'cisterna', 'plataformaBaja', 'plataformaAlta', 'pickupCarga', 'suv',
 ];
+
+/** Arquetipos que se preparan antes de entrar al mapa. El resto llega en segundo plano. */
+export const FLOTA_PRINCIPAL = ['sedan', 'pickup', 'coupe', 'moto', 'piloto', 'furgon', 'buseta', 'suv'];
 
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
@@ -74,11 +78,9 @@ export function cargarNivelFlota(clave, nivel = 'cerca') {
   if (!info) return Promise.reject(new Error(`Flota desconocida: ${clave}`));
   const url = info[nivel] || info.cerca;
   if (cache.has(url)) return cache.get(url);
-  const promesa = new Promise((resolve, reject) => {
-    loader.load(url, (gltf) => resolve(leerGeometriaFlota(gltf)), undefined, (err) => {
-      cache.delete(url);
-      reject(err);
-    });
+  const promesa = cargarGLBConReintento(loader, url).then(leerGeometriaFlota).catch((err) => {
+    cache.delete(url);
+    throw err;
   });
   cache.set(url, promesa);
   return promesa;
@@ -220,13 +222,20 @@ export class FlotaInstanciada {
     if (l) return l;
     l = { clave, cerca: null, lejos: null, nCerca: 0, nLejos: 0, error: false };
     this.lotes.set(clave, l);
-    cargarNivelFlota(clave, 'lejos').then((g) => { if (this._vivo) l.lejos = this._malla(g, false); }).catch(() => { l.error = true; });
-    cargarNivelFlota(clave, 'cerca').then((g) => { if (this._vivo) l.cerca = this._malla(g, true); }).catch(() => { l.error = true; });
+    l.promesa = Promise.all([
+      cargarNivelFlota(clave, 'lejos').then((g) => { if (this._vivo) l.lejos = this._malla(g, false); }).catch(() => { l.error = true; }),
+      cargarNivelFlota(clave, 'cerca').then((g) => { if (this._vivo) l.cerca = this._malla(g, true); }).catch(() => { l.error = true; }),
+    ]);
     return l;
   }
 
   precargar(claves) {
-    for (const c of claves) this.lote(c);
+    return Promise.all(claves.map((c) => this.lote(c).promesa));
+  }
+
+  estaLista(clave) {
+    const l = this.lotes.get(clave);
+    return Boolean(l && (l.cerca || l.lejos));
   }
 
   iniciar() {
