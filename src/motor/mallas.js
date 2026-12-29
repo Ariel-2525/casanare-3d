@@ -18,6 +18,7 @@ import {
 import { crearSpriteEtiqueta, liberarSpriteEtiqueta } from './texturas.js';
 import { IndiceSuperficie } from './superficie.js';
 import { azarEn, crearGeometriasMoriche, elegirMoriches } from './naturaleza.js';
+import { crearMaterialMalla, edificioRetirado, esCeldaZonaCancha, obtenerZonaCancha } from './zonaCancha.js';
 import { anilloEnZona, enZonaIntercambiador, esCeldaIntercambiador, esViaElevada, obtenerIntercambiador } from './intercambiador.js';
 import { obtenerSkatepark, crearMaterialSkatepark, crearMaterialGrafiti, prepararGrafiti, dentroDeSkatepark, esCeldaSkatepark } from './skatepark.js';
 
@@ -65,6 +66,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
 
   const mats = {
     skatepark: crearMaterialSkatepark(calidad),
+    mallaCancha: crearMaterialMalla(calidad),
     grafiti: crearMaterialGrafiti(calidad),
     terreno: conRelieve
       ? mkStd({
@@ -4572,8 +4574,29 @@ export function construirCelda3D(
     }
   }
 
+  let zonaCancha = null;
+  if (esCeldaZonaCancha(manifest, datos) && materiales.mallaCancha) {
+    const zona = obtenerZonaCancha(capaEn);
+    const x0c = datos.cx * celdaM, z0c = datos.cz * celdaM;
+    const propia = (q) => q.x >= x0c && q.x < x0c + celdaM && q.z >= z0c && q.z < z0c + celdaM;
+    const choques = zona.choques.filter(propia);
+    zonaCancha = { choques, mallas: [] };
+    if (datos.cx === 3 && datos.cz === -6) {
+      for (const [geo, mat] of [[zona.postes, materiales.skatepark], [zona.gradas, materiales.skatepark], [zona.malla, materiales.mallaCancha]]) {
+        if (!geo) continue;
+        const malla = new THREE.Mesh(geo.clone(), mat);
+        malla.name = 'zonaCancha';
+        malla.receiveShadow = Boolean(calidad.sombras);
+        malla.castShadow = Boolean(calidad.sombras) && !calidad.esMovil && !calidad.altoMovil;
+        malla.renderOrder = mat.userData.orden ?? 0;
+        capas.push(malla);
+        zonaCancha.mallas.push(malla);
+      }
+    }
+  }
+
   // Preprocesar huellas de edificios de la celda para detectar muros medianeros colindantes
-  const crudosEdif = datos.e || [];
+  const crudosEdif = (datos.e || []).filter((e) => !(esCeldaZonaCancha(manifest, datos) && e[1] && edificioRetirado(e[1])));
   const preEdifs = [];
   for (let i = 0; i < crudosEdif.length; i++) {
     const [altCruda, anilloCrudo, meta] = crudosEdif[i];
@@ -6060,6 +6083,18 @@ export function construirCelda3D(
       }
     }
 
+    if (esCeldaZonaCancha(manifest, datos)) {
+      // La cancha sintética queda libre de árboles y palmas.
+      for (const lista of [posArboles, posPalmas]) {
+        let n = 0;
+        for (const p of lista) {
+          if (p.x > 978 && p.x < 1012 && p.z > -1454 && p.z < -1407) continue;
+          lista[n++] = p;
+        }
+        lista.length = n;
+      }
+    }
+
     if (skatepark || intercambiador) {
       const ocupado = skatepark
         ? (px, pz) => dentroDeSkatepark(px, pz, 3) || skatepark.puestos.some((q) => Math.hypot(q.x - px, q.z - pz) < 4)
@@ -6258,6 +6293,7 @@ export function construirCelda3D(
     moriches: morichesCelda,
     skatepark,
     intercambiador,
+    zonaCancha,
     etiquetas,
     exclusionesCancha: exclusionesConcha,
   };

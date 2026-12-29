@@ -268,6 +268,13 @@ export class Colisiones {
       f.y1 = q.y1;
       poner(q.r !== undefined ? fijarCirculo(f, q.x, q.y, q.z, q.r) : fijarCaja(f, q.x, q.y, q.z, q.hx, q.hz, q.yaw));
     }
+    for (const q of celda.zonaCancha?.choques || []) {
+      const f = nuevaForma();
+      f.clave = q.clave;
+      f.y0 = q.y0;
+      f.y1 = q.y1;
+      poner(q.r !== undefined ? fijarCirculo(f, q.x, q.y, q.z, q.r) : fijarCaja(f, q.x, q.y, q.z, q.hx, q.hz, q.yaw));
+    }
     const tabla = this._formasMobiliario();
     if (tabla) {
       for (const grupo of [celda.instancias, celda.instanciasDetalle, celda.instanciasArboles]) {
