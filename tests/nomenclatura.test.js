@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import {
+  completarNombreOsm,
+  detectarCrucesNomenclatura,
+  esNombreNomenclatura,
+  indexarViasNomenclatura,
+  inventariarNomenclatura,
+} from '../src/motor/nomenclatura.js';
+
+function cargarCiudad(cid) {
+  const dir = new URL(`../public/datos/${cid}/celdas/`, import.meta.url);
+  const celdas = [];
+  for (const nombre of readdirSync(dir)) {
+    if (!nombre.endsWith('.json.gz')) continue;
+    const d = JSON.parse(gunzipSync(readFileSync(new URL(nombre, dir))));
+    celdas.push({ vias: d.v || [] });
+  }
+  const osm = JSON.parse(readFileSync(new URL(`../public/datos/${cid}/nombres-osm.json`, import.meta.url)));
+  return { celdas, osm: (osm.vias || []).map((v) => [v[0], v[1], v[2]]) };
+}
+
+test('solo acepta nombres reales de nomenclatura colombiana', () => {
+  assert.equal(esNombreNomenclatura('Calle 11'), true);
+  assert.equal(esNombreNomenclatura('Carrera 12'), true);
+  assert.equal(esNombreNomenclatura('Avenida Calle 40'), true);
+  assert.equal(esNombreNomenclatura('Diagonal 8'), true);
+  assert.equal(esNombreNomenclatura('Transversal 21'), true);
+  assert.equal(esNombreNomenclatura(''), false);
+  assert.equal(esNombreNomenclatura('sin nombre'), false);
+});
+
+test('completa un tramo vacío con OSM y no inventa nombres', () => {
+  const osm = [['Calle 11', 'residential', [[0, 0], [40, 0]]]];
+  const fill = completarNombreOsm('residencial', [[2, 1], [30, 1.2]], osm);
+  assert.equal(fill.nombre, 'Calle 11');
+  assert.equal(fill.fuente, 'osm');
+  const vacio = completarNombreOsm('residencial', [[200, 200], [240, 200]], osm);
+  assert.equal(vacio.nombre, '');
+});
+
+test('un cruce de Calle 11 y Carrera 11 produce una señal con ambos nombres', () => {
+  const vias = indexarViasNomenclatura([
+    { vias: [['residencial', 'Calle 11', [[0, 10], [40, 10]]], ['residencial', 'Carrera 11', [[20, -10], [20, 30]]]] },
+  ]);
+  const cruces = detectarCrucesNomenclatura(vias);
+  assert.equal(cruces.length, 1);
+  const nombres = cruces[0].vias.map((v) => v.nombre).sort();
+  assert.deepEqual(nombres, ['Calle 11', 'Carrera 11']);
+});
+
+for (const cid of ['tauramena', 'aguazul', 'yopal']) {
+  test(`inventario de nomenclatura en ${cid} usa cartografía y OSM`, () => {
+    const { celdas, osm } = cargarCiudad(cid);
+    const inv = inventariarNomenclatura(celdas, osm);
+    assert.ok(inv.senales.length > 20, `${cid} tiene ${inv.senales.length} señales`);
+    for (const s of inv.senales) {
+      assert.ok(s.nombreA && s.nombreB);
+      assert.notEqual(s.nombreA, s.nombreB);
+      assert.ok(esNombreNomenclatura(s.nombreA) || esNombreNomenclatura(s.nombreB));
+    }
+    console.log(cid, 'senales', inv.senales.length, inv.fuentes);
+  });
+}

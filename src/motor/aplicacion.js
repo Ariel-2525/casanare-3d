@@ -37,6 +37,8 @@ import { SistemaTrafico } from './trafico.js';
 import { FLOTA_POR_TIPO } from './flota.js';
 import { SistemaCiclistas } from './ciclistas.js';
 import { SistemaEstacionados, estiloEstacionado } from './estacionados.js';
+import { SistemaNomenclatura } from './nomenclatura.js';
+import { SistemaSitios } from './sitios.js';
 import { avanzarVehiculo, frenteVehiculo, yawTrasGiro } from './conduccion.js';
 
 const ARRIBA = new THREE.Vector3(0, 1, 0);
@@ -302,6 +304,10 @@ export class AplicacionCasanare {
       this.texturas,
       this.calidad
     );
+    this.nomenclatura = new SistemaNomenclatura(this.escena);
+    this.sitios = new SistemaSitios(this.escena);
+    this.mundo.sitios = this.sitios;
+    this.sitios.configurar(null, this.calidad);
     this.pantallaCarga = new PantallaCarga();
     this.cargando = false;
     this.mundo.onEstadoCarga = (est) => this._actualizarAvisoCarga(est);
@@ -1138,6 +1144,9 @@ export class AplicacionCasanare {
       this.ciudadActual = ciudadId;
       this._reiniciarPoblacion();
       this.mundo.configurarMunicipio(manifest);
+      this.mundo.sitios = this.sitios;
+      this.sitios.configurar(ciudadId, this.calidad);
+      await this.nomenclatura.configurar(ciudadId);
       this.mundo.establecerAmbienteLuz(this.ambiente);
       this.minimapa.cargarDatos(minimapa, manifest.puntos || []);
       this._destinoPendiente = false;
@@ -1181,6 +1190,8 @@ export class AplicacionCasanare {
     this.ciclistas?.reiniciar();
     this.estacionados?.reiniciar();
     this.fauna?.reiniciar();
+    this.sitios?.descargar();
+    this.nomenclatura?.limpiarMallas();
   }
 
   _iniciarCarga(ciudadId, titulo, lema) {
@@ -3005,6 +3016,9 @@ export class AplicacionCasanare {
       if (this.fauna) {
         this.fauna.actualizar(dt, foco.x, foco.z, jugadorSuelo, altCam);
       }
+      this.nomenclatura?.actualizar(this.mundo, foco.x, foco.z);
+      this.sitios?.actualizar(this.mundo, foco.x, foco.z);
+      this.nomenclatura?.establecerNoche(this._nivelNocheActual || 0);
       // Actualizar conductores expulsados corriendo sobre la superficie real
       for (let i = this._npcsExpulsados.length - 1; i >= 0; i--) {
         const npc = this._npcsExpulsados[i];

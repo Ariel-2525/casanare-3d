@@ -1,0 +1,389 @@
+import * as THREE from 'three';
+
+const ANCHO_VIA = {
+  primaria: 10.6,
+  secundaria: 8.8,
+  terciaria: 7.4,
+  residencial: 6.2,
+};
+
+/**
+ * Señales verticales de nomenclatura urbana, al estilo colombiano:
+ * dos palas cruzadas con el nombre real de cada vía del cruce.
+ * Solo se dibujan cerca del jugador; los nombres salen de la cartografía
+ * del juego y, si faltan, de OpenStreetMap.
+ */
+
+export const RADIO_NOMENCLATURA = 168;
+export const TIPOS_VIA_URBANA = new Set(['residencial', 'terciaria', 'secundaria', 'primaria']);
+
+const PREFIJO = /^(calle|carrera|diagonal|transversal|avenida)\b/i;
+
+export function esNombreNomenclatura(nombre) {
+  return Boolean(nombre && PREFIJO.test(String(nombre).trim()));
+}
+
+export function normalizarNombreVia(nombre) {
+  return String(nombre || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function distPuntoSeg(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  if (l2 < 1e-9) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+}
+
+function distPoli(px, pz, pts) {
+  let d = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    d = Math.min(d, distPuntoSeg(px, pz, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]));
+  }
+  return d;
+}
+
+function rumbo(pts) {
+  const a = pts[0], b = pts[pts.length - 1];
+  return Math.atan2(b[1] - a[1], b[0] - a[0]);
+}
+
+function deltaAng(a, b) {
+  let d = Math.abs(a - b) % Math.PI;
+  if (d > Math.PI / 2) d = Math.PI - d;
+  return d;
+}
+
+function cruceSegmentos(a, b, c, d) {
+  const rX = b[0] - a[0], rZ = b[1] - a[1];
+  const sX = d[0] - c[0], sZ = d[1] - c[1];
+  const den = rX * sZ - rZ * sX;
+  if (Math.abs(den) < 1e-8) return null;
+  const t = ((c[0] - a[0]) * sZ - (c[1] - a[1]) * sX) / den;
+  const u = ((c[0] - a[0]) * rZ - (c[1] - a[1]) * rX) / den;
+  if (t < -0.02 || t > 1.02 || u < -0.02 || u > 1.02) return null;
+  return [a[0] + t * rX, a[1] + t * rZ];
+}
+
+function casiCruce(p1, p2, maxD = 7.5) {
+  let mejor = null, mejorD = maxD;
+  for (let i = 0; i < p1.length - 1; i++) {
+    for (let j = 0; j < p2.length - 1; j++) {
+      const hit = cruceSegmentos(p1[i], p1[i + 1], p2[j], p2[j + 1]);
+      if (hit) return hit;
+      const mx = (p1[i][0] + p1[i + 1][0]) * 0.5;
+      const mz = (p1[i][1] + p1[i + 1][1]) * 0.5;
+      const d = distPuntoSeg(mx, mz, p2[j][0], p2[j][1], p2[j + 1][0], p2[j + 1][1]);
+      if (d < mejorD) {
+        mejorD = d;
+        mejor = [mx, mz];
+      }
+    }
+  }
+  return mejor;
+}
+
+/** Completa el nombre de un tramo sin etiqueta usando una vía OSM cercana y alineada. */
+export function completarNombreOsm(tipo, pts, osmVias) {
+  if (!pts || pts.length < 2 || !osmVias?.length) return { nombre: '', fuente: null };
+  const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const mz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  const rumboVia = rumbo(pts);
+  let mejor = null, mejorD = 8;
+  for (const [nombre, highway, opts] of osmVias) {
+    if (!nombre || !opts || opts.length < 2) continue;
+    const d = distPoli(mx, mz, opts);
+    if (d >= mejorD) continue;
+    if (deltaAng(rumboVia, rumbo(opts)) > 0.48) continue;
+    mejorD = d;
+    mejor = nombre;
+  }
+  return mejor ? { nombre: normalizarNombreVia(mejor), fuente: 'osm' } : { nombre: '', fuente: null };
+}
+
+export function indexarViasNomenclatura(celdas, osmVias = []) {
+  const vias = [];
+  const vistos = new Set();
+  for (const celda of celdas) {
+    for (const [tipo, nombreCrudo, pts] of celda.vias || celda.v || []) {
+      if (!TIPOS_VIA_URBANA.has(tipo) || !pts || pts.length < 2) continue;
+      let nombre = normalizarNombreVia(nombreCrudo);
+      let fuente = nombre ? 'cartografia' : null;
+      if (!nombre) {
+        const fill = completarNombreOsm(tipo, pts, osmVias);
+        nombre = fill.nombre;
+        fuente = fill.fuente;
+      }
+      if (!nombre) continue;
+      const clave = `${nombre}|${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}|${pts[pts.length - 1][0].toFixed(1)},${pts[pts.length - 1][1].toFixed(1)}`;
+      if (vistos.has(clave)) continue;
+      vistos.add(clave);
+      vias.push({ tipo, nombre, fuente, pts, ancho: ANCHO_VIA[tipo] || 6.2 });
+    }
+  }
+  return vias;
+}
+
+export function detectarCrucesNomenclatura(vias) {
+  const cruces = [];
+  for (let i = 0; i < vias.length; i++) {
+    for (let j = i + 1; j < vias.length; j++) {
+      const a = vias[i], b = vias[j];
+      if (a.nombre === b.nombre) continue;
+      if (!esNombreNomenclatura(a.nombre) && !esNombreNomenclatura(b.nombre)) continue;
+      const hit = casiCruce(a.pts, b.pts, 4.2);
+      if (!hit) continue;
+      const [x, z] = hit;
+      let existente = cruces.find((c) => Math.hypot(c.x - x, c.z - z) < 14);
+      if (!existente) {
+        existente = { x, z, vias: [] };
+        cruces.push(existente);
+      }
+      for (const v of [a, b]) {
+        if (!existente.vias.some((q) => q.nombre === v.nombre)) existente.vias.push(v);
+      }
+    }
+  }
+  return cruces.filter((c) => c.vias.length >= 2);
+}
+
+function elegirNombres(cruce) {
+  const orden = [...cruce.vias].sort((a, b) => {
+    const na = esNombreNomenclatura(a.nombre) ? 0 : 1;
+    const nb = esNombreNomenclatura(b.nombre) ? 0 : 1;
+    return na - nb || a.nombre.localeCompare(b.nombre, 'es');
+  });
+  return [orden[0], orden[1]];
+}
+
+export function ubicarSenales(cruces) {
+  const senales = [];
+  for (const cruce of cruces) {
+    const [viaA, viaB] = elegirNombres(cruce);
+    const rumboA = rumbo(viaA.pts);
+    const off = Math.max(viaA.ancho, viaB.ancho) * 0.5 + 1.35;
+    const rumboB = rumbo(viaB.pts);
+    const offB = Math.max(viaA.ancho, viaB.ancho) * 0.5 + 1.55;
+    const candidatos = [];
+    for (const sa of [-1, 1]) {
+      for (const sb of [-1, 1]) {
+        candidatos.push([
+          cruce.x + Math.cos(rumboA + Math.PI / 2) * off * sa + Math.cos(rumboB + Math.PI / 2) * offB * 0.35 * sb,
+          cruce.z + Math.sin(rumboA + Math.PI / 2) * off * sa + Math.sin(rumboB + Math.PI / 2) * offB * 0.35 * sb,
+        ]);
+      }
+    }
+    const [sx, sz] = candidatos[0];
+    senales.push({
+      x: sx,
+      z: sz,
+      cruceX: cruce.x,
+      cruceZ: cruce.z,
+      rot: rumboA,
+      nombreA: viaA.nombre,
+      nombreB: viaB.nombre,
+      fuenteA: viaA.fuente,
+      fuenteB: viaB.fuente,
+    });
+  }
+  return senales;
+}
+
+export function inventariarNomenclatura(celdas, osmVias = []) {
+  const vias = indexarViasNomenclatura(celdas, osmVias);
+  const cruces = detectarCrucesNomenclatura(vias);
+  const senales = ubicarSenales(cruces);
+  const fuentes = { cartografia: 0, osm: 0, mixto: 0 };
+  for (const s of senales) {
+    if (s.fuenteA === 'osm' || s.fuenteB === 'osm') {
+      if (s.fuenteA === 'cartografia' || s.fuenteB === 'cartografia') fuentes.mixto++;
+      else fuentes.osm++;
+    } else fuentes.cartografia++;
+  }
+  return { vias: vias.length, cruces: cruces.length, senales, fuentes };
+}
+
+function crearAtlas(nombres) {
+  if (typeof document === 'undefined') return null;
+  const unicos = [...new Set(nombres.filter(Boolean))];
+  const cols = 4;
+  const cw = 256, ch = 48;
+  const rows = Math.max(1, Math.ceil(unicos.length / cols));
+  const canvas = document.createElement('canvas');
+  canvas.width = cols * cw;
+  canvas.height = rows * ch;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#1f6b3a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const mapa = new Map();
+  unicos.forEach((nombre, i) => {
+    const c = i % cols, r = Math.floor(i / cols);
+    const x = c * cw, y = r * ch;
+    ctx.fillStyle = '#1b5e34';
+    ctx.fillRect(x + 1, y + 1, cw - 2, ch - 2);
+    ctx.strokeStyle = '#f4f7f2';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 3, y + 3, cw - 6, ch - 6);
+    ctx.fillStyle = '#f7faf6';
+    let tam = 22;
+    ctx.font = `700 ${tam}px "Arial Narrow", Arial, sans-serif`;
+    const texto = nombre.toUpperCase();
+    while (tam > 11 && ctx.measureText(texto).width > cw - 18) {
+      tam -= 1;
+      ctx.font = `700 ${tam}px "Arial Narrow", Arial, sans-serif`;
+    }
+    ctx.fillText(texto, x + cw / 2, y + ch / 2 + 1);
+    mapa.set(nombre, {
+      u0: x / canvas.width,
+      v0: 1 - (y + ch) / canvas.height,
+      u1: (x + cw) / canvas.width,
+      v1: 1 - y / canvas.height,
+    });
+  });
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return { tex, mapa, canvas };
+}
+
+function pala(ancho, alto, uv) {
+  const g = new THREE.PlaneGeometry(ancho, alto);
+  if (uv) {
+    const u = g.attributes.uv;
+    u.setXY(0, uv.u0, uv.v1);
+    u.setXY(1, uv.u1, uv.v1);
+    u.setXY(2, uv.u0, uv.v0);
+    u.setXY(3, uv.u1, uv.v0);
+  }
+  return g;
+}
+
+export class SistemaNomenclatura {
+  constructor(escena) {
+    this.escena = escena;
+    this.grupo = new THREE.Group();
+    this.grupo.name = 'nomenclatura_urbana';
+    escena.add(this.grupo);
+    this.osm = [];
+    this.ciudad = null;
+    this.activas = 0;
+    this.inventario = null;
+    this._atlas = null;
+    this._matPoste = new THREE.MeshStandardMaterial({ color: 0xb7c0c6, roughness: 0.42, metalness: 0.35 });
+    this._matPala = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.48,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
+      emissive: new THREE.Color(0x1a3d24),
+      emissiveIntensity: 0.22,
+    });
+    this._ultimo = { x: Infinity, z: Infinity, version: -1 };
+    this._noche = 0;
+  }
+
+  async configurar(ciudadId, baseDatos = './datos') {
+    this.limpiarMallas();
+    this.ciudad = ciudadId;
+    this.osm = [];
+    this.inventario = null;
+    try {
+      const resp = await fetch(`${baseDatos}/${ciudadId}/nombres-osm.json`);
+      if (resp.ok) {
+        const datos = await resp.json();
+        this.osm = (datos.vias || []).map((v) => [v[0], v[1], v[2]]);
+      }
+    } catch {
+      this.osm = [];
+    }
+  }
+
+  establecerNoche(nivel) {
+    this._noche = nivel;
+    this._matPala.emissiveIntensity = 0.18 + nivel * 0.55;
+  }
+
+  actualizar(mundo, x, z) {
+    if (!mundo?.celdas) return;
+    const version = mundo.versionCeldas;
+    if (version === this._ultimo.version && Math.hypot(x - this._ultimo.x, z - this._ultimo.z) < 22) return;
+    this._ultimo = { x, z, version };
+    const celdas = [...mundo.celdas.values()];
+    const vias = indexarViasNomenclatura(celdas, this.osm);
+    const cruces = detectarCrucesNomenclatura(vias).filter((c) => Math.hypot(c.x - x, c.z - z) < RADIO_NOMENCLATURA);
+    const senales = ubicarSenales(cruces);
+    this._dibujar(senales, mundo);
+  }
+
+  inventariarCeldas(celdas) {
+    this.inventario = inventariarNomenclatura(celdas, this.osm);
+    return this.inventario;
+  }
+
+  _dibujar(senales, mundo) {
+    this.limpiarMallas();
+    this.activas = senales.length;
+    if (!senales.length) return;
+    const nombres = senales.flatMap((s) => [s.nombreA, s.nombreB]);
+    this._atlas = crearAtlas(nombres);
+    if (this._atlas) this._matPala.map = this._atlas.tex;
+    const posteGeo = new THREE.CylinderGeometry(0.045, 0.055, 2.85, 6);
+    posteGeo.translate(0, 1.42, 0);
+    const postes = new THREE.InstancedMesh(posteGeo, this._matPoste, senales.length);
+    postes.castShadow = false;
+    const dummy = new THREE.Object3D();
+    const palas = [];
+    senales.forEach((s, i) => {
+      const y = mundo.alturaSuperficie ? mundo.alturaSuperficie(s.x, s.z, true) : 0;
+      dummy.position.set(s.x, y, s.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      postes.setMatrixAt(i, dummy.matrix);
+      const uvA = this._atlas?.mapa.get(s.nombreA);
+      const uvB = this._atlas?.mapa.get(s.nombreB);
+      const palaA = pala(1.78, 0.38, uvA);
+      palaA.translate(0, 2.72, 0);
+      const palaB = pala(1.78, 0.38, uvB);
+      palaB.rotateY(Math.PI / 2);
+      palaB.translate(0, 2.28, 0);
+      const meshA = new THREE.Mesh(palaA, this._matPala);
+      const meshB = new THREE.Mesh(palaB, this._matPala);
+      meshA.position.set(s.x, y, s.z);
+      meshB.position.set(s.x, y, s.z);
+      meshA.rotation.y = s.rot;
+      meshB.rotation.y = s.rot;
+      palas.push(meshA, meshB);
+    });
+    postes.instanceMatrix.needsUpdate = true;
+    this.grupo.add(postes);
+    for (const m of palas) this.grupo.add(m);
+    this._posteGeo = posteGeo;
+  }
+
+  limpiarMallas() {
+    for (const hijo of [...this.grupo.children]) {
+      this.grupo.remove(hijo);
+      if (hijo.isInstancedMesh) hijo.dispose();
+      hijo.geometry?.dispose();
+    }
+    this._posteGeo = null;
+    if (this._atlas) {
+      this._atlas.tex.dispose();
+      this._atlas = null;
+      this._matPala.map = null;
+    }
+    this.activas = 0;
+  }
+
+  disponer() {
+    this.limpiarMallas();
+    this.escena.remove(this.grupo);
+    this._matPoste.dispose();
+    this._matPala.dispose();
+  }
+}

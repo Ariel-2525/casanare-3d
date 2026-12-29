@@ -21,6 +21,7 @@ import { azarEn, crearGeometriasMoriche, elegirMoriches } from './naturaleza.js'
 import { crearMaterialMalla, edificioRetirado, esCeldaZonaCancha, obtenerZonaCancha } from './zonaCancha.js';
 import { anilloEnZona, enZonaIntercambiador, esCeldaIntercambiador, esViaElevada, obtenerIntercambiador } from './intercambiador.js';
 import { obtenerSkatepark, crearMaterialSkatepark, crearMaterialGrafiti, prepararGrafiti, dentroDeSkatepark, esCeldaSkatepark } from './skatepark.js';
+import { edificioEnSitio, puntoEnInteriorSitio } from './sitios.js';
 
 export const ANCHO_VIA_3D = {
   primaria: 10.6,
@@ -4614,7 +4615,7 @@ export function construirCelda3D(
   }
 
   // Preprocesar huellas de edificios de la celda para detectar muros medianeros colindantes
-  const crudosEdif = (datos.e || []).filter((e) => !(esCeldaZonaCancha(manifest, datos) && e[1] && edificioRetirado(e[1])));
+  const crudosEdif = (datos.e || []).filter((e) => !(esCeldaZonaCancha(manifest, datos) && e[1] && edificioRetirado(e[1])) && !(e[1] && edificioEnSitio(manifest?.id, e[1])));
   const preEdifs = [];
   for (let i = 0; i < crudosEdif.length; i++) {
     const [altCruda, anilloCrudo, meta] = crudosEdif[i];
@@ -6107,6 +6108,20 @@ export function construirCelda3D(
         let n = 0;
         for (const p of lista) {
           if (p.x > 978 && p.x < 1012 && p.z > -1454 && p.z < -1407) continue;
+          lista[n++] = p;
+        }
+        lista.length = n;
+      }
+    }
+
+    if (manifest?.id) {
+      for (const lista of [
+        posFarolas, posBancas, posSillas, posInfantiles, posCanecas, posBebederos, posArbustos, posJardineras, posCarretas, posArboles, posPalmas, posAlcorques, posDomicilios, posSemaforosNS, posSemaforosEO, posSemaforosTodos, posSenalPare, posSenalNoParquear, posSenalGiroIzq, posSenalGiroDer, posSenalesTodas, posParaderos, posTerrazas, posTotems, posHidrantes, posParasolesCasa, posParasolesComercio, posAntejardines, posAcopiosBasura, posVallasTodas, ...posVallas, posEquiposTecho, posArcosMicro, posArosBalon, posConchas, posGradasCancha, posPostesCancha, semaforosMeta, farolesMeta,
+      ]) {
+        let n = 0;
+        for (const p of lista) {
+          const px = p.sx ?? p.x, pz = p.sz ?? p.z;
+          if (puntoEnInteriorSitio(manifest.id, px, pz)) continue;
           lista[n++] = p;
         }
         lista.length = n;

@@ -367,6 +367,23 @@ export class Colisiones {
       rej.recoger(ax, az, bx, bz, out, sello);
     }
     this.dinamicas.recoger(ax, az, bx, bz, out, sello);
+    const choquesSitio = w.sitios?.choques || [];
+    if (choquesSitio.length) {
+      if (!this._poolSitios) this._poolSitios = [];
+      for (let i = 0; i < choquesSitio.length; i++) {
+        const q = choquesSitio[i];
+        const alcance = q.r !== undefined
+          ? q.r
+          : Math.hypot(q.hx || 1, q.hz || 1);
+        if (q.x + alcance < ax || q.x - alcance > bx) continue;
+        if (q.z + alcance < az || q.z - alcance > bz) continue;
+        const f = this._poolSitios[i] || (this._poolSitios[i] = nuevaForma());
+        f.clave = q.clave;
+        f.y0 = q.y0;
+        f.y1 = q.y1;
+        out.push(q.r !== undefined ? fijarCirculo(f, q.x, q.y, q.z, q.r) : fijarCaja(f, q.x, q.y, q.z, q.hx, q.hz, q.yaw));
+      }
+    }
     return out;
   }
 
