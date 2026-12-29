@@ -13,6 +13,7 @@ import {
   senalEnEdificio,
   anillosEdificio,
   palaLegible,
+  fusionarPalasEnMundo,
 } from '../src/motor/nomenclatura.js';
 
 function cargarCiudad(cid) {
@@ -65,6 +66,32 @@ test('la placa se lee igual por el frente y por el reverso', () => {
   for (let i = 4; i < 8; i++) if (pos.getX(i) > 0) izquierdaReverso.push(uv.getX(i));
   assert.ok(izquierdaFrente.every((u) => u < 0.5));
   assert.ok(izquierdaReverso.every((u) => u < 0.5));
+  g.dispose();
+});
+
+test('las palas fusionadas conservan frente, reverso y UV de cada placa', () => {
+  const atlas = {
+    mapa: new Map([
+      ['Calle 11', { u0: 0, v0: 0, u1: 0.5, v1: 0.5 }],
+      ['Carrera 11', { u0: 0.5, v0: 0.5, u1: 1, v1: 1 }],
+    ]),
+  };
+  const g = fusionarPalasEnMundo(
+    [{ x: 10, z: 20, rot: 0.3, nombreA: 'Calle 11', nombreB: 'Carrera 11' }],
+    [1.5],
+    atlas
+  );
+  assert.equal(g.attributes.position.count, 16);
+  assert.equal(g.attributes.uv.count, 16);
+  assert.ok(g.index.count >= 24);
+  const n = g.attributes.normal;
+  let opuestos = 0;
+  for (let i = 0; i < 4; i++) {
+    const ax = n.getX(i), ay = n.getY(i), az = n.getZ(i);
+    const bx = n.getX(i + 4), by = n.getY(i + 4), bz = n.getZ(i + 4);
+    if (ax * bx + ay * by + az * bz < -0.5) opuestos++;
+  }
+  assert.ok(opuestos >= 3);
   g.dispose();
 });
 
