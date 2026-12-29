@@ -6,6 +6,39 @@ import { construirSegmentosViales } from './redVial.js';
 const COLORES = [0xd5dbe2, 0x2c333c, 0xa3262f, 0x1f5a94, 0xc4a15a, 0x2f7a55, 0xf0f2f4, 0x6b7785];
 const COLORES_MOTO = [0xff621f, 0x1db863, 0xe62b2b, 0xf4bc24, 0x2284e8];
 const CLAVES = ['coupe', 'pickup', 'sedan', 'suv', 'furgon'];
+const NOMBRES = {
+  sedan: 'Sedán Urbano',
+  pickup: 'Camioneta 4×4',
+  coupe: 'Coupé GT',
+  suv: 'SUV Urbana',
+  furgon: 'Furgón Urbano',
+  moto: 'Moto Express',
+};
+const PERFIL = {
+  sedan: 'auto',
+  pickup: 'camioneta',
+  coupe: 'deportivo',
+  suv: 'camioneta',
+  furgon: 'furgon',
+  moto: 'moto',
+};
+const VEL = { sedan: 21, pickup: 20.5, coupe: 26.5, suv: 21, furgon: 18, moto: 23 };
+
+function claveToma(x, z) {
+  return `${Math.round(x * 2) / 2},${Math.round(z * 2) / 2}`;
+}
+
+export function estiloEstacionado(o) {
+  const clave = o.clave || 'sedan';
+  return {
+    nombre: NOMBRES[clave] || 'Vehículo',
+    perfil: PERFIL[clave] || 'auto',
+    color: o.color,
+    velMax: VEL[clave] || 20,
+    esTaxi: false,
+    flota: clave,
+  };
+}
 
 function hash(x, z, k = 0) {
   const h = Math.sin(Math.round(x) * 12.9898 + Math.round(z) * 78.233 + k * 37.719) * 43758.5453;
@@ -31,6 +64,7 @@ export class SistemaEstacionados {
     this.capacidad = 24;
     this.autos = [];
     this.motos = [];
+    this.tomados = new Set();
     this._version = -1;
     this._cx = null;
     this._cz = null;
@@ -48,25 +82,70 @@ export class SistemaEstacionados {
   reiniciar() {
     this.autos.length = 0;
     this.motos.length = 0;
+    this.tomados.clear();
     this._version = -1;
   }
 
   resolverColisionJugador(x, z, radioJugador = 0.85) {
     let rx = x;
     let rz = z;
-    for (const a of this.autos) {
-      const rMin = radioJugador + 1.55;
-      const dx = rx - a.x;
-      const dz = rz - a.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < rMin * rMin) {
-        const d = Math.sqrt(d2) || 0.01;
-        const empuje = rMin - d + 0.03;
-        rx += (dx / d) * empuje;
-        rz += (dz / d) * empuje;
+    for (const lista of [this.autos, this.motos]) {
+      for (const a of lista) {
+        const rMin = radioJugador + (a.clave === 'moto' ? 0.72 : 1.55);
+        const dx = rx - a.x;
+        const dz = rz - a.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < rMin * rMin) {
+          const d = Math.sqrt(d2) || 0.01;
+          const empuje = rMin - d + 0.03;
+          rx += (dx / d) * empuje;
+          rz += (dz / d) * empuje;
+        }
       }
     }
     return { x: rx, z: rz };
+  }
+
+  buscarCercano(x, z, radioMax = 8.5) {
+    let mejor = null;
+    let mejorD2 = radioMax * radioMax;
+    let lista = null;
+    let indice = -1;
+    for (const nombre of ['autos', 'motos']) {
+      const arr = this[nombre];
+      for (let i = 0; i < arr.length; i++) {
+        const o = arr[i];
+        const d2 = (o.x - x) ** 2 + (o.z - z) ** 2;
+        if (d2 < mejorD2) {
+          mejorD2 = d2;
+          mejor = o;
+          lista = nombre;
+          indice = i;
+        }
+      }
+    }
+    if (!mejor) return null;
+    return {
+      origen: 'calle',
+      lista,
+      indice,
+      distancia: Math.sqrt(mejorD2),
+      x: mejor.x,
+      y: mejor.matriz ? mejor.matriz.elements[13] : 0,
+      z: mejor.z,
+      yaw: mejor.yaw,
+      clave: mejor.clave,
+      color: mejor.color,
+      estilo: estiloEstacionado(mejor),
+    };
+  }
+
+  extraerCercano(x, z, radioMax = 8.5) {
+    const info = this.buscarCercano(x, z, radioMax);
+    if (!info) return null;
+    this[info.lista].splice(info.indice, 1);
+    this.tomados.add(claveToma(info.x, info.z));
+    return info;
   }
 
   actualizar(focoX, focoZ) {
@@ -147,6 +226,7 @@ export class SistemaEstacionados {
     const salida = previos.filter((o) => (o.x - focoX) ** 2 + (o.z - focoZ) ** 2 < 220 * 220).slice(0, tope);
     for (const c of candidatos) {
       if (salida.length >= tope) break;
+      if (this.tomados.has(claveToma(c.x, c.z))) continue;
       if (salida.some((o) => (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < 0.8)) continue;
       salida.push(matrizDe(c, this.mundo.alturaSuperficie(c.x, c.z, true)));
     }

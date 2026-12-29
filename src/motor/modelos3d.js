@@ -440,6 +440,7 @@ function crearAnimadorEsqueletoHumano(clon) {
   let pesoCarry = 0;
   let pesoSit = 0;
   let pesoDrive = 0;
+  let pesoMoto = 0;
   let fase = Math.random() * Math.PI * 2;
   let tiempo = Math.random() * 10;
   let fasePedalExt = null;
@@ -563,15 +564,17 @@ function crearAnimadorEsqueletoHumano(clon) {
     const objCarry = estado === 'walk_carry' ? 1 : 0;
     const objSit = estado === 'sit' ? 1 : 0;
     const objDrive = estado === 'drive' ? 1 : 0;
+    const objMoto = estado === 'moto' ? 1 : 0;
 
     pesoWalk += (objWalk - pesoWalk) * suav;
     pesoRun += (objRun - pesoRun) * suav;
     pesoCarry += (objCarry - pesoCarry) * suav;
     pesoSit += (objSit - pesoSit) * suav;
     pesoDrive += (objDrive - pesoDrive) * suav;
+    pesoMoto += (objMoto - pesoMoto) * suav;
 
     const mov = Math.min(1, pesoWalk + pesoRun);
-    const idleW = Math.max(0, 1 - mov - pesoSit - pesoDrive);
+    const idleW = Math.max(0, 1 - mov - pesoSit - pesoDrive - pesoMoto);
     const mezclaRun = mov > 0.001 ? pesoRun / (pesoWalk + pesoRun) : 0;
     const freq = (6.2 + 3.6 * mezclaRun) * Math.max(0.5, timeScale);
     fase = (fase + d * (mov > 0.03 ? freq : 1.45)) % (Math.PI * 2000);
@@ -591,14 +594,15 @@ function crearAnimadorEsqueletoHumano(clon) {
       s * (0.024 * pesoWalk + 0.018 * pesoRun) +
       vaivenIdle * 0.016 * idleW;
 
-    clon.position.x = baseClonX + shiftX * (1 - pesoSit) * (1 - pesoDrive);
-    clon.position.y = baseClonY + bobY - 0.02 * pesoSit - 0.18 * pesoDrive;
+    clon.position.x = baseClonX + shiftX * (1 - pesoSit) * (1 - pesoDrive) * (1 - pesoMoto);
+    clon.position.y = baseClonY + bobY - 0.02 * pesoSit - 0.18 * pesoDrive - 0.06 * pesoMoto;
 
     const inclColumna =
       0.07 * pesoWalk +
       0.27 * pesoRun +
       0.52 * pesoSit +
       0.16 * pesoDrive +
+      0.38 * pesoMoto +
       0.03 * idleW;
 
     const yawPelvis = -c * (0.1 * pesoWalk + 0.16 * pesoRun) + vaivenIdle * 0.04 * idleW;
@@ -610,7 +614,7 @@ function crearAnimadorEsqueletoHumano(clon) {
     if (rig.Hips) {
       aplicar(
         'Hips',
-        0.05 * mov - 0.08 * pesoSit - 0.14 * pesoDrive,
+        0.05 * mov - 0.08 * pesoSit - 0.14 * pesoDrive - 0.1 * pesoMoto,
         yawPelvis,
         tiltPelvis
       );
@@ -657,7 +661,15 @@ function crearAnimadorEsqueletoHumano(clon) {
     );
 
     // 4. Piernas: bicicleta sincronizada 1:1 con bielas/pedales o caminata/carrera biomecánica real
-    if (pesoSit > 0.45 || pesoDrive > 0.45) {
+    if (pesoMoto > 0.45) {
+      // Muslos abiertos sobre el tanque, rodillas flexionadas y pies en los estribos.
+      aplicar('UpperLegL', -0.62, 0, -0.34);
+      aplicar('UpperLegR', -0.62, 0, 0.34);
+      aplicar('LowerLegL', 1.18, 0, 0.04);
+      aplicar('LowerLegR', 1.18, 0, -0.04);
+      aplicar('FootL', 0.22, 0, 0);
+      aplicar('FootR', 0.22, 0, 0);
+    } else if (pesoSit > 0.45 || pesoDrive > 0.45) {
       const phP = fasePedalExt !== null ? fasePedalExt : fase * 1.15;
       const pedL = pesoSit > 0.45 ? Math.sin(phP) : 0;
       const pedR = pesoSit > 0.45 ? Math.sin(phP + Math.PI) : 0;
@@ -691,7 +703,17 @@ function crearAnimadorEsqueletoHumano(clon) {
     }
 
     // 5. Brazos: agarre real al manubrio en bicicleta / volante en auto, o balanceo con desfase natural en caminata
-    if (pesoSit > 0.45 || pesoDrive > 0.45) {
+    if (pesoMoto > 0.45) {
+      const giroB = THREE.MathUtils.clamp(giroExt, -0.6, 0.6);
+      aplicar('ShoulderL', 0.06, -0.18 - giroB * 0.2, -0.08);
+      aplicar('ShoulderR', 0.06, 0.18 - giroB * 0.2, 0.08);
+      aplicar('UpperArmL', 0.42 + giroB * 0.18, -1.18 - giroB * 0.22, -0.3);
+      aplicar('UpperArmR', 0.42 - giroB * 0.18, 1.18 - giroB * 0.22, 0.3);
+      aplicar('LowerArmL', -0.38 - giroB * 0.2, -0.1, 0);
+      aplicar('LowerArmR', -0.38 + giroB * 0.2, 0.1, 0);
+      aplicar('HandL', 0.38, giroB * 0.28, 0);
+      aplicar('HandR', 0.38, giroB * 0.28, 0);
+    } else if (pesoSit > 0.45 || pesoDrive > 0.45) {
       const esBici = pesoSit >= pesoDrive;
       const giroB = THREE.MathUtils.clamp(giroExt, -0.6, 0.6);
       // Brazos al frente: en bicicleta ambas manos siguen los puños del manubrio al girar
@@ -747,7 +769,7 @@ function crearAnimadorEsqueletoHumano(clon) {
       aplicar('HandR', 0, 0.04 - muneca, 0.04);
     }
     // Manos abiertas y relajadas al caminar; agarre al conducir o empujar.
-    const agarre = Math.max(pesoSit, pesoDrive, pesoCarry);
+    const agarre = Math.max(pesoSit, pesoDrive, pesoMoto, pesoCarry);
     posarDedos(0.16 + 0.06 * pesoWalk + 0.3 * pesoRun + 0.7 * agarre);
   };
 

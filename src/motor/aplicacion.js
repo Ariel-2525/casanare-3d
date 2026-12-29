@@ -36,7 +36,7 @@ import { ajustarBancoTexturas, crearBancoTexturas, disponerBancoTexturas } from 
 import { SistemaTrafico } from './trafico.js';
 import { FLOTA_POR_TIPO } from './flota.js';
 import { SistemaCiclistas } from './ciclistas.js';
-import { SistemaEstacionados } from './estacionados.js';
+import { SistemaEstacionados, estiloEstacionado } from './estacionados.js';
 import { avanzarVehiculo, frenteVehiculo, yawTrasGiro } from './conduccion.js';
 
 const ARRIBA = new THREE.Vector3(0, 1, 0);
@@ -352,7 +352,7 @@ export class AplicacionCasanare {
       this.texturas.pelajeOrganico
     );
 
-    this.personajes = crearGestorPersonajes(this.texturas);
+    this.personajes = crearGestorPersonajes(this.texturas, this.calidad);
     this.personajes.raiz.visible = false;
     this.personajes.autoGrupo.visible = false;
     this.escena.add(this.personajes.raiz);
@@ -1689,13 +1689,16 @@ export class AplicacionCasanare {
         mejorEstacionado = { ...this.vehiculoEstacionado, distancia: dEst };
       }
     }
-    if (mejorTrafico && (!mejorEstacionado || mejorTrafico.distancia <= mejorEstacionado.distancia)) {
-      return { origen: 'trafico', datos: mejorTrafico };
+    let mejorCalle = null;
+    if (this.estacionados) {
+      mejorCalle = this.estacionados.buscarCercano(this.jugador.x, this.jugador.z, 8.5);
     }
-    if (mejorEstacionado) {
-      return { origen: 'estacionado', datos: mejorEstacionado };
-    }
-    return null;
+    const candidatos = [];
+    if (mejorTrafico) candidatos.push({ origen: 'trafico', datos: mejorTrafico, distancia: mejorTrafico.distancia });
+    if (mejorEstacionado) candidatos.push({ origen: 'estacionado', datos: mejorEstacionado, distancia: mejorEstacionado.distancia });
+    if (mejorCalle) candidatos.push({ origen: 'calle', datos: mejorCalle, distancia: mejorCalle.distancia });
+    candidatos.sort((a, b) => a.distancia - b.distancia);
+    return candidatos[0] || null;
   }
 
   _manejarAccionVehiculo() {
@@ -1742,7 +1745,7 @@ export class AplicacionCasanare {
       }
       cx = capturado.x;
       cz = capturado.z;
-      cy = this.mundo.alturaSuperficie(cx, cz, true, capturado.y);
+      cy = capturado.y ?? this.mundo.alturaSuperficie(cx, cz, true, capturado.y);
       cyaw = capturado.yaw;
       estilo = {
         nombre: capturado.nombre,
@@ -1750,15 +1753,26 @@ export class AplicacionCasanare {
         color: capturado.color,
         velMax: capturado.velMax || 20,
         esTaxi: Boolean(capturado.esTaxi),
-        flota: capturado.tipo >= 3 && capturado.tipo <= 12 ? FLOTA_POR_TIPO[capturado.tipo] : null,
+        flota: capturado.flota || FLOTA_POR_TIPO[capturado.tipo] || null,
       };
       esRoboTrafico = true;
     } else if (objetivo.origen === 'estacionado' && this.vehiculoEstacionado) {
       cx = this.vehiculoEstacionado.x;
       cz = this.vehiculoEstacionado.z;
-      cy = this.mundo.alturaSuperficie(cx, cz, true, this.vehiculoEstacionado.y);
+      cy = this.vehiculoEstacionado.y ?? this.mundo.alturaSuperficie(cx, cz, true, this.vehiculoEstacionado.y);
       cyaw = this.vehiculoEstacionado.yaw;
       estilo = { ...this.vehiculoEstacionado.estilo };
+    } else if (objetivo.origen === 'calle' && this.estacionados) {
+      const tomado = this.estacionados.extraerCercano(this.jugador.x, this.jugador.z, 9.0);
+      if (!tomado) {
+        this._enAnimacionPuerta = false;
+        return;
+      }
+      cx = tomado.x;
+      cz = tomado.z;
+      cy = tomado.y ?? this.mundo.alturaSuperficie(cx, cz, true);
+      cyaw = tomado.yaw;
+      estilo = { ...(tomado.estilo || estiloEstacionado(tomado)) };
     } else {
       // Colocar el Spark GT junto al jugador (puerta del conductor mirando hacia el llanero)
       const derX = Math.cos(this.jugador.yaw);
@@ -1811,9 +1825,12 @@ export class AplicacionCasanare {
     const puertaZ = cz + izqZ * 1.62;
     const yawHaciaCabina = Math.atan2(-(cx - puertaX), -(cz - puertaZ));
 
+    const esMoto = estilo.perfil === 'moto' || estilo.flota === 'moto';
     // Paso 1: abrir puerta + caminar hacia la puerta abierta
-    this.personajes.abrirPuertaAuto(1.14, 0.28);
-    this.sonido.reproducirPuerta(true);
+    if (!esMoto) {
+      this.personajes.abrirPuertaAuto(1.14, 0.28);
+      this.sonido.reproducirPuerta(true);
+    }
     gsap.to(this.jugador, {
       x: puertaX,
       z: puertaZ,
@@ -1847,7 +1864,7 @@ export class AplicacionCasanare {
       this.vehiculo = 'auto';
       this.jugador.x = cx;
       this.jugador.z = cz;
-      this.jugador.y = this.mundo.alturaSuperficie(cx, cz, true, cy);
+      this.jugador.y = cy;
       this.jugador.yaw = cyaw;
       this.jugador.velocidadActual = 0;
       this.jugador.anguloDireccion = 0;
@@ -1856,7 +1873,7 @@ export class AplicacionCasanare {
 
       this.personajes.raiz.visible = false;
       this.personajes.seleccionar('auto', { animarPop: false, mantenerAutoVisible: true });
-      this.personajes.cerrarPuertaAuto(0.24);
+      if (!esMoto) this.personajes.cerrarPuertaAuto(0.24);
 
       this._enAnimacionPuerta = false;
       this._sincronizarBotonesVehiculo();
@@ -1867,7 +1884,7 @@ export class AplicacionCasanare {
     this._finalizarPuerta = finalizar;
     this._programarPasoPuerta(520, () => {
       finalizar();
-      this.sonido.reproducirPuerta(false);
+      if (!esMoto) this.sonido.reproducirPuerta(false);
       this.sonido.reproducirArranque();
     });
   }
@@ -1910,10 +1927,13 @@ export class AplicacionCasanare {
     const fuera = Math.max(1.98, ancho + RADIO_AVATAR + 0.4);
     const salida = this.colisiones.puntoLibre(cx + izqX * fuera, cz + izqZ * fuera, RADIO_AVATAR, cy);
     const yawSalida = Math.atan2(-(salida.x - cx), -(salida.z - cz));
+    const esMoto = this.estiloAutoActual?.perfil === 'moto' || this.estiloAutoActual?.flota === 'moto';
 
     // Paso 1: abrir la puerta del conductor
-    this.personajes.abrirPuertaAuto(1.14, 0.26);
-    this.sonido.reproducirPuerta(true);
+    if (!esMoto) {
+      this.personajes.abrirPuertaAuto(1.14, 0.26);
+      this.sonido.reproducirPuerta(true);
+    }
 
     const bajar = () => {
       if (this.vehiculo !== 'auto') return;
@@ -1934,7 +1954,7 @@ export class AplicacionCasanare {
       this.jugador.x = salida.x;
       this.jugador.z = salida.z;
       this.jugador.y = this.mundo.alturaSuperficie(salida.x, salida.z, true, cy);
-      this.personajes.cerrarPuertaAuto(0.24);
+      if (!esMoto) this.personajes.cerrarPuertaAuto(0.24);
       this._enAnimacionPuerta = false;
       this._ubicarAvatarLibre();
     };
@@ -1957,7 +1977,7 @@ export class AplicacionCasanare {
     // Paso 3: cerrar la puerta detrás del llanero
     this._programarPasoPuerta(530, () => {
       finalizar();
-      this.sonido.reproducirPuerta(false);
+      if (!esMoto) this.sonido.reproducirPuerta(false);
       this._mostrarToast(`${this.estiloAutoActual.nombre} estacionado`);
     });
   }
@@ -2558,7 +2578,7 @@ export class AplicacionCasanare {
       const frente = frenteVehiculo(this.jugador.yaw);
       const fx = frente.x;
       const fz = frente.z;
-      const radio = esAuto ? 1.35 : 0.85;
+      const radio = esAuto ? (this.estiloAutoActual?.perfil === 'moto' || this.estiloAutoActual?.flota === 'moto' ? 0.72 : 1.35) : 0.85;
       const paso = avanzarVehiculo(
         this.jugador.x,
         this.jugador.z,
@@ -2886,7 +2906,7 @@ export class AplicacionCasanare {
         const nombre = obj.origen === 'trafico'
           ? (obj.datos.nombre || 'vehículo')
           : (obj.datos.estilo?.nombre || this.estiloAutoActual?.nombre || 'auto');
-        const verbo = obj.origen === 'trafico' ? 'Tomar' : 'Entrar a';
+        const verbo = obj.origen === 'estacionado' ? 'Entrar a' : 'Tomar';
         const sufijo = this.esMovil ? '' : ' [F]';
         this.dom.btnAccionVehiculo.textContent = `${verbo} ${nombre}${sufijo}`;
         this.dom.btnAccionVehiculo.hidden = false;

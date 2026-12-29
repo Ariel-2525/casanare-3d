@@ -42,6 +42,7 @@ export const FLOTA_PRINCIPAL = ['sedan', 'pickup', 'coupe', 'moto', 'piloto', 'f
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
+const listas = new Map();
 
 function aplanar(attr, n) {
   const out = new Float32Array(attr.count * n);
@@ -78,12 +79,23 @@ export function cargarNivelFlota(clave, nivel = 'cerca') {
   if (!info) return Promise.reject(new Error(`Flota desconocida: ${clave}`));
   const url = info[nivel] || info.cerca;
   if (cache.has(url)) return cache.get(url);
-  const promesa = cargarGLBConReintento(loader, url).then(leerGeometriaFlota).catch((err) => {
+  const promesa = cargarGLBConReintento(loader, url).then(leerGeometriaFlota).then((geo) => {
+    listas.set(url, geo);
+    return geo;
+  }).catch((err) => {
     cache.delete(url);
+    listas.delete(url);
     throw err;
   });
   cache.set(url, promesa);
   return promesa;
+}
+
+/** Geometría ya horneada, o null si el GLB todavía no llegó. */
+export function geometriaFlotaLista(clave, nivel = 'cerca') {
+  const info = CATALOGO_FLOTA[clave];
+  if (!info) return null;
+  return listas.get(info[nivel] || info.cerca) || null;
 }
 
 /**
@@ -254,8 +266,10 @@ export class FlotaInstanciada {
     }
     const lim = clave === 'moto' ? p.moto : p.cerca;
     if (d2 > p.lejos * p.lejos) return true;
-    const umbral = obj._lodCerca ? lim * 1.15 : lim;
-    const quiere = d2 <= umbral * umbral;
+    // Dentro del alcance de toma el detalle cercano no depende del cupo ni de si se conduce.
+    const alcanceToma = 16;
+    const umbral = obj._lodCerca ? lim * 1.22 : lim;
+    const quiere = d2 <= alcanceToma * alcanceToma || d2 <= umbral * umbral;
     if (quiere) {
       const i = this._pendientes.length;
       const e = this._pool[i] || (this._pool[i] = { m: new THREE.Matrix4() });
@@ -287,8 +301,11 @@ export class FlotaInstanciada {
     const pend = this._pendientes;
     pend.sort((a, b) => a.d2 - b.d2);
     let usados = 0;
+    const extraCerca = this.calidad?.esMovil ? 3 : 6;
+    const topeCerca = this.presupuesto.maxCerca + extraCerca;
     for (const e of pend) {
-      const cerca = usados < this.presupuesto.maxCerca && Boolean(e.l.cerca);
+      const forzar = e.d2 <= 16 * 16;
+      const cerca = Boolean(e.l.cerca) && (forzar ? usados < topeCerca : usados < this.presupuesto.maxCerca);
       if (cerca) usados++;
       e.obj._lodCerca = cerca;
       this._escribir(e.l, cerca, e.m, e.color, e.freno);

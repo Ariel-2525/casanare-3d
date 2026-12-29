@@ -736,7 +736,7 @@ export class SistemaTrafico {
     this.grupo.name = 'trafico_urbano';
     this.escena.add(this.grupo);
 
-    this.capacidadMax = 64;
+    this.capacidadMax = 80;
     this.objetivoActivos = calidad.maxVehiculos ?? 36;
 
     this.envMap = envMap;
@@ -994,12 +994,17 @@ export class SistemaTrafico {
         tipo = 12; paleta = COLORES_CAMIONETA; radio = 1.92;
       } else if (rTipo < 0.58) {
         tipo = 13; paleta = COLORES_CAMIONETA; radio = 1.85;
-      } else if (rTipo < 0.68) {
+      } else if (rTipo < 0.64) {
         tipo = 2; paleta = COLORES_DEPORTIVO; radio = 1.72;
-      } else if (rTipo < 0.86) {
+      } else if (rTipo < 0.88) {
         tipo = 3; paleta = COLORES_DELIVERY; radio = 0.92;
       } else {
         tipo = 4; paleta = COLORES_FURGON; radio = 2.05;
+      }
+
+      const motos = this.vehiculos.reduce((n, v) => n + (v.tipo === 3 ? 1 : 0), 0);
+      if (motos === 0 && this.flota.estaLista('moto')) {
+        tipo = 3; paleta = COLORES_DELIVERY; radio = 0.92;
       }
 
       const viaBus = carril.tipo === 'primaria' || carril.tipo === 'secundaria';
@@ -1026,6 +1031,9 @@ export class SistemaTrafico {
         } else if (tipo === 12) {
           tipo = 1;
         }
+      }
+      if (motos === 0 && this.flota.estaLista('moto')) {
+        tipo = 3; paleta = COLORES_DELIVERY; radio = 0.92;
       }
 
       const color = paleta[Math.floor(this._rand() * paleta.length)];
@@ -1058,31 +1066,32 @@ export class SistemaTrafico {
   }
 
   _describirVehiculo(v) {
+    const flota = FLOTA_POR_TIPO[v.tipo] || 'sedan';
     if (v.tipo === 0 && v.color === 0xf2be22) {
-      return { nombre: 'Taxi Llanero', perfil: 'auto', velMax: 21.0, esTaxi: true };
+      return { nombre: 'Taxi Llanero', perfil: 'auto', velMax: 21.0, esTaxi: true, flota };
     }
     if (v.tipo === 0) {
-      return { nombre: 'Sedán Urbano', perfil: 'auto', velMax: 21.0, esTaxi: false };
+      return { nombre: 'Sedán Urbano', perfil: 'auto', velMax: 21.0, esTaxi: false, flota };
     }
     if (v.tipo === 1) {
-      return { nombre: 'Camioneta 4×4', perfil: 'camioneta', velMax: 20.5, esTaxi: false };
+      return { nombre: 'Camioneta 4×4', perfil: 'camioneta', velMax: 20.5, esTaxi: false, flota };
     }
     if (v.tipo === 2) {
-      return { nombre: 'Coupé GT', perfil: 'deportivo', velMax: 26.5, esTaxi: false };
+      return { nombre: 'Coupé GT', perfil: 'deportivo', velMax: 26.5, esTaxi: false, flota };
     }
     if (v.tipo === 3) {
-      return { nombre: 'Moto Express', perfil: 'moto', velMax: 23.0, esTaxi: false };
+      return { nombre: 'Moto Express', perfil: 'moto', velMax: 23.0, esTaxi: false, flota };
     }
-    if (v.tipo === 5) return { nombre: 'Bus Urbano', perfil: 'bus', velMax: 15.5, esTaxi: false };
-    if (v.tipo === 6) return { nombre: 'Buseta Urbana', perfil: 'bus', velMax: 16.5, esTaxi: false };
-    if (v.tipo === 7) return { nombre: 'Camión', perfil: 'furgon', velMax: 15.0, esTaxi: false };
-    if (v.tipo === 8) return { nombre: 'Camión de Caja', perfil: 'furgon', velMax: 15.5, esTaxi: false };
-    if (v.tipo === 9) return { nombre: 'Carrotanque', perfil: 'furgon', velMax: 14.5, esTaxi: false };
-    if (v.tipo === 10) return { nombre: 'Plataforma Baja', perfil: 'camioneta', velMax: 16.0, esTaxi: false };
-    if (v.tipo === 11) return { nombre: 'Plataforma Alta', perfil: 'camioneta', velMax: 15.5, esTaxi: false };
-    if (v.tipo === 12) return { nombre: 'Pickup de Carga', perfil: 'camioneta', velMax: 19.5, esTaxi: false };
-    if (v.tipo === 13) return { nombre: 'SUV Urbana', perfil: 'camioneta', velMax: 21.0, esTaxi: false };
-    return { nombre: 'Furgón Urbano', perfil: 'furgon', velMax: 18.0, esTaxi: false };
+    if (v.tipo === 5) return { nombre: 'Bus Urbano', perfil: 'bus', velMax: 15.5, esTaxi: false, flota };
+    if (v.tipo === 6) return { nombre: 'Buseta Urbana', perfil: 'bus', velMax: 16.5, esTaxi: false, flota };
+    if (v.tipo === 7) return { nombre: 'Camión', perfil: 'furgon', velMax: 15.0, esTaxi: false, flota };
+    if (v.tipo === 8) return { nombre: 'Camión de Caja', perfil: 'furgon', velMax: 15.5, esTaxi: false, flota };
+    if (v.tipo === 9) return { nombre: 'Carrotanque', perfil: 'furgon', velMax: 14.5, esTaxi: false, flota };
+    if (v.tipo === 10) return { nombre: 'Plataforma Baja', perfil: 'camioneta', velMax: 16.0, esTaxi: false, flota };
+    if (v.tipo === 11) return { nombre: 'Plataforma Alta', perfil: 'camioneta', velMax: 15.5, esTaxi: false, flota };
+    if (v.tipo === 12) return { nombre: 'Pickup de Carga', perfil: 'camioneta', velMax: 19.5, esTaxi: false, flota };
+    if (v.tipo === 13) return { nombre: 'SUV Urbana', perfil: 'camioneta', velMax: 21.0, esTaxi: false, flota };
+    return { nombre: 'Furgón Urbano', perfil: 'furgon', velMax: 18.0, esTaxi: false, flota };
   }
 
   buscarVehiculoCercano(x, z, radioMax = 7.5, y = null) {
@@ -1111,6 +1120,8 @@ export class SistemaTrafico {
       y: mejor.y,
       z: mejor.z,
       yaw: mejor.yaw,
+      pitch: mejor.pitch || 0,
+      flota: desc.flota || FLOTA_POR_TIPO[mejor.tipo] || 'sedan',
       ...desc,
     };
   }
@@ -1177,6 +1188,17 @@ export class SistemaTrafico {
       if (!nv) break;
       this.vehiculos.push(nv);
       creados++;
+    }
+
+    if (
+      this.objetivoActivos >= 8 &&
+      this.vehiculos.length >= this.objetivoActivos &&
+      this.vehiculos.every((v) => v.tipo !== 3) &&
+      this.flota.estaLista('moto') &&
+      (this._cuposMoto || 0) < 6
+    ) {
+      this.vehiculos.pop();
+      this._cuposMoto = (this._cuposMoto || 0) + 1;
     }
 
     // Si la flota se llenó antes de encontrar una vía de buseta, se libera un cupo
@@ -1321,7 +1343,10 @@ export class SistemaTrafico {
       _mat4.compose(_pos, _quat, _esc);
       const d2 = (v.x - focoX) ** 2 + (v.z - focoZ) ** 2;
       flota.agregar(FLOTA_POR_TIPO[v.tipo] || 'sedan', v, _mat4, v.color, d2, v.frenando ? 1 : 0);
-      if (v.tipo === 3) flota.agregar('piloto', v, _mat4, v.color, d2);
+      if (v.tipo === 3) {
+        const piloto = v._piloto || (v._piloto = {});
+        flota.agregar('piloto', piloto, _mat4, v.color, d2);
+      }
       if (d2 < limSombra2 && nSombra < this.capacidadMax) {
         const [largo, ancho] = HUELLA[v.tipo] || HUELLA[0];
         _pos.y += 0.028;

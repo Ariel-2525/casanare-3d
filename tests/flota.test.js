@@ -75,8 +75,9 @@ test('la flota instanciada limita el nivel cercano y comparte un lote por arquet
   for (let i = 0; i < 12; i++) flota.agregar('sedan', {}, m, 0xc62a34, (i + 1) ** 2);
   flota.agregar('sedan', {}, m, 0xc62a34, 1000 ** 2);
   flota.finalizar();
-  assert.equal(lote.cerca.count, flota.presupuesto.maxCerca);
-  assert.equal(lote.lejos.count, 12 - flota.presupuesto.maxCerca);
+  const topeCerca = flota.presupuesto.maxCerca + 3;
+  assert.equal(lote.cerca.count, Math.min(12, topeCerca));
+  assert.equal(lote.lejos.count, 12 - Math.min(12, topeCerca));
   assert.equal(lote.lejos.castShadow, false);
   flota.disponer();
 });

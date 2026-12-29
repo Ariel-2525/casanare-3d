@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import { fusionarJerarquia } from './fusion.js';
 import { crearGeometriaVehiculoProcedural } from './trafico.js';
-import { cargarNivelFlota, crearMaterialFlota } from './flota.js';
+import { cargarNivelFlota, crearMaterialFlota, geometriaFlotaLista } from './flota.js';
 import {
   cargarPlantillaModelo,
   instanciarModeloAnimado,
@@ -341,7 +341,7 @@ function crearBicicleta(texSombra, opciones = {}) {
 }
 
 /** Vehículo del jugador: modelos GLB para autos y geometría procedural para moto y furgón. */
-function crearSparkGT(texSombra) {
+function crearSparkGT(texSombra, calidad = null) {
   const grupo = new THREE.Group();
   const sombra = crearSombraPiso(texSombra, 1.25, 2.2);
   grupo.add(sombra);
@@ -419,6 +419,41 @@ function crearSparkGT(texSombra) {
   let vivo = true;
   let velPrev = 0;
   let frenandoActual = false;
+  const ligero = calidad?.id === 'bajo';
+  const pilotoGrupo = new THREE.Group();
+  pilotoGrupo.visible = false;
+  chasis.add(pilotoGrupo);
+  let piloto = null;
+  cargarPlantillaModelo('llanero')
+    .then((plantilla) => {
+      if (!vivo) return;
+      piloto = instanciarModeloAnimado(plantilla, {
+        escalaExtra: 0.96,
+        colores: {
+          brown: 0xf7f2e7,
+          red: 0xb82424,
+          lightblue: 0x223850,
+          beige: 0xecdab4,
+          brown2: 0x4b2a17,
+          skin: 0xd69b72,
+        },
+        envMap: envMapActual,
+        sombras: Boolean(calidad?.sombras),
+      });
+      piloto.establecerEstado('moto', ['SitDown', 'Idle'], 0.08, 1.0);
+      piloto.raiz.position.set(0, 0.34, 0.06);
+      pilotoGrupo.add(piloto.raiz);
+    })
+    .catch(() => {});
+
+  const montarFlota = (inst, geo, mat) => {
+    const malla = new THREE.Mesh(geo, mat);
+    malla.castShadow = true;
+    malla.receiveShadow = true;
+    inst.raiz.clear();
+    inst.raiz.add(malla);
+    inst.alturaTechoTaxi = geo.boundingBox.max.y + 0.06;
+  };
 
   const crearProcedural = (perfil, claveFlota) => {
     const g = crearGeometriaVehiculoProcedural(perfil);
@@ -436,7 +471,7 @@ function crearSparkGT(texSombra) {
     }
     g.carroceria.computeBoundingBox();
     const flota = claveFlota || { moto: 'moto', bus: 'bus', furgon: 'furgon' }[perfil];
-    const mat = crearMaterialFlota(envMapActual);
+    const mat = crearMaterialFlota(envMapActual, ligero);
     mat.userData.uPintura.value.setHex(colorActual);
     const inst = {
       raiz,
@@ -455,24 +490,23 @@ function crearSparkGT(texSombra) {
       disponer: () => { Object.values(g).forEach((x) => x.dispose()); [mPint, mDet, mLuz, mat].forEach((x) => x.dispose()); },
     };
     if (flota) {
-      cargarNivelFlota(flota, 'cerca').then((geo) => {
-        if (!vivo) return;
-        const malla = new THREE.Mesh(geo, mat);
-        malla.castShadow = true;
-        malla.receiveShadow = true;
-        raiz.clear();
-        raiz.add(malla);
-        inst.alturaTechoTaxi = geo.boundingBox.max.y + 0.06;
-      }).catch(() => {});
+      const lista = geometriaFlotaLista(flota, 'cerca');
+      if (lista) montarFlota(inst, lista, mat);
+      else {
+        cargarNivelFlota(flota, 'cerca').then((geo) => {
+          if (!vivo) return;
+          montarFlota(inst, geo, mat);
+        }).catch(() => {});
+      }
     }
     return inst;
   };
 
   const resolverClave = (estilo) => {
     if (estilo.flota) return `flota_${estilo.flota}`;
-    if (estilo.perfil === 'moto') return 'proc_moto';
-    if (estilo.perfil === 'bus') return 'proc_bus';
-    if (estilo.perfil === 'furgon') return 'proc_furgon';
+    if (estilo.perfil === 'moto') return 'flota_moto';
+    if (estilo.perfil === 'bus') return 'flota_bus';
+    if (estilo.perfil === 'furgon') return 'flota_furgon';
     if (estilo.perfil === 'camioneta') return 'auto_camioneta';
     return 'auto_deportivo';
   };
@@ -484,12 +518,13 @@ function crearSparkGT(texSombra) {
     inst.establecerLuces(nivelNoche, false);
     letreroTaxi.position.set(0, inst.alturaTechoTaxi, 0.12);
     const moto = inst.clave === 'proc_moto' || inst.clave === 'flota_moto';
-    const camioneta = inst.clave === 'auto_camioneta';
+    const camioneta = inst.clave === 'auto_camioneta' || inst.clave === 'flota_pickup' || inst.clave === 'flota_suv' || inst.clave === 'flota_pickupCarga';
     const bus = inst.clave === 'proc_bus' || /^flota_(bus|camion|caja|cisterna|plataforma)/.test(inst.clave);
     sombra.scale.set(moto ? 0.45 : bus ? 1.28 : camioneta ? 1.18 : 1.02, 1, moto ? 0.55 : bus ? 1.85 : camioneta ? 1.22 : 1.05);
     haces[0].position.x = moto ? 0 : -0.56;
     haces[1].userData.oculta = moto;
     haces[1].visible = !moto && mHazLuz.opacity > 0;
+    pilotoGrupo.visible = moto && pilotoGrupo.userData.montar === true;
   };
 
   const registrar = (clave, inst) => {
@@ -505,7 +540,8 @@ function crearSparkGT(texSombra) {
     if (existente) return mostrar(existente);
     if (clave.startsWith('proc_')) return mostrar(registrar(clave, crearProcedural(perfil)));
     if (clave.startsWith('flota_')) {
-      const inst = crearProcedural(perfil, clave.slice(6));
+      const perfilFlota = clave === 'flota_moto' ? 'moto' : clave === 'flota_bus' || clave === 'flota_buseta' ? 'bus' : perfil;
+      const inst = crearProcedural(perfilFlota, clave.slice(6));
       inst.clave = clave;
       return mostrar(registrar(clave, inst));
     }
@@ -541,6 +577,12 @@ function crearSparkGT(texSombra) {
     establecerEntorno(env) {
       envMapActual = env;
       for (const inst of instancias.values()) inst.establecerEntorno(env);
+      if (piloto) piloto.establecerEntorno(env);
+    },
+    establecerPilotoMoto(visible) {
+      pilotoGrupo.userData.montar = Boolean(visible);
+      const moto = activo?.clave === 'proc_moto' || activo?.clave === 'flota_moto';
+      pilotoGrupo.visible = Boolean(visible) && moto;
     },
     establecerLuces(n, frenando) {
       nivelNoche = n || 0;
@@ -564,12 +606,20 @@ function crearSparkGT(texSombra) {
       chasis.rotation.x = THREE.MathUtils.lerp(chasis.rotation.x, acel * 0.0021, Math.min(1, dt * 6));
       frenandoActual = Boolean(frenando) || velocidad < -0.2 || acel < -4.0;
       if (activo) activo.establecerLuces(nivelNoche, frenandoActual);
+      if (piloto && pilotoGrupo.visible) {
+        if (piloto.establecerParametros) piloto.establecerParametros(null, giro || 0);
+        piloto.actualizar(dt);
+      }
     },
     disponer() {
       vivo = false;
       contenedor.parent?.remove(contenedor);
       for (const inst of instancias.values()) inst.disponer();
       instancias.clear();
+      if (piloto) {
+        piloto.disponer();
+        piloto = null;
+      }
     },
   };
 }
@@ -849,7 +899,7 @@ export function crearNpcExpulsado(escena, x, y, z, yawAuto, envMap = null) {
   };
 }
 
-export function crearGestorPersonajes(texturas) {
+export function crearGestorPersonajes(texturas, calidad = null) {
   const texSombra = texturas?.sombraContacto || null;
   const texTela = texturas?.telaElegante || null;
   const texTelaRelieve = texturas?.telaRelieve || null;
@@ -857,7 +907,7 @@ export function crearGestorPersonajes(texturas) {
   const modelos = {
     a_pie: crearLlanero(texSombra, { texTela, texTelaRelieve }),
     bicicleta: crearBicicleta(texSombra, { texTela, texTelaRelieve }),
-    auto: crearSparkGT(texSombra),
+    auto: crearSparkGT(texSombra, calidad),
     avioneta: crearAvioneta(),
   };
 
@@ -885,6 +935,9 @@ export function crearGestorPersonajes(texturas) {
         modelos[id].grupo.visible = id === actual;
       }
       autoGrupo.visible = actual === 'auto' || mantenerAutoVisible;
+      if (typeof modelos.auto.establecerPilotoMoto === 'function') {
+        modelos.auto.establecerPilotoMoto(actual === 'auto');
+      }
       if (cambio && animarPop && modelos[actual]) {
         const g = modelos[actual].grupo;
         const escObj = [1, 1, 1];
@@ -904,6 +957,9 @@ export function crearGestorPersonajes(texturas) {
     },
     aplicarEstiloAuto(estilo) {
       modelos.auto.aplicarEstiloVehiculo(estilo);
+      if (typeof modelos.auto.establecerPilotoMoto === 'function') {
+        modelos.auto.establecerPilotoMoto(actual === 'auto');
+      }
     },
     colocarAutoMundo(x, y, z, yaw, visible = true, pitch = 0, roll = 0) {
       autoGrupo.position.set(x, y, z);
