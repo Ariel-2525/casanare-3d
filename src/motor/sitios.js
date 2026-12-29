@@ -3,6 +3,7 @@ import {
   ALCALDIA_AGUAZUL,
   construirAlcaldiaAguazul,
   crearMaterialAlcaldia,
+  crearMaterialLadrilloAlcaldia,
   cercaDelBordeAlcaldia,
   edificioEnAlcaldia,
   enManzanaAlcaldia,
@@ -52,7 +53,9 @@ export class SistemaSitios {
     this.activo = null;
     this.choques = [];
     this.malla = null;
+    this.mallaLadrillo = null;
     this.material = null;
+    this.materialLadrillo = null;
     this.cache = new Map();
   }
 
@@ -61,7 +64,12 @@ export class SistemaSitios {
     this.ciudad = ciudadId;
     this.calidad = calidad;
     if (this.material) this.material.dispose();
-    this.material = crearMaterialAlcaldia(calidad);
+    if (this.materialLadrillo) {
+      this.materialLadrillo.map?.dispose();
+      this.materialLadrillo.dispose();
+    }
+    this.material = crearMaterialAlcaldia();
+    this.materialLadrillo = crearMaterialLadrilloAlcaldia();
   }
 
   actualizar(mundo, x, z) {
@@ -84,6 +92,14 @@ export class SistemaSitios {
     malla.receiveShadow = Boolean(this.calidad?.sombras);
     this.grupo.add(malla);
     this.malla = malla;
+    if (modelo.geometriaLadrillo) {
+      const ladrillo = new THREE.Mesh(modelo.geometriaLadrillo, this.materialLadrillo);
+      ladrillo.name = `${sitio.id}-ladrillo`;
+      ladrillo.castShadow = malla.castShadow;
+      ladrillo.receiveShadow = malla.receiveShadow;
+      this.grupo.add(ladrillo);
+      this.mallaLadrillo = ladrillo;
+    }
     this.activo = sitio.id;
     this.choques = modelo.choques;
     this.modelo = modelo;
@@ -94,6 +110,10 @@ export class SistemaSitios {
       this.grupo.remove(this.malla);
       this.malla = null;
     }
+    if (this.mallaLadrillo) {
+      this.grupo.remove(this.mallaLadrillo);
+      this.mallaLadrillo = null;
+    }
     this.activo = null;
     this.choques = [];
     this.modelo = null;
@@ -101,9 +121,14 @@ export class SistemaSitios {
 
   disponer() {
     this.descargar();
-    for (const modelo of this.cache.values()) modelo.geometria.dispose();
+    for (const modelo of this.cache.values()) {
+      modelo.geometria.dispose();
+      modelo.geometriaLadrillo?.dispose();
+    }
     this.cache.clear();
     this.material?.dispose();
+    this.materialLadrillo?.map?.dispose();
+    this.materialLadrillo?.dispose();
     this.escena.remove(this.grupo);
   }
 }

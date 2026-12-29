@@ -25,29 +25,34 @@ export const ALCALDIA_AGUAZUL = {
 };
 
 const C = {
-  ladrillo: 0xb56a48,
-  ladrilloOsc: 0x8d4c34,
-  concreto: 0xc5c2b8,
-  cubierta: 0xd8d4c8,
-  metal: 0xd5dbe0,
-  vidrio: 0x7fa0b4,
-  reja: 0x1a1c1e,
+  ladrillo: 0xd08968,
+  ladrilloOsc: 0xb56a4c,
+  concreto: 0xe4dccb,
+  cubierta: 0xf0ebe2,
+  metal: 0xe8eef1,
+  metalOsc: 0xb7c2c8,
+  vidrio: 0x2f4a58,
+  marco: 0x3d2c26,
+  reja: 0x14171b,
   verde: 0x3f8a4a,
   azul: 0x3d7ea6,
   solar: 0x1c2c4a,
   baldosa: 0xb5523a,
   pasto: 0x5d8a45,
-  asta: 0xcfd4d8,
-  bandera: 0xf0c21e,
+  asta: 0xd5dbe0,
   monumento: 0xf2f1ea,
   palma: 0x2f6b38,
+  blanco: 0xf4f1ea,
+  muroL: 0xc98468,
+  muroLBase: 0x9a5640,
 };
 
 class Acum {
-  constructor() {
+  constructor(conUv = false) {
     this.p = [];
     this.n = [];
     this.c = [];
+    this.uv = conUv ? [] : null;
   }
   tri(a, b, c, col) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
@@ -55,11 +60,17 @@ class Acum {
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l; ny /= l; nz /= l;
-    const color = new THREE.Color(col);
+    const color = new THREE.Color(this.uv ? 0xffffff : col);
+    const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
     for (const q of [a, b, c]) {
       this.p.push(q[0], q[1], q[2]);
       this.n.push(nx, ny, nz);
       this.c.push(color.r, color.g, color.b);
+      if (this.uv) {
+        if (ay >= ax && ay >= az) this.uv.push(q[0] * 0.42, q[2] * 0.42);
+        else if (ax >= az) this.uv.push(q[2] * 0.42, q[1] * 0.42);
+        else this.uv.push(q[0] * 0.42, q[1] * 0.42);
+      }
     }
   }
   quad(a, b, c, d, col) {
@@ -80,11 +91,24 @@ class Acum {
     this.quad(v[2], v[3], v[7], v[6], col);
     this.quad(v[3], v[0], v[4], v[7], col);
   }
+  cilindro(cx, cy, cz, radio, alto, col, lados = 12) {
+    const y0 = cy - alto / 2, y1 = cy + alto / 2;
+    for (let i = 0; i < lados; i++) {
+      const a0 = (i / lados) * Math.PI * 2;
+      const a1 = ((i + 1) / lados) * Math.PI * 2;
+      const x0 = cx + Math.cos(a0) * radio, z0 = cz + Math.sin(a0) * radio;
+      const x1 = cx + Math.cos(a1) * radio, z1 = cz + Math.sin(a1) * radio;
+      this.quad([x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], col);
+      this.tri([cx, y1, cz], [x0, y1, z0], [x1, y1, z1], col);
+      this.tri([cx, y0, cz], [x1, y0, z1], [x0, y0, z0], col);
+    }
+  }
   geometria() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
+    if (this.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
     g.computeBoundingSphere();
     return g;
   }
@@ -130,14 +154,58 @@ function ejes() {
   return { ux: uxn, uz: uzn, vx, vz, yaw: Math.atan2(vx, vz) };
 }
 
-function mundo(ox, oz, u, v, yaw) {
+function mundo(ox, oz, u, v) {
   const e = ejes();
   return [ox + u * e.ux + v * e.vx, oz + u * e.uz + v * e.vz];
 }
 
 function agregarPalma(acc, x, y, z, esc = 1) {
-  acc.caja(x, y + 2.4 * esc, z, 0.12 * esc, 2.4 * esc, 0.12 * esc, 0, 0x6b4a2a);
-  acc.caja(x, y + 5.0 * esc, z, 1.5 * esc, 0.18 * esc, 1.5 * esc, 0.4, C.palma);
+  acc.cilindro(x, y + 2.4 * esc, z, 0.15 * esc, 4.8 * esc, 0x6b4a2a, 7);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    acc.caja(
+      x + Math.cos(a) * 1.2 * esc,
+      y + 4.95 * esc,
+      z + Math.sin(a) * 1.2 * esc,
+      1.35 * esc,
+      0.05 * esc,
+      0.2 * esc,
+      a,
+      C.palma,
+    );
+  }
+}
+
+function texturaLadrillo() {
+  if (typeof document === 'undefined') return null;
+  const lado = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = lado;
+  canvas.height = lado;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#c9a08c';
+  ctx.fillRect(0, 0, lado, lado);
+  const filas = 36;
+  const alto = lado / filas;
+  const ancho = 38;
+  for (let f = 0; f < filas; f++) {
+    const despl = (f % 2) * (ancho * 0.5);
+    for (let x = -ancho; x < lado + ancho; x += ancho) {
+      const n = (f * 19 + x * 11) % 28;
+      const r = 186 + n;
+      const g = 112 + Math.round(n * 0.42);
+      const b = 82 + Math.round(n * 0.28);
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(x + despl + 1.2, f * alto + 1.15, ancho - 2.4, alto - 2.3);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /**
@@ -145,192 +213,379 @@ function agregarPalma(acc, x, y, z, esc = 1) {
  * Devuelve geometría fusionada, colisiones y un recuento de piezas.
  */
 export function construirAlcaldiaAguazul(alturaFn = () => 0) {
-  const acc = new Acum();
+  const ladrillo = new Acum(true);
+  const acc = new Acum(false);
   const choques = [];
   const piezas = {};
-  const marca = (k) => { piezas[k] = (piezas[k] || 0) + 1; };
+  const marca = (k, n = 1) => { piezas[k] = (piezas[k] || 0) + n; };
   const { yaw } = ejes();
-  void yaw;
   const y0 = alturaFn(ALCALDIA_AGUAZUL.x, ALCALDIA_AGUAZUL.z);
 
   const OX = 436.0, OZ = 264.9;
-  const poner = (u, v, hx, hy, hz, col, y = y0) => {
-    const [x, z] = mundo(OX, OZ, u, v, yaw);
-    acc.caja(x, y + hy, z, hx, hy, hz, yaw, col);
+  const cajaMundo = (dest, u, v, hx, hy, hz, col, yBase, altoCentro) => {
+    const [x, z] = mundo(OX, OZ, u, v);
+    dest.caja(x, yBase + altoCentro, z, hx, hy, hz, yaw, col);
     return [x, z];
   };
+  const ponerL = (u, v, hx, hy, hz, col, y = y0) => cajaMundo(ladrillo, u, v, hx, hy, hz, col, y, hy);
+  const poner = (u, v, hx, hy, hz, col, y = y0) => cajaMundo(acc, u, v, hx, hy, hz, col, y, hy);
 
-  // --- Edificio principal de ladrillo, silueta escalonada, frente a Calle 11 ---
-  const base = poner(0, 0, 16.5, 3.3, 9.2, C.ladrillo);
+  const ventana = (u, v, y, ancho, alto, eje) => {
+    const marco = 0.07;
+    if (eje === 'v') {
+      poner(u, v, ancho / 2 + marco, alto / 2 + marco, 0.05, C.marco, y);
+      poner(u, v + 0.045, ancho / 2, alto / 2, 0.026, C.vidrio, y + 0.02);
+    } else {
+      poner(u, v, 0.05, alto / 2 + marco, ancho / 2 + marco, C.marco, y);
+      poner(u + 0.045, v, 0.026, alto / 2, ancho / 2, C.vidrio, y + 0.02);
+    }
+    marca('ventana');
+  };
+
+  const alero = (u, v, hx, hz, y) => {
+    ponerL(u, v, hx, 0.22, hz, C.ladrillo, y);
+    ponerL(u, v + hz - 0.04, hx + 0.18, 0.12, 0.18, C.ladrilloOsc, y + 0.28);
+    poner(u, v + hz + 0.02, hx + 0.06, 0.04, 0.14, C.concreto, y - 0.02);
+    marca('alero');
+  };
+
+  const celosia = (u, v, hx, y) => {
+    ponerL(u, v, hx, 0.16, 0.11, C.ladrilloOsc, y);
+    const n = Math.max(4, Math.floor(hx / 0.34));
+    for (let i = -n; i <= n; i++) {
+      ponerL(u + i * 0.34, v + 0.08, 0.065, 0.16, 0.075, C.ladrillo, y);
+    }
+    marca('celosia');
+  };
+
+  // --- Alcaldía: ladrillo, silueta escalonada, voladizos y aleros hacia Calle 11 ---
+  // Torre izquierda, tres plantas, más alta que el ala derecha.
+  ponerL(-16.4, -1.05, 5.35, 5.15, 6.35, C.ladrillo);
+  alero(-16.4, 6.35, 6.45, 1.95, y0 + 3.28);
+  alero(-16.4, 6.52, 6.62, 2.05, y0 + 6.62);
+  alero(-16.4, 6.68, 6.78, 2.15, y0 + 10.02);
+  poner(-16.4, -1.05, 5.65, 0.12, 6.65, C.cubierta, y0 + 10.3);
+  celosia(-16.4, 5.55, 4.95, y0 + 3.18);
+  celosia(-16.4, 5.55, 4.95, y0 + 6.52);
+  celosia(-16.4, 5.55, 4.95, y0 + 9.88);
   marca('principal');
-  poner(0, 0.2, 15.2, 3.15, 8.4, C.ladrilloOsc, y0 + 6.6);
-  poner(-4.2, 0.4, 8.4, 2.7, 7.2, C.ladrillo, y0 + 12.9);
-  poner(6.8, -0.6, 6.2, 2.35, 6.4, C.ladrillo, y0 + 12.9);
-  // Voladizos y aleros
-  poner(0, 8.6, 17.2, 0.22, 1.5, C.ladrilloOsc, y0 + 6.45);
-  poner(0, 8.4, 16.4, 0.22, 1.4, C.ladrilloOsc, y0 + 12.75);
-  poner(-4.2, 7.2, 9.0, 0.2, 1.2, C.ladrilloOsc, y0 + 18.2);
-  // Cubierta plana y penthouse con antena
-  poner(-1.2, -0.4, 7.4, 0.18, 5.6, C.cubierta, y0 + 18.35);
-  poner(-1.0, -0.2, 4.6, 2.15, 3.6, C.ladrillo, y0 + 18.5);
-  poner(-1.0, -0.2, 5.0, 0.16, 4.0, C.cubierta, y0 + 22.7);
-  const [ax, az] = mundo(OX, OZ, -1.0, -0.2, yaw);
-  acc.caja(ax, y0 + 26.4, az, 0.08, 3.6, 0.08, 0, C.asta);
-  acc.caja(ax, y0 + 29.6, az, 0.7, 0.08, 0.08, 0, C.metal);
-  marca('antena');
-  // Columnas del pórtico
-  for (const u of [-6.5, -2.2, 2.2, 6.5]) {
-    poner(u, 8.9, 0.28, 3.15, 0.28, C.concreto);
-    marca('columna');
-  }
-  // Ventanas
-  for (const piso of [1.7, 8.1, 14.4]) {
-    for (const u of [-12, -7.5, -3, 1.5, 6, 10.5]) {
-      poner(u, 9.15, 1.15, 0.85, 0.08, C.vidrio, y0 + piso);
+
+  // Ala derecha, dos plantas, más baja.
+  ponerL(15.8, -0.7, 4.85, 3.28, 5.85, C.ladrillo);
+  alero(15.8, 6.15, 5.85, 1.82, y0 + 3.22);
+  alero(15.8, 6.32, 6.02, 1.92, y0 + 6.42);
+  poner(15.8, -0.7, 5.15, 0.12, 6.15, C.cubierta, y0 + 6.56);
+  celosia(15.8, 5.35, 4.45, y0 + 3.12);
+  celosia(15.8, 5.35, 4.45, y0 + 6.28);
+
+  // Planta baja central, rehundida detrás del pórtico abierto.
+  const base = ponerL(0.05, -3.35, 10.15, 1.58, 3.25, C.ladrillo);
+  ponerL(-9.85, -0.45, 0.48, 1.58, 3.65, C.ladrillo);
+  ponerL(9.95, -0.45, 0.48, 1.58, 3.65, C.ladrillo);
+  poner(0.05, 0.05, 3.35, 1.38, 0.06, C.vidrio, y0 + 0.16);
+
+  // Voladizo del segundo cuerpo, apoyado en columnas blancas.
+  ponerL(0.0, 1.95, 11.15, 1.68, 6.75, C.ladrillo, y0 + 3.16);
+  alero(0.0, 9.45, 12.45, 2.25, y0 + 6.38);
+  ponerL(0.0, 11.25, 12.65, 0.16, 0.26, C.ladrilloOsc, y0 + 6.88);
+  celosia(0.0, 8.85, 10.45, y0 + 3.42);
+  marca('voladizo');
+
+  // Tercer cuerpo, retranqueado respecto al voladizo.
+  ponerL(-1.35, -0.45, 8.15, 1.55, 4.95, C.ladrillo, y0 + 6.52);
+  ponerL(8.85, -0.55, 3.15, 1.15, 4.45, C.ladrillo, y0 + 6.42);
+  alero(-1.05, 5.05, 9.45, 1.48, y0 + 9.48);
+  ponerL(-1.05, 6.35, 9.58, 0.14, 0.2, C.ladrilloOsc, y0 + 9.92);
+  celosia(-1.05, 4.75, 7.55, y0 + 6.72);
+
+  // Cubiertas claras y penthouse con antena de celosía.
+  poner(-1.05, -0.75, 7.85, 0.12, 4.55, C.cubierta, y0 + 9.62);
+  poner(8.85, -0.55, 3.35, 0.12, 4.65, C.cubierta, y0 + 8.72);
+  ponerL(-0.25, -0.55, 4.65, 2.22, 3.35, C.ladrillo, y0 + 9.72);
+  poner(-0.25, -0.55, 5.0, 0.13, 3.65, C.cubierta, y0 + 14.16);
+  alero(-0.25, 3.15, 5.25, 0.82, y0 + 13.82);
+  celosia(-0.25, 2.95, 4.25, y0 + 11.85);
+  marca('penthouse');
+
+  const [ax, az] = mundo(OX, OZ, -0.25, -0.55);
+  const yAnt = y0 + 14.42;
+  const altoAnt = 13.4;
+  for (let i = 0; i <= 16; i++) {
+    const t = i / 16;
+    const yb = yAnt + t * altoAnt;
+    const w = 1.62 - t * 0.52;
+    acc.caja(ax, yb, az, w, 0.05, 0.05, 0, C.metalOsc);
+    acc.caja(ax, yb, az, 0.05, 0.05, w, 0, C.metalOsc);
+    if (i < 16) {
+      acc.caja(ax, yb + 0.4, az, w * 0.92, 0.032, 0.032, Math.PI / 4, C.metalOsc);
+      acc.caja(ax, yb + 0.4, az, w * 0.92, 0.032, 0.032, -Math.PI / 4, C.metalOsc);
     }
   }
-  // Entrada de vidrio y letrero
-  poner(0, 9.35, 2.4, 1.7, 0.1, C.vidrio, y0 + 0.15);
-  poner(0, 9.55, 3.3, 0.28, 0.08, C.concreto, y0 + 3.55);
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    acc.caja(ax + dx * 1.28, yAnt + altoAnt * 0.5, az + dz * 1.28, 0.08, altoAnt * 0.5, 0.08, 0, C.asta);
+  }
+  acc.caja(ax, yAnt + altoAnt + 0.95, az, 0.05, 0.95, 0.05, 0, C.asta);
+  acc.caja(ax, yAnt + altoAnt * 0.72, az, 2.15, 0.04, 0.04, 0.4, C.metal);
+  acc.caja(ax + 1.1, yAnt + altoAnt * 0.55, az, 0.82, 0.055, 0.055, 0.2, C.metal);
+  marca('antena');
+
+  // Pórtico abierto: columnas blancas delante del acceso, visibles desde la calle.
+  for (const u of [-7.4, -3.7, 0, 3.7, 7.4]) {
+    const [cx, cz] = mundo(OX, OZ, u, 11.15);
+    acc.cilindro(cx, y0 + 1.62, cz, 0.64, 3.24, 0xffffff, 16);
+    acc.caja(cx, y0 + 3.34, cz, 0.78, 0.12, 0.78, yaw, 0xffffff);
+    acc.cilindro(cx, y0 + 0.12, cz, 0.74, 0.24, 0xffffff, 12);
+    marca('columna');
+  }
+  poner(0.0, 10.35, 8.75, 0.14, 1.62, 0xf7f4ee, y0 + 3.12);
+  poner(0.1, 0.25, 1.62, 1.32, 0.06, C.vidrio, y0 + 0.14);
+  poner(-2.65, 0.18, 0.72, 1.18, 0.05, C.vidrio, y0 + 0.18);
+  poner(2.85, 0.18, 0.72, 1.18, 0.05, C.vidrio, y0 + 0.18);
+  poner(0.05, 9.75, 3.55, 0.06, 1.95, C.baldosa, y0);
   marca('entrada');
 
-  choques.push({ clave: 'alcaldia', x: base[0], y: y0, z: base[1], hx: 16.8, hz: 9.6, yaw, y0: y0 - 0.4, y1: y0 + 23 });
+  // Ventanas estrechas, como en la fachada real.
+  for (const piso of [1.42, 4.72, 8.05]) {
+    for (const u of [-18.3, -16.4, -14.5]) ventana(u, 5.55, y0 + piso, 0.46, 1.48, 'v');
+  }
+  for (const piso of [1.32, 4.52]) {
+    for (const u of [13.2, 15.8, 18.3]) ventana(u, 5.35, y0 + piso, 0.72, 1.18, 'v');
+  }
+  for (const u of [-6.6, -3.9, 4.3, 7.0]) ventana(u, 0.05, y0 + 1.22, 0.92, 1.18, 'v');
+  for (const u of [-7.8, -4.6, -1.5, 1.6, 4.7, 7.8]) ventana(u, 8.85, y0 + 4.78, 0.98, 1.18, 'v');
+  for (const u of [-5.9, -2.95, 0.05, 3.05]) ventana(u, 4.75, y0 + 8.05, 0.88, 1.12, 'v');
+  ventana(-0.25, 2.95, y0 + 12.15, 1.08, 1.05, 'v');
+  ventana(-2.55, 2.95, y0 + 12.15, 0.78, 1.05, 'v');
+  ventana(1.95, 2.95, y0 + 12.15, 0.78, 1.05, 'v');
+  for (const v of [-4.8, -1.7, 1.5]) ventana(-21.85, v, y0 + 1.95, 0.78, 1.18, 'u');
+  for (const v of [-4.8, -1.7, 1.5]) ventana(-21.85, v, y0 + 5.25, 0.78, 1.12, 'u');
+  for (const v of [-4.8, -1.7, 1.5]) ventana(-21.85, v, y0 + 8.45, 0.78, 1.05, 'u');
 
-  // Cerramiento de la Alcaldía hacia Calle 11: ladrillo, reja negra y portón.
-  // El resto de la manzana queda abierto para el edificio en L y los anexos.
-  const frenteA = mundo(OX, OZ, -18.5, 14.6, yaw);
-  const frenteB = mundo(OX, OZ, 18.5, 14.6, yaw);
-  const ladoIzq = mundo(OX, OZ, -18.5, 3.2, yaw);
-  const ladoDer = mundo(OX, OZ, 18.5, 4.8, yaw);
+  choques.push({ clave: 'alcaldia', x: base[0], y: y0, z: base[1], hx: 20.2, hz: 9.2, yaw, y0: y0 - 0.4, y1: y0 + 17.2 });
+
+  // Cerramiento hacia Calle 11: muro de ladrillo, reja negra y portón de dos hojas.
+  const frenteA = mundo(OX, OZ, -21.4, 14.85);
+  const frenteB = mundo(OX, OZ, 21.4, 14.85);
+  const ladoIzq = mundo(OX, OZ, -21.4, 0.6);
+  const ladoDer = mundo(OX, OZ, 21.4, 2.2);
   const tramosCerca = [
     [ladoIzq, frenteA, false],
     [frenteA, frenteB, true],
     [frenteB, ladoDer, false],
   ];
+  const pilar = (x, z, y, alto = 1.32) => {
+    ladrillo.caja(x, y + alto, z, 0.4, alto, 0.4, yaw, C.ladrillo);
+    ladrillo.caja(x, y + alto * 2 + 0.08, z, 0.48, 0.09, 0.48, yaw, C.ladrilloOsc);
+    marca('pilar');
+  };
+  const hojaPorton = (gx, gz, ux, uz, yawC, y, hoja) => {
+    const hx = gx + ux * hoja, hz = gz + uz * hoja;
+    acc.caja(hx, y + 2.48, hz, 0.05, 0.05, 1.22, yawC, C.reja);
+    acc.caja(hx, y + 1.32, hz, 0.042, 0.042, 1.22, yawC, C.reja);
+    acc.caja(hx, y + 0.22, hz, 0.05, 0.05, 1.22, yawC, C.reja);
+    acc.caja(hx - ux * 1.22, y + 1.35, hz - uz * 1.22, 0.048, 1.25, 0.048, yawC, C.reja);
+    acc.caja(hx + ux * 1.22, y + 1.35, hz + uz * 1.22, 0.048, 1.25, 0.048, yawC, C.reja);
+    for (let k = -8; k <= 8; k++) {
+      acc.caja(hx + ux * k * 0.14, y + 1.35, hz + uz * k * 0.14, 0.03, 1.18, 0.03, yawC, C.reja);
+    }
+  };
   for (const [a, b, esFrente] of tramosCerca) {
-    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     const dx = b[0] - a[0], dz = b[1] - a[1];
     const largo = Math.hypot(dx, dz);
+    const ux = dx / largo, uz = dz / largo;
     const yawC = Math.atan2(dx, dz);
+    const nPil = Math.max(2, Math.round(largo / 2.45));
+    for (let i = 0; i <= nPil; i++) {
+      const t = i / nPil;
+      const x = a[0] + dx * t, z = a[1] + dz * t;
+      const enPorton = esFrente && Math.abs(t - 0.5) < 0.08;
+      if (!enPorton) pilar(x, z, alturaFn(x, z));
+    }
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     const y = alturaFn(mx, mz);
     if (esFrente) {
-      const ux = dx / largo, uz = dz / largo;
-      const ala = largo * 0.34;
-      acc.caja(mx - ux * largo * 0.28, y + 0.72, mz - uz * largo * 0.28, 0.24, 0.72, ala / 2, yawC, C.ladrillo);
-      acc.caja(mx + ux * largo * 0.28, y + 0.72, mz + uz * largo * 0.28, 0.24, 0.72, ala / 2, yawC, C.ladrillo);
-      acc.caja(mx - ux * largo * 0.28, y + 1.7, mz - uz * largo * 0.28, 0.05, 0.7, ala / 2, yawC, C.reja);
-      acc.caja(mx + ux * largo * 0.28, y + 1.7, mz + uz * largo * 0.28, 0.05, 0.7, ala / 2, yawC, C.reja);
-      acc.caja(mx, y + 1.55, mz, 0.05, 0.85, 1.7, yawC, C.reja);
+      const ala = largo * 0.372;
+      ladrillo.caja(mx - ux * largo * 0.298, y + 0.58, mz - uz * largo * 0.298, 0.26, 0.58, ala / 2, yawC, C.ladrillo);
+      ladrillo.caja(mx + ux * largo * 0.298, y + 0.58, mz + uz * largo * 0.298, 0.26, 0.58, ala / 2, yawC, C.ladrillo);
+      const barras = Math.max(16, Math.round(ala / 0.18));
+      for (let i = 0; i <= barras; i++) {
+        const t = -ala / 2 + (ala * i) / barras;
+        acc.caja(mx - ux * largo * 0.298 + ux * t, y + 1.78, mz - uz * largo * 0.298 + uz * t, 0.036, 1.16, 0.036, yawC, C.reja);
+        acc.caja(mx + ux * largo * 0.298 + ux * t, y + 1.78, mz + uz * largo * 0.298 + uz * t, 0.036, 1.16, 0.036, yawC, C.reja);
+      }
+      acc.caja(mx - ux * largo * 0.298, y + 2.88, mz - uz * largo * 0.298, 0.045, 0.045, ala / 2, yawC, C.reja);
+      acc.caja(mx + ux * largo * 0.298, y + 2.88, mz + uz * largo * 0.298, 0.045, 0.045, ala / 2, yawC, C.reja);
+      acc.caja(mx - ux * largo * 0.298, y + 1.62, mz - uz * largo * 0.298, 0.036, 0.036, ala / 2, yawC, C.reja);
+      acc.caja(mx + ux * largo * 0.298, y + 1.62, mz + uz * largo * 0.298, 0.036, 0.036, ala / 2, yawC, C.reja);
+      pilar(mx - ux * 2.55, mz - uz * 2.55, y, 1.48);
+      pilar(mx + ux * 2.55, mz + uz * 2.55, y, 1.48);
+      hojaPorton(mx, mz, ux, uz, yawC, y, -1.28);
+      hojaPorton(mx, mz, ux, uz, yawC, y, 1.28);
       marca('porton');
-      choques.push({ clave: 'cerca', x: mx - ux * largo * 0.28, y, z: mz - uz * largo * 0.28, hx: 0.28, hz: ala / 2, yaw: yawC, y0: y - 0.4, y1: y + 2.2 });
-      choques.push({ clave: 'cerca', x: mx + ux * largo * 0.28, y, z: mz + uz * largo * 0.28, hx: 0.28, hz: ala / 2, yaw: yawC, y0: y - 0.4, y1: y + 2.2 });
+      marca('reja');
+      choques.push({ clave: 'cerca', x: mx - ux * largo * 0.298, y, z: mz - uz * largo * 0.298, hx: 0.28, hz: ala / 2, yaw: yawC, y0: y - 0.4, y1: y + 2.9 });
+      choques.push({ clave: 'cerca', x: mx + ux * largo * 0.298, y, z: mz + uz * largo * 0.298, hx: 0.28, hz: ala / 2, yaw: yawC, y0: y - 0.4, y1: y + 2.9 });
     } else {
-      acc.caja(mx, y + 0.55, mz, 0.22, 0.55, largo / 2, yawC, C.ladrillo);
-      acc.caja(mx, y + 1.5, mz, 0.05, 0.62, largo / 2, yawC, C.reja);
-      choques.push({ clave: 'cerca', x: mx, y, z: mz, hx: 0.28, hz: largo / 2, yaw: yawC, y0: y - 0.4, y1: y + 2.2 });
+      ladrillo.caja(mx, y + 0.56, mz, 0.24, 0.56, largo / 2, yawC, C.ladrillo);
+      const barras = Math.max(6, Math.round(largo / 0.2));
+      for (let i = 0; i <= barras; i++) {
+        const t = -largo / 2 + (largo * i) / barras;
+        acc.caja(a[0] + ux * (t + largo / 2), y + 1.68, a[1] + uz * (t + largo / 2), 0.034, 1.1, 0.034, yawC, C.reja);
+      }
+      acc.caja(mx, y + 2.72, mz, 0.042, 0.042, largo / 2, yawC, C.reja);
+      acc.caja(mx, y + 1.56, mz, 0.034, 0.034, largo / 2, yawC, C.reja);
+      marca('reja');
+      choques.push({ clave: 'cerca', x: mx, y, z: mz, hx: 0.28, hz: largo / 2, yaw: yawC, y0: y - 0.4, y1: y + 2.8 });
     }
     marca('cerramiento');
   }
 
-  // Plaza, baldosa roja, jardines, palmas, banderas y monumento
-  const [px, pz] = mundo(OX, OZ, 0, 11.4, yaw);
+  // Plaza, baldosa, palmas laterales, banderas y monumento.
+  const [px, pz] = mundo(OX, OZ, 0, 10.9);
   const yp = alturaFn(px, pz);
-  acc.caja(px, yp + 0.06, pz, 14, 0.06, 8.5, yaw, C.baldosa);
-  acc.caja(px, yp + 0.08, pz, 4.2, 0.05, 2.4, yaw, C.pasto);
+  acc.caja(px, yp + 0.06, pz, 16.2, 0.06, 5.6, yaw, C.baldosa);
+  acc.caja(px, yp + 0.08, pz, 3.6, 0.05, 1.6, yaw, C.pasto);
   marca('plaza');
-  agregarPalma(acc, px - 6, yp, pz + 2, 1.05);
-  agregarPalma(acc, px + 6.5, yp, pz + 1.5, 0.95);
-  agregarPalma(acc, px - 2, yp, pz + 5, 1.1);
+  agregarPalma(acc, px - 13.1, yp, pz - 1.5, 0.72);
+  agregarPalma(acc, px + 13.2, yp, pz - 1.4, 0.7);
   marca('palma');
-  acc.caja(px + 8.5, yp + 1.1, pz - 1, 0.7, 1.1, 0.7, yaw, C.monumento);
-  acc.caja(px + 8.5, yp + 2.5, pz - 1, 0.28, 0.45, 0.22, yaw, C.monumento);
+  acc.caja(px + 8.9, yp + 1.05, pz - 1.4, 0.65, 1.05, 0.65, yaw, C.monumento);
+  acc.caja(px + 8.9, yp + 2.35, pz - 1.4, 0.22, 0.38, 0.16, yaw, C.monumento);
   marca('monumento');
-  for (const [du, col] of [[-3.2, 0xf0c21e], [0, 0xf2c200], [3.2, 0x2e8b57]]) {
-    const [fx, fz] = mundo(px, pz, du, -3.4, yaw);
-    acc.caja(fx, yp + 3.1, fz, 0.05, 3.1, 0.05, 0, C.asta);
-    acc.caja(fx + 0.7, yp + 5.5, fz, 0.7, 0.4, 0.03, yaw, col);
+  for (const [du, col] of [[-3.4, 0xf0c21e], [0, 0xf2c200], [3.4, 0x2e8b57]]) {
+    const [fx, fz] = mundo(px, pz, du, -3.2);
+    acc.caja(fx, yp + 3.05, fz, 0.045, 3.05, 0.045, 0, C.asta);
+    acc.caja(fx + 0.65, yp + 5.4, fz, 0.65, 0.38, 0.03, yaw, col);
     marca('bandera');
   }
 
-  // Anexos de cubierta verde y azul
-  const [gx, gz] = mundo(408.0, 312.0, 0, 0, yaw);
+  // Anexos de cubierta verde y azul.
+  const [gx, gz] = mundo(408.0, 312.0, 0, 0);
   const yg = alturaFn(gx, gz);
-  acc.caja(gx, yg + 2.3, gz, 9.5, 2.3, 6.2, yaw, C.ladrillo);
+  ladrillo.caja(gx, yg + 2.3, gz, 9.5, 2.3, 6.2, yaw, C.ladrillo);
   acc.caja(gx, yg + 4.7, gz, 9.8, 0.16, 6.5, yaw, C.verde);
   choques.push({ clave: 'anexoVerde', x: gx, y: yg, z: gz, hx: 9.6, hz: 6.3, yaw, y0: yg - 0.4, y1: yg + 4.9 });
   marca('anexoVerde');
-  const [bx, bz] = mundo(424.0, 326.0, 0, 0, yaw);
+  const [bx, bz] = mundo(424.0, 326.0, 0, 0);
   const yb = alturaFn(bx, bz);
   acc.caja(bx, yb + 2.1, bz, 11.2, 2.1, 4.4, yaw, C.concreto);
   acc.caja(bx, yb + 4.3, bz, 11.5, 0.16, 4.7, yaw, C.azul);
   choques.push({ clave: 'anexoAzul', x: bx, y: yb, z: bz, hx: 11.3, hz: 4.5, yaw, y0: yb - 0.4, y1: yb + 4.5 });
   marca('anexoAzul');
 
-  // Parqueadero con filas de paneles solares
-  const [sx, sz] = mundo(444.0, 318.0, 0, 0, yaw);
+  // Parqueadero con paneles solares.
+  const [sx, sz] = mundo(444.0, 318.0, 0, 0);
   const ys = alturaFn(sx, sz);
   acc.caja(sx, ys + 0.05, sz, 16, 0.05, 9, yaw, 0x6a6d70);
   for (const fila of [-4.2, 0, 4.2]) {
     for (let k = -6; k <= 6; k += 3) {
-      const [pxs, pzs] = mundo(sx, sz, k, fila, yaw);
+      const [pxs, pzs] = mundo(sx, sz, k, fila);
       acc.caja(pxs, ys + 2.15, pzs, 1.35, 0.06, 0.85, yaw, C.solar);
-      acc.caja(pxs, ys + 1.05, pzs, 0.06, 1.05, 0.06, yaw, C.metal);
+      acc.caja(pxs, ys + 1.05, pzs, 0.06, 1.05, 0.06, yaw, C.metalOsc);
     }
   }
   marca('solares');
   choques.push({ clave: 'solar', x: sx, y: ys, z: sz, hx: 1.2, hz: 1.2, yaw, y0: ys - 0.4, y1: ys + 2.3 });
 
-  // Edificio terminado en L, tres pisos, ladrillo y cubierta metálica clara.
-  // Vanos largos de la foto, cerrados con vidrio para que se vea terminado.
+  // Edificio terminado en L: ladrillo, base más oscura, cubierta metálica clara y vanos largos.
   const LX = 392.0, LZ = 286.0;
-  const [lx, lz] = mundo(LX, LZ, 0, 0, yaw);
+  const cajaLadrilloL = (u, v, hx, hy, hz, col, yBase, altoCentro) => {
+    const [x, z] = mundo(LX, LZ, u, v);
+    ladrillo.caja(x, yBase + altoCentro, z, hx, hy, hz, yaw, col);
+    return [x, z];
+  };
+  const cajaL = (u, v, hx, hy, hz, col, yBase, altoCentro) => {
+    const [x, z] = mundo(LX, LZ, u, v);
+    acc.caja(x, yBase + altoCentro, z, hx, hy, hz, yaw, col);
+    return [x, z];
+  };
+  const [lx, lz] = mundo(LX, LZ, 2.4, -5.4);
   const yl = alturaFn(lx, lz);
-  const altoPiso = 3.15;
-  const altoL = altoPiso * 3;
-  acc.caja(lx, yl + altoL / 2, lz, 12.4, altoL / 2, 6.1, yaw, C.ladrillo);
-  const [lx2, lz2] = mundo(LX, LZ, -7.1, 8.6, yaw);
-  acc.caja(lx2, yl + altoL / 2, lz2, 5.3, altoL / 2, 8.5, yaw, C.ladrillo);
-  for (let piso = 1; piso <= 3; piso++) {
-    const yLosa = yl + piso * altoPiso;
-    acc.caja(lx, yLosa, lz, 12.55, 0.08, 6.25, yaw, C.concreto);
-    acc.caja(lx2, yLosa, lz2, 5.45, 0.08, 8.65, yaw, C.concreto);
+  const altoPiso = 3.28;
+  const altoL = altoPiso * 2;
+  // Ala larga y ala corta: planta en L, recodo abierto hacia el patio.
+  cajaLadrilloL(2.4, -5.4, 17.4, altoL / 2, 4.25, C.muroL, yl, altoL / 2);
+  cajaLadrilloL(-13.8, 8.9, 4.15, altoL / 2, 13.55, C.muroL, yl, altoL / 2);
+  cajaLadrilloL(2.4, -5.4, 17.55, 0.92, 4.38, C.muroLBase, yl, 0.92);
+  cajaLadrilloL(-13.8, 8.9, 4.28, 0.92, 13.68, C.muroLBase, yl, 0.92);
+  const [lx2, lz2] = mundo(LX, LZ, -13.8, 8.9);
+  cajaL(2.4, -5.4, 17.05, 0.08, 3.95, C.concreto, yl, altoPiso);
+  cajaL(-13.8, 8.9, 3.85, 0.08, 13.25, C.concreto, yl, altoPiso);
+  // Cubierta metálica clara, alero corto y nervios.
+  cajaL(2.4, -5.4, 19.05, 0.24, 5.65, 0xf3f6f8, yl, altoL + 0.36);
+  cajaL(-13.8, 8.9, 5.55, 0.24, 14.95, 0xf3f6f8, yl, altoL + 0.36);
+  cajaL(2.4, -5.4, 18.75, 0.05, 5.35, 0xffffff, yl, altoL + 0.08);
+  cajaL(-13.8, 8.9, 5.25, 0.05, 14.65, 0xffffff, yl, altoL + 0.08);
+  cajaL(2.4, 0.35, 19.05, 0.16, 0.1, C.metalOsc, yl, altoL + 0.16);
+  cajaL(2.4, -11.15, 19.05, 0.16, 0.1, C.metalOsc, yl, altoL + 0.16);
+  cajaL(-19.45, 8.9, 0.1, 0.16, 14.95, C.metalOsc, yl, altoL + 0.16);
+  cajaL(-8.15, 8.9, 0.1, 0.16, 14.95, C.metalOsc, yl, altoL + 0.16);
+  for (let r = -17; r <= 17; r += 1.2) {
+    cajaL(2.4 + r, -5.4, 0.035, 0.03, 4.95, 0xd5dee3, yl, altoL + 0.5);
   }
-  acc.caja(lx, yl + altoL + 0.28, lz, 13.15, 0.22, 6.8, yaw, C.metal);
-  acc.caja(lx2, yl + altoL + 0.28, lz2, 6.0, 0.22, 9.2, yaw, C.metal);
+  for (let r = -13; r <= 13; r += 1.2) {
+    cajaL(-13.8, 8.9 + r, 4.85, 0.03, 0.035, 0xd5dee3, yl, altoL + 0.5);
+  }
   marca('edificioL');
-  const vidrioL = 0x8eb4c6;
-  const ponerVentana = (u, v, hx, hy, hz, piso) => {
-    const [vx, vz] = mundo(LX, LZ, u, v, yaw);
-    acc.caja(vx, yl + piso * altoPiso + 1.55, vz, hx, hy, hz, yaw, vidrioL);
+  marca('cubiertaL');
+
+  const vanoLargo = (u, v, ancho, eje, piso) => {
+    const y = yl + piso * altoPiso + 1.82;
+    if (eje === 'v') {
+      cajaL(u, v, ancho / 2 + 0.05, 0.82, 0.045, C.marco, y - 0.82, 0.82);
+      cajaL(u, v + (v > 0 ? 0.035 : -0.035), ancho / 2, 0.7, 0.024, C.vidrio, y - 0.7, 0.7);
+    } else {
+      cajaL(u, v, 0.045, 0.82, ancho / 2 + 0.05, C.marco, y - 0.82, 0.82);
+      cajaL(u + (u > 0 ? 0.035 : -0.035), v, 0.024, 0.7, ancho / 2, C.vidrio, y - 0.7, 0.7);
+    }
     marca('ventanaL');
   };
-  for (let piso = 0; piso < 3; piso++) {
-    for (const u of [-8.2, -2.6, 3.0, 8.4]) ponerVentana(u, 6.18, 1.85, 0.62, 0.07, piso);
-    for (const u of [-8.2, -2.6, 3.0, 8.4]) ponerVentana(u, -6.18, 1.85, 0.62, 0.07, piso);
-    for (const v of [-3.2, 0.4, 3.6]) ponerVentana(12.48, v, 0.07, 0.62, 1.35, piso);
-    for (const v of [5.2, 9.0, 12.6]) ponerVentana(-12.48, v, 0.07, 0.62, 1.45, piso);
-    for (const u of [-10.4, -7.2, -4.0]) ponerVentana(u, 17.18, 1.2, 0.62, 0.07, piso);
+  for (let piso = 0; piso < 2; piso++) {
+    for (const u of [-9.6, 2.4, 14.4]) vanoLargo(u, -1.08, 11.2, 'v', piso);
+    for (const u of [-9.6, 2.4, 14.4]) vanoLargo(u, -9.72, 11.2, 'v', piso);
+    for (const v of [-7.9, -5.4, -2.9]) vanoLargo(19.88, v, 2.2, 'u', piso);
+    for (const v of [0.0, 4.4, 8.9, 13.4, 17.9]) vanoLargo(-18.02, v, 4.05, 'u', piso);
+    for (const u of [-16.2, -13.8, -11.4]) vanoLargo(u, 22.52, 2.1, 'v', piso);
+    for (const v of [1.2, 5.8, 10.4, 15.0]) vanoLargo(-9.58, v, 3.8, 'u', piso);
   }
-  choques.push({ clave: 'edificioL', x: lx, y: yl, z: lz, hx: 12.6, hz: 6.3, yaw, y0: yl - 0.4, y1: yl + altoL + 0.4 });
-  choques.push({ clave: 'edificioL2', x: lx2, y: yl, z: lz2, hx: 5.5, hz: 8.7, yaw, y0: yl - 0.4, y1: yl + altoL + 0.4 });
+  choques.push({ clave: 'edificioL', x: lx, y: yl, z: lz, hx: 17.6, hz: 4.5, yaw, y0: yl - 0.4, y1: yl + altoL + 0.5 });
+  choques.push({ clave: 'edificioL2', x: lx2, y: yl, z: lz2, hx: 4.4, hz: 13.8, yaw, y0: yl - 0.4, y1: yl + altoL + 0.5 });
 
-  // Los árboles de la calle se conservan de la cartografía; aquí solo palmas de la plaza.
-
+  const geometriaLadrillo = ladrillo.geometria();
   const geometria = acc.geometria();
+  const triangulos = (geometria.attributes.position.count + geometriaLadrillo.attributes.position.count) / 3;
   return {
     geometria,
+    geometriaLadrillo,
     choques,
     piezas,
-    triangulos: geometria.attributes.position.count / 3,
+    triangulos,
     origen: { x: ALCALDIA_AGUAZUL.x, z: ALCALDIA_AGUAZUL.z, y: y0 },
   };
 }
 
-export function crearMaterialAlcaldia(calidad) {
-  const opts = { vertexColors: true, roughness: 0.78, metalness: 0.06 };
-  const m = calidad?.id === 'bajo' && !calidad?.altoMovil
-    ? new THREE.MeshLambertMaterial({ vertexColors: true })
-    : new THREE.MeshStandardMaterial(opts);
+export function crearMaterialAlcaldia() {
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.62,
+    metalness: 0.04,
+    emissive: 0x4a4640,
+    emissiveIntensity: 0.18,
+  });
   m.userData.orden = 8;
+  return m;
+}
+
+export function crearMaterialLadrilloAlcaldia() {
+  const mapa = texturaLadrillo();
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    map: mapa || null,
+    color: 0xffffff,
+    roughness: 0.88,
+    metalness: 0.02,
+  });
+  m.userData.orden = 8;
+  m.userData.ladrillo = true;
   return m;
 }

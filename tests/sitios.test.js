@@ -52,7 +52,13 @@ test('el modelo tiene silueta, plaza, anexos, solares y el edificio en L con col
   assert.ok(modelo.piezas.edificioL);
   assert.ok(modelo.piezas.ventanaL >= 30);
   assert.ok(modelo.piezas.porton);
-  assert.ok(modelo.triangulos < 20000, `${modelo.triangulos}`);
+  assert.ok(modelo.piezas.columna >= 4);
+  assert.ok(modelo.piezas.alero >= 2);
+  assert.ok(modelo.piezas.penthouse);
+  assert.ok(modelo.piezas.reja);
+  assert.ok(modelo.piezas.cubiertaL);
+  assert.ok(modelo.geometriaLadrillo);
+  assert.ok(modelo.triangulos < 28000, `${modelo.triangulos}`);
   assert.ok(modelo.choques.length >= 6);
 
   const escena = new THREE.Scene();
