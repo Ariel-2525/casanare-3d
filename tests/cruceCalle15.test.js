@@ -85,7 +85,9 @@ test('la malla, la cubierta y las colisiones cierran el colegio sin cruzar la v√
   assert.ok(modelo.piezas.columna >= 8);
   assert.ok(modelo.piezas.posteMalla >= 20);
   assert.ok(modelo.geometriaMalla);
-  assert.ok(modelo.triangulos < 22000, `${modelo.triangulos}`);
+  assert.ok(modelo.triangulos < 16000, `${modelo.triangulos}`);
+  assert.ok(modelo.piezas.poste >= 6);
+  assert.ok(modelo.piezas.arbol >= 6);
   for (const p of CERCA_COLEGIO) {
     assert.equal(puntoEnAnillo(p[0], p[1], MANZANA.norte), true);
     assert.ok(distVia(p[0], p[1]) > 5.5, 'la malla cruza la v√≠a');

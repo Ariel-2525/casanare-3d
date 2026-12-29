@@ -63,7 +63,7 @@ const C = {
   blanco: 0xf4f3ee,
   azul: 0x1b6fbe,
   azulOsc: 0x134e86,
-  persiana: 0x8f989e,
+  persiana: 0x9aa3a8,
   gris: 0xb4b0a6,
   ocre: 0xc49a62,
   naranja: 0xe07820,
@@ -76,17 +76,28 @@ const C = {
   metalOsc: 0x5f6a70,
   amarillo: 0xf0c42a,
   negro: 0x1a1c1e,
-  rojoAnden: 0xb84a34,
-  verde: 0x3d7a3a,
-  tronco: 0x6a4a2c,
+  rojoAnden: 0xa33a2c,
+  rojoAnden2: 0x8a2e24,
+  rojoAnden3: 0xb24a38,
+  juntaAnden: 0x5a241c,
+  sardinel: 0xe6dfd2,
+  verde: 0x2f6b32,
+  verdeClaro: 0x3f7d3c,
+  tronco: 0x5a3d24,
   vidrio: 0x2a4250,
-  muralA: 0x2f8f6a,
-  muralB: 0xd4533a,
-  muralC: 0x3d6fb5,
-  muralD: 0xe0b03a,
-  muralE: 0x7a3f8a,
-  plaza: 0xcfc6b6,
-  plazaJunta: 0xb3a894,
+  persianaOsc: 0x5c656b,
+  muralCielo: 0x4aa3d8,
+  muralCielo2: 0xf0b24a,
+  muralSol: 0xf2d24a,
+  muralMonte: 0x2f6a4a,
+  muralMonte2: 0x3d6fb5,
+  muralLlano: 0x6aa344,
+  muralFigura: 0x2a2420,
+  muralAcento: 0xd4533a,
+  plaza: 0xa33a2c,
+  plaza2: 0x8a2e24,
+  plazaJunta: 0x5a241c,
+  zocaloCerca: 0x8d8880,
   placa: 0xf7f7f4,
   puerta: 0x4a3428,
 };
@@ -127,6 +138,30 @@ class Acum {
     this.quad(v[1], v[5], v[6], v[2], col);
     this.quad(v[2], v[6], v[7], v[3], col);
     this.quad(v[3], v[7], v[4], v[0], col);
+  }
+  losa(cx, cy, cz, hx, hz, yaw, col) {
+    const co = Math.cos(yaw), si = Math.sin(yaw);
+    const p = (x, z) => [cx + x * co + z * si, cy, cz - x * si + z * co];
+    this.quad(p(-hx, -hz), p(-hx, hz), p(hx, hz), p(hx, -hz), col);
+  }
+  esfera(cx, cy, cz, rx, ry, rz, col, segs = 6, anillos = 3) {
+    const punto = (i, j) => {
+      const v = (j / anillos) * Math.PI;
+      const u = (i / segs) * Math.PI * 2;
+      return [
+        cx + Math.sin(v) * Math.cos(u) * rx,
+        cy + Math.cos(v) * ry,
+        cz + Math.sin(v) * Math.sin(u) * rz,
+      ];
+    };
+    for (let j = 0; j < anillos; j++) {
+      for (let i = 0; i < segs; i++) {
+        const a = punto(i, j), b = punto(i + 1, j), c = punto(i + 1, j + 1), d = punto(i, j + 1);
+        if (j === 0) this.tri(a, c, d, col);
+        else if (j === anillos - 1) this.tri(a, b, c, col);
+        else this.quad(a, b, c, d, col);
+      }
+    }
   }
   cilindro(cx, cy, cz, radio, alto, col, lados = 8) {
     const y0 = cy - alto / 2, y1 = cy + alto / 2;
@@ -188,7 +223,7 @@ function cercaDeCerca(x, z, metros) {
 }
 
 export function ocupaCruce(x, z) {
-  if (Math.hypot(x - CRUCE_CALLE15.x, z - CRUCE_CALLE15.z) < 32) return true;
+  if (Math.hypot(x - CRUCE_CALLE15.x, z - CRUCE_CALLE15.z) < 42) return true;
   return cercaDeCerca(x, z, 2.4) || puntoEnAnillo(x, z, CANCHA_CUBIERTA);
 }
 
@@ -227,21 +262,49 @@ function techoDosAguas(acc, x, y, z, hx, hz, yaw, alto, col) {
   acc.tri(b, c, r1, col);
 }
 
-function andenEsquina(acc, suelo, x, z, yaw) {
-  const y = sueloEn(suelo, x, z) + 0.28;
-  acc.caja(x, y, z, 3.4, 0.035, 2.3, yaw, C.rojoAnden);
-  const ix = CRUCE_CALLE15.x, iz = CRUCE_CALLE15.z;
-  const ang = Math.atan2(z - iz, x - ix);
-  for (let i = 0; i < 6; i++) {
-    const a0 = ang - 0.7 + i * 0.23;
-    const a1 = a0 + 0.23;
-    acc.tri(
-      [x, y + 0.02, z],
-      [x + Math.cos(a0) * 2.1, y + 0.02, z + Math.sin(a0) * 2.1],
-      [x + Math.cos(a1) * 2.1, y + 0.02, z + Math.sin(a1) * 2.1],
-      C.rojoAnden,
-    );
+function campoAdoquin(acc, x, y, z, yaw, largo, ancho, tono = 'rojo') {
+  const base = tono === 'gris' ? 0x8d8680 : C.rojoAnden;
+  const junta = tono === 'gris' ? 0x5c5852 : C.juntaAnden;
+  const tono2 = tono === 'gris' ? 0x7a746e : C.rojoAnden2;
+  const tono3 = tono === 'gris' ? 0x9a948c : C.rojoAnden3;
+  acc.caja(x, y - 0.03, z, largo, 0.04, ancho, yaw, junta);
+  acc.losa(x, y + 0.012, z, largo - 0.05, ancho - 0.05, yaw, base);
+  const pasoL = 1.05;
+  const pasoA = 0.72;
+  const nx = Math.max(1, Math.round((largo * 2) / pasoL));
+  const nz = Math.max(1, Math.round((ancho * 2) / pasoA));
+  for (let i = 0; i <= nx; i++) {
+    const lx = -largo + 0.08 + i * ((largo * 2 - 0.16) / nx);
+    const [jx, jz] = local(x, z, yaw, lx, 0);
+    acc.losa(jx, y + 0.018, jz, 0.022, ancho - 0.08, yaw, junta);
   }
+  for (let j = 0; j <= nz; j++) {
+    const lz = -ancho + 0.06 + j * ((ancho * 2 - 0.12) / nz);
+    const [jx, jz] = local(x, z, yaw, 0, lz);
+    acc.losa(jx, y + 0.018, jz, largo - 0.08, 0.02, yaw, junta);
+  }
+  for (let i = 0; i < nx; i += 3) {
+    const lx = -largo + 0.28 + i * ((largo * 2 - 0.16) / nx);
+    const [px, pz] = local(x, z, yaw, lx, ((i / 3) & 1) ? 0.22 : -0.18);
+    acc.losa(px, y + 0.02, pz, 0.16, 0.11, yaw, (i & 1) ? tono2 : tono3);
+  }
+}
+
+function andenFranja(acc, suelo, x, z, yaw, largo, ancho) {
+  const y = Math.max(
+    sueloEn(suelo, x, z),
+    sueloEn(suelo, x + largo * 0.6, z),
+    sueloEn(suelo, x - largo * 0.6, z),
+  ) + 0.48;
+  campoAdoquin(acc, x, y, z, yaw, largo, ancho);
+  const ix = CRUCE_CALLE15.x, iz = CRUCE_CALLE15.z;
+  const haciaVia = Math.atan2(iz - z, ix - x);
+  acc.caja(
+    x + Math.cos(haciaVia) * (ancho + 0.08),
+    y + 0.055,
+    z + Math.sin(haciaVia) * (ancho + 0.08),
+    largo - 0.1, 0.06, 0.13, yaw, C.sardinel,
+  );
 }
 
 function semaforo(acc, choques, suelo, x, z, yaw) {
@@ -259,21 +322,116 @@ function semaforo(acc, choques, suelo, x, z, yaw) {
 
 function posteSolar(acc, choques, suelo, x, z) {
   const y = sueloEn(suelo, x, z);
-  acc.cilindro(x, y + 0.18, z, 0.18, 0.36, C.negro, 8);
-  acc.cilindro(x, y + 0.42, z, 0.18, 0.16, C.amarillo, 8);
-  acc.cilindro(x, y + 0.60, z, 0.18, 0.16, C.negro, 8);
-  acc.cilindro(x, y + 0.78, z, 0.18, 0.16, C.amarillo, 8);
-  acc.cilindro(x, y + 3.35, z, 0.07, 5.1, C.amarillo, 6);
-  acc.caja(x, y + 5.95, z, 0.62, 0.035, 0.36, 0.35, 0x1c2c4a);
-  acc.caja(x + 0.42, y + 5.62, z, 0.32, 0.05, 0.12, 0.35, C.amarillo);
-  choques.push({ clave: 'posteSolar', x, z, r: 0.2, y, y0: y - 0.2, y1: y + 5.9 });
+  const bandas = [C.negro, C.amarillo, C.negro, C.amarillo, C.negro, C.amarillo, C.negro];
+  for (let i = 0; i < bandas.length; i++) {
+    acc.cilindro(x, y + 0.16 + i * 0.22, z, 0.32, 0.22, bandas[i], 8);
+  }
+  acc.cilindro(x, y + 3.85, z, 0.1, 4.6, C.amarillo, 6);
+  acc.caja(x, y + 6.18, z, 0.9, 0.05, 0.54, 0.35, 0x1a2744);
+  acc.caja(x + 0.08, y + 6.06, z, 0.1, 0.08, 0.1, 0.35, C.negro);
+  acc.caja(x + 0.62, y + 5.74, z + 0.04, 0.46, 0.07, 0.18, 0.35, C.amarillo);
+  acc.caja(x + 0.98, y + 5.6, z + 0.04, 0.18, 0.06, 0.13, 0.35, 0xf7f1d2);
+  choques.push({ clave: 'posteSolar', x, z, r: 0.32, y, y0: y - 0.2, y1: y + 6.2 });
 }
 
 function arbolPodado(acc, suelo, x, z) {
   const y = sueloEn(suelo, x, z);
-  acc.cilindro(x, y + 1.55, z, 0.11, 3.1, C.tronco, 7);
-  acc.cilindro(x, y + 3.35, z, 1.05, 0.55, C.verde, 10);
-  acc.cilindro(x, y + 3.85, z, 0.72, 0.42, 0x4c8a42, 10);
+  acc.cilindro(x, y + 1.45, z, 0.11, 2.9, C.tronco, 6);
+  acc.cilindro(x + 0.18, y + 2.55, z - 0.08, 0.05, 1.1, C.tronco, 5);
+  // Copa podada: lóbulos redondos, no un bloque.
+  acc.esfera(x, y + 3.35, z, 1.18, 0.92, 1.12, C.verde, 7, 3);
+  acc.esfera(x + 0.62, y + 3.18, z - 0.22, 0.7, 0.58, 0.66, C.verdeClaro, 7, 3);
+  acc.esfera(x - 0.58, y + 3.22, z + 0.28, 0.66, 0.54, 0.62, 0x27632c, 6, 3);
+  acc.esfera(x + 0.12, y + 3.82, z + 0.08, 0.58, 0.42, 0.54, C.verdeClaro, 6, 3);
+}
+
+function muralBodega(acc, x, y, z, yaw, lado = 1) {
+  const frente = 3.96 * lado;
+  const disco = (lx, ly, radio, col, n = 10) => {
+    const [sx, sz] = local(x, z, yaw, lx * lado, frente);
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * Math.PI * 2;
+      const a1 = ((i + 1) / n) * Math.PI * 2;
+      const p = (a) => [
+        sx + Math.cos(yaw) * Math.cos(a) * radio,
+        y + ly + Math.sin(a) * radio,
+        sz - Math.sin(yaw) * Math.cos(a) * radio,
+      ];
+      acc.tri([sx, y + ly, sz], p(a0), p(a1), col);
+      acc.tri([sx, y + ly, sz], p(a1), p(a0), col);
+    }
+  };
+  const cielo = [0x2f78c4, 0x3f8fd0, 0x5aa4d8, 0x86bddc, 0xd7b15a, 0xf0c46a];
+  for (let i = 0; i < cielo.length; i++) {
+    placa(acc, x, y, z, yaw, 0, 1.28 + i * 0.52, 3.78 * lado, 6.85, 0.27, 0.02, cielo[i]);
+  }
+  disco(-4.55, 3.55, 1.05, 0xf4c43a, 12);
+  disco(-4.55, 3.55, 0.62, 0xffe27a, 10);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    disco(-4.55 + Math.cos(a) * 1.28, 3.55 + Math.sin(a) * 1.28, 0.16, 0xffe08a, 5);
+  }
+  disco(-2.6, 3.85, 0.42, 0xf7f1dc, 8);
+  disco(-2.15, 3.95, 0.32, 0xfff8ea, 7);
+  disco(2.8, 3.7, 0.5, 0xf4ead2, 8);
+  disco(3.25, 3.82, 0.34, 0xfff6e4, 7);
+  const pico = (lx, base, alto, ancho, col) => {
+    const u = lx * lado;
+    const [ax, az] = local(x, z, yaw, u - ancho * lado, frente);
+    const [bx, bz] = local(x, z, yaw, u + ancho * lado, frente);
+    const [cx, cz] = local(x, z, yaw, u, frente);
+    acc.tri([ax, y + base, az], [bx, y + base, bz], [cx, y + base + alto, cz], col);
+    acc.tri([bx, y + base, bz], [ax, y + base, az], [cx, y + base + alto, cz], col);
+  };
+  pico(-3.4, 1.18, 1.55, 2.1, 0x2a5f9a);
+  pico(-1.1, 1.18, 2.15, 2.4, 0x2f7a48);
+  pico(1.5, 1.18, 1.85, 2.2, 0x3d6fb5);
+  pico(3.8, 1.18, 1.45, 1.7, 0xc45a32);
+  pico(5.6, 1.18, 1.05, 1.2, 0x3f7a52);
+  pico(-5.6, 1.18, 1.2, 1.3, 0x245a86);
+  placa(acc, x, y, z, yaw, 0, 0.72, 3.78 * lado, 6.85, 0.42, 0.02, 0x4f8f38);
+  placa(acc, x, y, z, yaw, 0, 1.08, 3.78 * lado, 6.85, 0.1, 0.02, 0x3a7030);
+  const figura = (lx, ly, camisa, sombrero) => {
+    disco(lx, ly + 0.52, 0.13, 0xc48a62, 7);
+    disco(lx, ly + 0.68, 0.22, sombrero, 8);
+    placa(acc, x, y, z, yaw, lx * lado, ly + 0.08, frente, 0.16, 0.34, 0.02, camisa);
+    placa(acc, x, y, z, yaw, (lx - 0.26) * lado, ly + 0.1, frente, 0.07, 0.22, 0.02, camisa);
+    placa(acc, x, y, z, yaw, (lx + 0.26) * lado, ly + 0.1, frente, 0.07, 0.22, 0.02, camisa);
+    placa(acc, x, y, z, yaw, (lx - 0.08) * lado, ly - 0.38, frente, 0.05, 0.16, 0.02, 0x2a2420);
+    placa(acc, x, y, z, yaw, (lx + 0.08) * lado, ly - 0.38, frente, 0.05, 0.16, 0.02, 0x2a2420);
+  };
+  figura(-0.2, 1.58, 0xd4533a, 0xe8c14a);
+  figura(0.9, 1.52, 0x2f6aa8, 0xf0c42a);
+  figura(2.15, 1.48, 0x3f7a32, 0xd4533a);
+  disco(-2.15, 1.26, 0.32, 0x1a1c1e, 8);
+  disco(-1.15, 1.26, 0.32, 0x1a1c1e, 8);
+  disco(-2.15, 1.26, 0.12, 0xd5dde2, 6);
+  disco(-1.15, 1.26, 0.12, 0xd5dde2, 6);
+  const [bx, bz] = local(x, z, yaw, -1.65 * lado, frente);
+  acc.caja(bx, y + 1.48, bz, 0.46, 0.028, 0.018, yaw, 0xd4533a);
+  acc.caja(bx + 0.28 * lado, y + 1.66, bz, 0.028, 0.16, 0.018, yaw, 0x2a2420);
+  figura(-1.65, 1.82, 0xe07820, 0xf0c42a);
+  disco(5.35, 1.7, 0.42, 0x2f8f6a, 8);
+  disco(5.35, 2.28, 0.16, 0xc48a62, 7);
+  disco(5.35, 2.5, 0.24, 0xf0c42a, 8);
+}
+
+function persiana(acc, x, y, z, yaw, lx, ly, lz, hx = 2.15, hy = 1.22) {
+  placa(acc, x, y, z, yaw, lx, ly, lz, hx + 0.12, hy + 0.1, 0.04, C.azul);
+  placa(acc, x, y, z, yaw, lx, ly, lz, hx, hy, 0.055, C.persiana);
+  const fuera = Math.sign(lz || 1) * 0.04;
+  for (let i = -3; i <= 3; i++) {
+    placa(acc, x, y, z, yaw, lx, ly + i * 0.28, lz + fuera, hx - 0.08, 0.04, 0.02, C.persianaOsc);
+  }
+}
+
+function persianaLado(acc, x, y, z, yaw, lx, ly, lz) {
+  placa(acc, x, y, z, yaw, lx, ly, lz, 0.04, 1.28, 1.85, C.azul);
+  placa(acc, x, y, z, yaw, lx, ly, lz, 0.055, 1.18, 1.72, C.persiana);
+  const fuera = Math.sign(lx || 1) * 0.04;
+  for (let i = -3; i <= 3; i++) {
+    placa(acc, x, y, z, yaw, lx + fuera, ly + i * 0.28, lz, 0.02, 0.04, 1.62, C.persianaOsc);
+  }
 }
 
 function senalNomenclatura(acc, suelo, x, z) {
@@ -285,7 +443,7 @@ function senalNomenclatura(acc, suelo, x, z) {
 
 function construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo) {
   const P = CERCA_COLEGIO;
-  const alto = 2.45;
+  const alto = 2.85;
   const accesoA = P[3], accesoB = P[0];
   const accesoMed = [(accesoA[0] + accesoB[0]) / 2, (accesoA[1] + accesoB[1]) / 2];
   let postes = 0;
@@ -298,7 +456,8 @@ function construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, sue
       const x0 = a[0] + (b[0] - a[0]) * t0, z0 = a[1] + (b[1] - a[1]) * t0;
       const x1 = a[0] + (b[0] - a[0]) * t1, z1 = a[1] + (b[1] - a[1]) * t1;
       const y0 = sueloEn(suelo, x0, z0);
-      acc.caja(x0, y0 + alto / 2, z0, 0.12, alto / 2 + 0.1, 0.12, 0, C.metalOsc);
+      acc.caja(x0, y0 + alto / 2, z0, 0.28, alto / 2 + 0.35, 0.28, 0, 0x1c2428);
+      acc.caja(x0, y0 + alto + 0.22, z0, 0.34, 0.1, 0.34, 0, 0xf7f4ea);
       choques.push({ clave: 'posteMalla', x: x0, z: z0, r: 0.14, y: y0, y0: y0 - 0.3, y1: y0 + alto });
       postes++;
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
@@ -306,11 +465,13 @@ function construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, sue
       const y1 = sueloEn(suelo, x1, z1);
       const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
       const yaw = Math.atan2(-dz, dx);
-      acc.caja(mx, (y0 + y1) / 2 + alto, mz, len / 2, 0.05, 0.05, yaw, C.metal);
-      acc.caja(mx, (y0 + y1) / 2 + alto * 0.5, mz, len / 2, 0.035, 0.035, yaw, C.metal);
+      acc.caja(mx, (y0 + y1) / 2 + 1.05, mz, len / 2, 1.05, 0.28, yaw, 0x243038);
+      acc.caja(mx, (y0 + y1) / 2 + alto, mz, len / 2, 0.16, 0.22, yaw, 0xf4f1e6);
+      acc.caja(mx, (y0 + y1) / 2 + 0.08, mz, len / 2, 0.08, 0.85, yaw, 0x2c3338);
+      acc.caja(mx, (y0 + y1) / 2 + alto * 0.5, mz, len / 2, 0.045, 0.045, yaw, C.metal);
       choques.push({ clave: 'malla', x: mx, z: mz, hx: len / 2, hz: 0.08, yaw, y: Math.min(y0, y1), y0: Math.min(y0, y1) - 0.3, y1: Math.max(y0, y1) + alto });
       const ux = dx / len, uz = dz / len;
-      const paso = 0.42, w = 0.026;
+      const paso = 0.78, w = 0.038;
       for (const dir of [1, -1]) {
         for (let b0 = -alto; b0 <= len; b0 += paso) {
           const u0 = Math.max(0, dir > 0 ? b0 : b0 - alto);
@@ -332,6 +493,30 @@ function construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, sue
         }
       }
     }
+  }
+  for (const s of [-3.6, 3.6]) {
+    const dx = accesoB[0] - accesoA[0], dz = accesoB[1] - accesoA[1];
+    const L = Math.hypot(dx, dz) || 1;
+    const gx = accesoMed[0] + (dx / L) * s;
+    const gz = accesoMed[1] + (dz / L) * s;
+    const yg = sueloEn(suelo, gx, gz);
+    acc.caja(gx, yg + 1.7, gz, 0.32, 1.85, 0.32, 0, 0x1a2226);
+    acc.caja(gx, yg + 3.55, gz, 0.4, 0.14, 0.4, 0, 0xf7f4ea);
+  }
+  const dxA = accesoB[0] - accesoA[0], dzA = accesoB[1] - accesoA[1];
+  const largoA = Math.hypot(dxA, dzA) || 1;
+  const yawA = Math.atan2(-dzA, dxA);
+  const yAcc = sueloEn(suelo, accesoMed[0], accesoMed[1]);
+  acc.caja(accesoMed[0], yAcc + 3.15, accesoMed[1], 3.9, 0.16, 0.18, yawA, 0xf7f4ea);
+  acc.caja(accesoMed[0], yAcc + 1.45, accesoMed[1], 3.2, 1.2, 0.06, yawA, 0x1c2428);
+  acc.caja(accesoMed[0], yAcc + 0.08, accesoMed[1], 4.1, 0.06, 3.2, yawA, 0xcfc6b4);
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length];
+    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
+    const yaw = Math.atan2(-dz, dx);
+    const y = sueloEn(suelo, mx, mz);
+    acc.caja(mx, y + 0.12, mz, len / 2 + 0.3, 0.1, 1.15, yaw, 0x1f282c);
   }
   return postes;
 }
@@ -396,21 +581,20 @@ export function construirCruceCalle15(suelo) {
     for (const lz of [-3.4, 0, 3.4]) {
       placa(acc, x, y, z, yawCarrera, 9.52, 5.6, lz, 0.16, 3.5, 0.26, C.azul);
     }
-    for (let p = 0; p < 2; p++) {
+    for (let p = 0; p < 3; p++) {
       for (let c = 0; c < 3; c++) {
-        const lx = -5.4 + c * 5.4;
-        placa(acc, x, y, z, yawCarrera, lx, 4.15 + p * 2.55, 6.18, 1.45, 0.85, 0.06, C.persiana);
-        placa(acc, x, y, z, yawCarrera, lx, 4.15 + p * 2.55, -6.18, 1.45, 0.85, 0.06, C.persiana);
+        const lx = -5.5 + c * 5.5;
+        persiana(acc, x, y, z, yawCarrera, lx, 3.5 + p * 2.45, 6.24, 2.2, 1.18);
+        persiana(acc, x, y, z, yawCarrera, lx, 3.5 + p * 2.45, -6.24, 2.2, 1.18);
       }
+      persianaLado(acc, x, y, z, yawCarrera, 9.54, 3.5 + p * 2.45, -2.5);
+      persianaLado(acc, x, y, z, yawCarrera, 9.54, 3.5 + p * 2.45, 2.5);
+      persianaLado(acc, x, y, z, yawCarrera, -9.54, 3.5 + p * 2.45, 0);
     }
-    placa(acc, x, y, z, yawCarrera, -3.2, 1.7, 6.2, 1.2, 1.15, 0.08, C.vidrio);
-    const [px, pz] = local(x, z, yawCarrera, -0.6, 10.2);
-    const yp = sueloEn(suelo, px, pz);
-    acc.caja(px, yp + 0.1, pz, 7.2, 0.05, 4.8, yawCarrera, C.plaza);
-    for (let i = -3; i <= 3; i++) {
-      const [jx, jz] = local(px, pz, yawCarrera, i * 1.9, 0);
-      acc.caja(jx, yp + 0.13, jz, 0.04, 0.015, 4.6, yawCarrera, C.plazaJunta);
-    }
+    placa(acc, x, y, z, yawCarrera, -3.2, 1.7, 6.24, 1.2, 1.15, 0.08, C.vidrio);
+    const [px, pz] = local(x, z, yawCarrera, -11.2, 8.4);
+    const yp = sueloEn(suelo, px, pz) + 0.46;
+    campoAdoquin(acc, px, yp, pz, yawCarrera, 6.2, 4.4, 'gris');
     piezas.institucional = 1;
   }
 
@@ -440,12 +624,9 @@ export function construirCruceCalle15(suelo) {
     const { x, z } = ESQUINAS.norte;
     const y = edificioCaja(acc, choques, suelo, x, z, 7.1, 3.7, 4.5, yawCarrera, C.muro, 'bodega');
     techoDosAguas(acc, x, y + 4.5, z, 7.6, 4.05, yawCarrera, 1.9, 0xb7c2c8);
-    const cols = [C.muralA, C.muralB, C.muralC, C.muralD, C.muralE, C.muralA];
-    for (let i = 0; i < 6; i++) {
-      const lx = -5.8 + i * 2.05;
-      placa(acc, x, y, z, yawCarrera, lx, 2.15, 3.78, 0.9, 1.7, 0.05, cols[i]);
-    }
-    placa(acc, x, y, z, yawCarrera, 0, 1.7, -3.78, 1.2, 1.5, 0.06, C.puerta);
+    muralBodega(acc, x, y, z, yawCarrera, 1);
+    muralBodega(acc, x, y, z, yawCarrera, -1);
+    placa(acc, x, y, z, yawCarrera, 0, 1.7, -3.86, 1.2, 1.5, 0.06, C.puerta);
     placa(acc, x, y, z, yawCarrera, -4.2, 2.4, -3.78, 0.65, 0.55, 0.05, C.vidrio);
     placa(acc, x, y, z, yawCarrera, 4.2, 2.4, -3.78, 0.65, 0.55, 0.05, C.vidrio);
     piezas.bodega = 1;
@@ -463,13 +644,31 @@ export function construirCruceCalle15(suelo) {
     piezas.casa = 1;
   }
 
-  const esquinasAnden = [
-    [366.8, -418.6, yawCarrera],
-    [357.4, -404.2, yawCalle],
-    [343.2, -413.6, yawCarrera],
-    [353.2, -427.6, yawCalle],
-  ];
-  for (const [x, z, yaw] of esquinasAnden) andenEsquina(acc, suelo, x, z, yaw);
+  const perpCarrera = [0.6934, 0.7205];
+  const perpCalle = [0.7317, -0.6816];
+  const franjas = [];
+  for (const lado of [-1, 1]) {
+    for (const avance of [-20.5, 20.5]) {
+      franjas.push([
+        CRUCE_CALLE15.x + CR_NE[0] * avance + perpCarrera[0] * lado * 5.55,
+        CRUCE_CALLE15.z + CR_NE[1] * avance + perpCarrera[1] * lado * 5.55,
+        yawCarrera, 13.6, 2.35,
+      ]);
+      franjas.push([
+        CRUCE_CALLE15.x + CL_NW[0] * avance + perpCalle[0] * lado * 5.55,
+        CRUCE_CALLE15.z + CL_NW[1] * avance + perpCalle[1] * lado * 5.55,
+        yawCalle, 13.6, 2.35,
+      ]);
+    }
+  }
+  for (const [x, z, yaw, largo, ancho] of franjas) andenFranja(acc, suelo, x, z, yaw, largo, ancho);
+  for (const sc of [-1, 1]) {
+    for (const sl of [-1, 1]) {
+      const x = CRUCE_CALLE15.x + perpCarrera[0] * sc * 5.7 + perpCalle[0] * sl * 5.7;
+      const z = CRUCE_CALLE15.z + perpCarrera[1] * sc * 5.7 + perpCalle[1] * sl * 5.7;
+      andenFranja(acc, suelo, x, z, yawCarrera, 3.6, 3.6);
+    }
+  }
 
   const semaforos = [
     [366.8, -412.4, yawCarrera],
@@ -482,13 +681,30 @@ export function construirCruceCalle15(suelo) {
     piezas.semaforo++;
   }
 
-  const postes = [[368.4, -414.8], [359.4, -400.8], [339.5, -411.0], [340.3, -421.3], [367.0, -416.0], [349.4, -400.6]];
+  const postes = [
+    [CRUCE_CALLE15.x + CR_NE[0] * 8.2 + perpCarrera[0] * 5.3, CRUCE_CALLE15.z + CR_NE[1] * 8.2 + perpCarrera[1] * 5.3],
+    [CRUCE_CALLE15.x + CR_NE[0] * 8.2 - perpCarrera[0] * 5.3, CRUCE_CALLE15.z + CR_NE[1] * 8.2 - perpCarrera[1] * 5.3],
+    [CRUCE_CALLE15.x - CR_NE[0] * 8.2 + perpCarrera[0] * 5.3, CRUCE_CALLE15.z - CR_NE[1] * 8.2 + perpCarrera[1] * 5.3],
+    [CRUCE_CALLE15.x - CR_NE[0] * 8.2 - perpCarrera[0] * 5.3, CRUCE_CALLE15.z - CR_NE[1] * 8.2 - perpCarrera[1] * 5.3],
+    [CRUCE_CALLE15.x + CL_NW[0] * 8.4 + perpCalle[0] * 5.3, CRUCE_CALLE15.z + CL_NW[1] * 8.4 + perpCalle[1] * 5.3],
+    [CRUCE_CALLE15.x + CL_NW[0] * 8.4 - perpCalle[0] * 5.3, CRUCE_CALLE15.z + CL_NW[1] * 8.4 - perpCalle[1] * 5.3],
+    [CRUCE_CALLE15.x - CL_NW[0] * 8.4 + perpCalle[0] * 5.3, CRUCE_CALLE15.z - CL_NW[1] * 8.4 + perpCalle[1] * 5.3],
+    [CRUCE_CALLE15.x - CL_NW[0] * 8.4 - perpCalle[0] * 5.3, CRUCE_CALLE15.z - CL_NW[1] * 8.4 - perpCalle[1] * 5.3],
+  ];
   for (const [x, z] of postes) {
     posteSolar(acc, choques, suelo, x, z);
     piezas.poste++;
   }
 
-  const arboles = [[369.8, -410.6], [360.4, -402.2], [341.9, -413.2], [340.7, -420.8], [350.6, -428.4], [361.4, -431.8]];
+  const arboles = [
+    [CRUCE_CALLE15.x + CR_NE[0] * 15.2 + perpCarrera[0] * 6.35, CRUCE_CALLE15.z + CR_NE[1] * 15.2 + perpCarrera[1] * 6.35],
+    [CRUCE_CALLE15.x + CR_NE[0] * 15.2 - perpCarrera[0] * 6.35, CRUCE_CALLE15.z + CR_NE[1] * 15.2 - perpCarrera[1] * 6.35],
+    [CRUCE_CALLE15.x - CR_NE[0] * 14.8 + perpCarrera[0] * 6.35, CRUCE_CALLE15.z - CR_NE[1] * 14.8 + perpCarrera[1] * 6.35],
+    [CRUCE_CALLE15.x - CR_NE[0] * 14.8 - perpCarrera[0] * 6.35, CRUCE_CALLE15.z - CR_NE[1] * 14.8 - perpCarrera[1] * 6.35],
+    [CRUCE_CALLE15.x + CL_NW[0] * 17.2 + perpCalle[0] * 6.5, CRUCE_CALLE15.z + CL_NW[1] * 17.2 + perpCalle[1] * 6.5],
+    [CRUCE_CALLE15.x - CL_NW[0] * 14.6 - perpCalle[0] * 6.35, CRUCE_CALLE15.z - CL_NW[1] * 14.6 - perpCalle[1] * 6.35],
+    [CRUCE_CALLE15.x + CL_NW[0] * 14.2 - perpCalle[0] * 6.35, CRUCE_CALLE15.z + CL_NW[1] * 14.2 - perpCalle[1] * 6.35],
+  ];
   for (const [x, z] of arboles) {
     arbolPodado(acc, suelo, x, z);
     piezas.arbol++;
