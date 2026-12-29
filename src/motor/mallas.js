@@ -484,16 +484,27 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
       bumpMap: conRelieve ? texturas.mobiliarioRelieve : null,
       bumpScale: 0.055,
     }),
-    copaArbol: mkStd({
-      color: 0xffffff,
-      vertexColors: true,
-      roughness: 0.82,
-      metalness: 0.01,
-      bumpMap: conRelieve ? texturas.pastoRelieve : null,
-      bumpScale: 0.05,
-      envMap: conRelieve ? envMap : null,
-      envMapIntensity: conRelieve ? 0.3 : 0.0,
-    }),
+    copaArbol: (() => {
+      const mat = mkStd({
+        color: 0xffffff,
+        vertexColors: true,
+        map: texturas.follaje || null,
+        alphaTest: 0.38,
+        side: THREE.DoubleSide,
+        roughness: 0.86,
+        metalness: 0.0,
+        envMap: conRelieve ? envMap : null,
+        envMapIntensity: conRelieve ? 0.22 : 0.0,
+      });
+      if (texturas.follaje) {
+        mat.customDepthMaterial = new THREE.MeshDepthMaterial({
+          depthPacking: THREE.RGBADepthPacking,
+          map: texturas.follaje,
+          alphaTest: 0.38,
+        });
+      }
+      return mat;
+    })(),
     troncoPalma: mkStd({
       color: PALETA.troncoPalma,
       roughness: 0.88,
@@ -636,6 +647,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
 export function disponerMaterialesMundo(mats) {
   if (!mats) return;
   mats.grafiti?.map?.dispose();
+  mats.copaArbol?.customDepthMaterial?.dispose();
   for (const m of Object.values(mats)) {
     if (m && typeof m.dispose === 'function') m.dispose();
   }
@@ -782,149 +794,108 @@ export function crearGeometriasFloraYMobiliario() {
   const troncoArbol = combinarGeometriasSimples(trPartes, false);
   trPartes.forEach((p) => p.geo.dispose());
 
-  // Helper para crear copas tropicales orgánicas con follaje esculpido, AO horneado y floración natural
-  const construirCopa = (tonosVerde, coloresFlor = null) => {
-    const partes = [
-      {
-        geo: crearFollajeOrganico(1.88, 1, 1.1, 0.24),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0, 4.58, 0)
-          .multiply(new THREE.Matrix4().makeScale(1.32, 0.66, 1.24)),
-        color: tonosVerde[0],
-      },
-      {
-        geo: crearFollajeOrganico(1.36, 0, 2.3, 0.26),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(1.48, 4.02, 0.62)
-          .multiply(new THREE.Matrix4().makeRotationY(0.6))
-          .multiply(new THREE.Matrix4().makeScale(1.16, 0.62, 1.08)),
-        color: tonosVerde[1],
-      },
-      {
-        geo: crearFollajeOrganico(1.34, 0, 3.7, 0.25),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(-1.42, 4.08, -0.54)
-          .multiply(new THREE.Matrix4().makeRotationY(1.9))
-          .multiply(new THREE.Matrix4().makeScale(1.18, 0.6, 1.06)),
-        color: tonosVerde[2],
-      },
-      {
-        geo: crearFollajeOrganico(1.24, 0, 5.1, 0.26),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(-0.54, 4.16, 1.32)
-          .multiply(new THREE.Matrix4().makeRotationY(2.8))
-          .multiply(new THREE.Matrix4().makeScale(1.1, 0.6, 1.08)),
-        color: tonosVerde[1],
-      },
-      {
-        geo: crearFollajeOrganico(1.2, 0, 6.4, 0.25),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(0.62, 4.12, -1.24)
-          .multiply(new THREE.Matrix4().makeRotationY(4.1))
-          .multiply(new THREE.Matrix4().makeScale(1.08, 0.62, 1.1)),
-        color: tonosVerde[2],
-      },
-      {
-        geo: crearFollajeOrganico(1.26, 0, 7.9, 0.24),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(-0.1, 5.38, 0.16)
-          .multiply(new THREE.Matrix4().makeRotationY(1.2))
-          .multiply(new THREE.Matrix4().makeScale(1.2, 0.58, 1.16)),
-        color: tonosVerde[3],
-      },
-      {
-        geo: crearFollajeOrganico(0.95, 0, 9.2, 0.28),
-        matriz: new THREE.Matrix4()
-          .makeTranslation(1.12, 4.88, -0.78)
-          .multiply(new THREE.Matrix4().makeScale(1.12, 0.55, 1.04)),
-        color: tonosVerde[3],
-      },
+  // Copa de tarjetas con hojas: cerca lleva más racimos; lejos, una silueta liviana.
+  const construirCopa = (tonosVerde, coloresFlor = null, tarjetas = 20) => {
+    const pos = [];
+    const norm = [];
+    const uv = [];
+    const col = [];
+    const centros = [
+      [0, 4.7, 0, 1.7],
+      [1.35, 4.15, 0.45, 1.25],
+      [-1.28, 4.2, -0.4, 1.22],
+      [-0.4, 4.25, 1.2, 1.15],
+      [0.5, 4.2, -1.15, 1.12],
+      [0.05, 5.35, 0.1, 1.3],
+      [1.05, 4.95, -0.7, 1.0],
+      [-0.95, 4.9, 0.65, 1.0],
     ];
-
-    if (coloresFlor && coloresFlor.length > 0) {
-      // Racimos florales esculpidos y asimétricos integrados en el dosel (sin bolitas plásticas)
-      const puntosFlor = [
-        [0.08, 5.86, 0.14, 0.42],
-        [0.64, 5.68, 0.56, 0.34],
-        [-0.58, 5.64, -0.38, 0.36],
-        [1.24, 5.22, 0.58, 0.38],
-        [1.68, 4.84, 0.24, 0.32],
-        [-1.22, 5.18, -0.52, 0.38],
-        [-1.62, 4.86, -0.18, 0.32],
-        [0.52, 5.28, -1.16, 0.36],
-        [-0.58, 5.24, 1.18, 0.36],
-        [2.16, 4.32, 0.78, 0.36],
-        [-2.1, 4.34, -0.68, 0.36],
-        [0.92, 4.44, -1.92, 0.34],
-        [-0.98, 4.42, 1.9, 0.34],
-        [1.76, 4.58, -1.02, 0.34],
-        [-1.72, 4.56, 1.04, 0.34],
-        [0.18, 4.62, 2.08, 0.32],
-        [-0.18, 4.58, -2.06, 0.32],
-        [1.54, 3.68, 1.38, 0.32],
-        [-1.54, 3.7, -1.34, 0.32],
+    const ponerTarjeta = (cx, cy, cz, ancho, alto, yaw, tilt, hex, sombra) => {
+      _colorTmp.setHex(hex);
+      const ca = Math.cos(yaw);
+      const sa = Math.sin(yaw);
+      const ct = Math.cos(tilt);
+      const st = Math.sin(tilt);
+      const hx = ca * ancho * 0.5;
+      const hz = sa * ancho * 0.5;
+      const vx = -sa * st * alto * 0.5;
+      const vy = ct * alto * 0.5;
+      const vz = ca * st * alto * 0.5;
+      const esquinas = [
+        [cx - hx - vx, cy - vy, cz - hz - vz, 0, 0],
+        [cx + hx - vx, cy - vy, cz + hz - vz, 1, 0],
+        [cx + hx + vx, cy + vy, cz + hz + vz, 1, 1],
+        [cx - hx + vx, cy + vy, cz - hz + vz, 0, 1],
       ];
-      for (let i = 0; i < puntosFlor.length; i += 2) {
-        const [fx, fy, fz, fr] = puntosFlor[i];
-        partes.push({
-          geo: crearFollajeOrganico(fr * 1.25, 0, 11.3 + i * 1.7, 0.32),
-          matriz: new THREE.Matrix4()
-            .makeTranslation(fx, fy, fz)
-            .multiply(new THREE.Matrix4().makeRotationY(i * 0.9))
-            .multiply(new THREE.Matrix4().makeScale(1.32, 0.56, 1.24)),
-          color: coloresFlor[i % coloresFlor.length],
-        });
+      const nx = -sa;
+      const ny = 0.35;
+      const nz = ca;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      const idx = [0, 1, 2, 0, 2, 3];
+      for (const i of idx) {
+        const e = esquinas[i];
+        pos.push(e[0], e[1], e[2]);
+        norm.push(nx / nl, ny / nl, nz / nl);
+        uv.push(e[3], e[4]);
+        col.push(_colorTmp.r * sombra, _colorTmp.g * sombra, _colorTmp.b * sombra);
+      }
+    };
+    for (let i = 0; i < tarjetas; i++) {
+      const c = centros[i % centros.length];
+      const giro = i * 2.399;
+      const ox = Math.cos(giro) * c[3] * 0.35;
+      const oz = Math.sin(giro) * c[3] * 0.35;
+      const tono = tonosVerde[i % tonosVerde.length];
+      const sombra = 0.78 + (i % 5) * 0.05;
+      ponerTarjeta(c[0] + ox, c[1] + ((i % 3) - 1) * 0.18, c[2] + oz, 1.85 + (i % 3) * 0.22, 1.62, giro, 0.28 + (i % 4) * 0.1, tono, sombra);
+    }
+    if (coloresFlor && coloresFlor.length) {
+      const flores = Math.max(4, Math.round(tarjetas * 0.45));
+      for (let i = 0; i < flores; i++) {
+        const a = i * 2.15;
+        ponerTarjeta(Math.cos(a) * 1.35, 4.55 + (i % 3) * 0.28, Math.sin(a) * 1.25, 0.72, 0.62, a, 0.2, coloresFlor[i % coloresFlor.length], 1);
       }
     }
-
-    const res = combinarGeometriasSimples(partes, true);
-    partes.forEach((p) => p.geo.dispose());
+    const res = new THREE.BufferGeometry();
+    res.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    res.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+    res.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    res.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    res.computeBoundingSphere();
     return res;
   };
 
   // Árbol verde frondoso de samán / cañaguate (tonos botánicos naturales, menos saturados)
-  const copaArbol = construirCopa([0x316635, 0x437c3d, 0x26542d, 0x559046], null);
+  const copaArbol = construirCopa([0x3d7a40, 0x4e8c46, 0x2f6434, 0x5c9a4c], null, 20);
   // Árboles florecidos emblemáticos de Casanare (Araguaney dorado, Ocobo rosa, Acacia coral, Guayacán lila)
   const copaAraguaney = construirCopa(
     [0x356c35, 0x487f3e, 0x295a2e, 0x598f44],
-    [0xf2c12e, 0xf8d75c, 0xdba018]
+    [0xf2c12e, 0xf8d75c, 0xdba018],
+    20
   );
   const copaOcobo = construirCopa(
     [0x316537, 0x437a40, 0x27542f, 0x528846],
-    [0xea6aa9, 0xf498c5, 0xcf4c8f]
+    [0xea6aa9, 0xf498c5, 0xcf4c8f],
+    20
   );
   const copaAcacia = construirCopa(
     [0x346936, 0x467e3e, 0x28562d, 0x568c44],
-    [0xe85a3a, 0xf28246, 0xcf3f2a]
+    [0xe85a3a, 0xf28246, 0xcf3f2a],
+    20
   );
   const copaGuayacan = construirCopa(
     [0x326636, 0x447b41, 0x27542f, 0x538947],
-    [0xb274e8, 0xcca0f4, 0x8f4fd4]
+    [0xb274e8, 0xcca0f4, 0x8f4fd4],
+    20
   );
 
-  // Versión lejana de cada copa: un solo volumen teñido con el color dominante
-  const copaLejana = (verde, flor) => {
-    const geo = crearFollajeOrganico(2.3, 0, 1.1, 0.18);
-    geo.scale(1.35, 0.62, 1.25);
-    geo.translate(0, 4.6, 0);
-    const c1 = new THREE.Color(verde);
-    const c2 = new THREE.Color(flor ?? verde);
-    const col = geo.attributes.color;
-    const pos = geo.attributes.position;
-    for (let i = 0; i < col.count; i++) {
-      const t = flor ? THREE.MathUtils.clamp((pos.getY(i) - 4.2) / 1.4, 0, 0.75) : 0;
-      _colorTmp.copy(c1).lerp(c2, t);
-      col.setXYZ(i, col.getX(i) * _colorTmp.r, col.getY(i) * _colorTmp.g, col.getZ(i) * _colorTmp.b);
-    }
-    geo.computeBoundingSphere();
-    return geo;
-  };
+  // Lejos: pocas tarjetas de hoja, sin el volumen de bola.
   const copasLejanas = {
-    copaArbol: copaLejana(0x437c3d),
-    copaAraguaney: copaLejana(0x487f3e, 0xf2c12e),
-    copaOcobo: copaLejana(0x437a40, 0xea6aa9),
-    copaAcacia: copaLejana(0x467e3e, 0xe85a3a),
-    copaGuayacan: copaLejana(0x447b41, 0xb274e8),
+    copaArbol: construirCopa([0x4e8c46, 0x3d7a40], null, 8),
+    copaAraguaney: construirCopa([0x4e8c46, 0x3d7a40], [0xf2c12e], 8),
+    copaOcobo: construirCopa([0x4e8c46, 0x3d7a40], [0xea6aa9], 8),
+    copaAcacia: construirCopa([0x4e8c46, 0x3d7a40], [0xe85a3a], 8),
+    copaGuayacan: construirCopa([0x4e8c46, 0x3d7a40], [0xb274e8], 8),
   };
 
   // Alcorque decorativo circular con ladrillo y florecillas alrededor del tronco
@@ -981,13 +952,6 @@ export function crearGeometriasFloraYMobiliario() {
     const altoExtra = piso === 0 ? 0.52 : 0.08;
     const alcance = piso === 0 ? 3.15 : 3.65;
 
-    const p0 = [cxTop, cyTop, 0];
-    const p1 = [cxTop + ca * 1.15 + lx * 0.36, cyTop + 0.82 + altoExtra, sa * 1.15 + lz * 0.36];
-    const p2 = [cxTop + ca * 1.15 - lx * 0.36, cyTop + 0.82 + altoExtra, sa * 1.15 - lz * 0.36];
-    const p3 = [cxTop + ca * (alcance * 0.72) + lx * 0.25, cyTop + 0.32 + altoExtra * 0.55, sa * (alcance * 0.72) + lz * 0.25];
-    const p4 = [cxTop + ca * (alcance * 0.72) - lx * 0.25, cyTop + 0.32 + altoExtra * 0.55, sa * (alcance * 0.72) - lz * 0.25];
-    const p5 = [cxTop + ca * alcance, cyTop - 0.78 + altoExtra * 0.2, sa * alcance];
-
     const addTri = (a, b, c) => {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
       const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -1004,10 +968,39 @@ export function crearGeometriasFloraYMobiliario() {
         normP.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
       }
     };
-    addTri(p0, p1, p2);
-    addTri(p1, p3, p2);
-    addTri(p2, p3, p4);
-    addTri(p3, p5, p4);
+    // Raquis arqueado y folíolos laterales, en lugar de una penca plana.
+    const pasos = 6;
+    let prev = [cxTop, cyTop, 0];
+    for (let k = 1; k <= pasos; k++) {
+      const t = k / pasos;
+      const caida = t * t;
+      const sx = cxTop + ca * alcance * t;
+      const sy = cyTop + (0.95 + altoExtra) * Math.sin(t * Math.PI) - caida * 1.55;
+      const sz = sa * alcance * t;
+      const aqui = [sx, sy, sz];
+      const ancho = 0.07 * (1 - t * 0.4);
+      addTri(
+        [prev[0] + lx * ancho, prev[1], prev[2] + lz * ancho],
+        [aqui[0] + lx * ancho * 0.6, aqui[1], aqui[2] + lz * ancho * 0.6],
+        [aqui[0] - lx * ancho * 0.6, aqui[1], aqui[2] - lz * ancho * 0.6]
+      );
+      addTri(
+        [prev[0] + lx * ancho, prev[1], prev[2] + lz * ancho],
+        [aqui[0] - lx * ancho * 0.6, aqui[1], aqui[2] - lz * ancho * 0.6],
+        [prev[0] - lx * ancho, prev[1], prev[2] - lz * ancho]
+      );
+      if (k < pasos) {
+        const largo = 0.62 * (1 - t * 0.35);
+        const caidaHoja = 0.22 + t * 0.38;
+        const izq = [sx + lx * largo, sy - caidaHoja, sz + lz * largo];
+        const der = [sx - lx * largo, sy - caidaHoja, sz - lz * largo];
+        const baseL = [sx + lx * 0.04, sy, sz + lz * 0.04];
+        const puntaL = [sx + ca * 0.18 + lx * largo * 0.72, sy - caidaHoja - 0.12, sz + sa * 0.18 + lz * largo * 0.72];
+        addTri(baseL, izq, puntaL);
+        addTri(baseL, puntaL, der);
+      }
+      prev = aqui;
+    }
   }
   const copaPalma = new THREE.BufferGeometry();
   copaPalma.setAttribute('position', new THREE.Float32BufferAttribute(posP, 3));

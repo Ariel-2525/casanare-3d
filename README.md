@@ -183,6 +183,9 @@ Casanare 3D utiliza únicamente datos geográficos abiertos y modelos 3D locales
 - **Google Open Buildings v3** — tesela `8e7`, filtrada a confianza `≥ 0,70`, licencia CC BY 4.0 / ODbL.
 - **Relieve Terrarium** — teselas de elevación zoom 14 derivadas de SRTM (NASA/USGS) y fuentes públicas abiertas.
 
+### Texturas de superficie (`public/texturas/`)
+- **Poly Haven**, licencia CC0: Asphalt 02, Concrete Pavement, Painted Plaster Wall y Red Brick 03. Detalle en `CREDITOS.md`.
+
 ### Modelos 3D locales (`public/modelos/`)
 - **Personajes y fauna animada (13 modelos GLB)** — Quaternius (licencia CC0 1.0).
 - **Flota de tráfico urbano instanciado (`flota_sedan.glb`, `flota_pickup.glb`, `flota_coupe.glb`, `flota_furgon.glb`, `flota_moto.glb` y sus LOD lejanos)** — modelos CC0 de tevy.dev, horneados a un material con clearcoat. La camioneta héroe no se instancia en la calle.

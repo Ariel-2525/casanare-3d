@@ -2076,6 +2076,48 @@ function texturaLuzFarolaSuelo() {
   );
 }
 
+/** Racimo de hojas con alfa, para las copas. 256 px: liviano también en celular. */
+function texturaFollaje(anisotropia) {
+  return crearCanvasTex(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = prng(909);
+      ctx.clearRect(0, 0, w, h);
+      for (let i = 0; i < 64; i++) {
+        const x = 28 + rand() * (w - 56);
+        const y = 28 + rand() * (h - 56);
+        const largo = 16 + rand() * 22;
+        const ancho = 7 + rand() * 8;
+        const ang = rand() * Math.PI;
+        const tono = rand();
+        const r = Math.floor(58 + tono * 46);
+        const g = Math.floor(112 + tono * 62);
+        const b = Math.floor(46 + tono * 26);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(ang);
+        ctx.fillStyle = `rgba(${r},${g},${b},0.94)`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, ancho, largo, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(${Math.min(255, r + 30)},${Math.min(255, g + 24)},${b},0.55)`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -largo * 0.75);
+        ctx.lineTo(0, largo * 0.75);
+        ctx.stroke();
+        ctx.restore();
+      }
+    },
+    {
+      wrapS: THREE.ClampToEdgeWrapping,
+      wrapT: THREE.ClampToEdgeWrapping,
+      anisotropia,
+    }
+  );
+}
+
 export function crearBancoTexturas(anisotropia = 8, escala = 1) {
   _escalaTex = escala;
   const terr = texturaTerreno(anisotropia);
@@ -2139,6 +2181,7 @@ export function crearBancoTexturas(anisotropia = 8, escala = 1) {
     letreroDomicilios: texturaLetreroDomicilios(anisotropia),
     totemNeon: texturaTotemNeon(anisotropia),
     sombraContacto: texturaSombraContacto(),
+    follaje: texturaFollaje(anisotropia),
   };
 }
 
@@ -2156,6 +2199,7 @@ export function ajustarBancoTexturas(banco, anisotropia, escala, escalaPrevia, m
     if (fuente && fuente.image.width !== tex.image.width) {
       tex.dispose();
       tex.image = fuente.image;
+      tex.userData.aspectoReal = false;
       tex.needsUpdate = true;
     }
     const tope = tex.userData.topeAnisotropia;

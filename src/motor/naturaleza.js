@@ -65,8 +65,8 @@ export function crearGeometriasMoriche() {
       borde.push(m.toArray());
       if (s < seg) {
         const t2 = t + 2.5 / seg / 2;
-        const p = union.clone().addScaledVector(dir, 2.35 * Math.cos(t2)).addScaledVector(lado, 2.35 * Math.sin(t2));
-        p.y -= 0.85 + Math.abs(s / seg - 0.5) * 0.6;
+        const p = union.clone().addScaledVector(dir, 2.55 * Math.cos(t2)).addScaledVector(lado, 2.55 * Math.sin(t2));
+        p.y -= 1.05 + Math.abs(s / seg - 0.5) * 0.75;
         punta.push(p.toArray());
       }
     }

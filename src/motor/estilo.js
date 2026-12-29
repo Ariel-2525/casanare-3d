@@ -62,18 +62,18 @@ export const AMBIENTES = {
   dia: {
     id: 'dia',
     nombre: 'Día claro',
-    cenit: 0x2674c0,
-    horizonte: 0xd9ecea,
-    sueloCielo: 0x89a07b,
-    colorSol: 0xfff4de,
-    intensidadSol: 2.4,
+    cenit: 0x5d86a8,
+    horizonte: 0xd5dde0,
+    sueloCielo: 0x8a9a84,
+    colorSol: 0xfff6e8,
+    intensidadSol: 2.12,
     dirSol: [0.56, 0.76, 0.33],
-    hemisferioCielo: 0xcbe8ff,
+    hemisferioCielo: 0xd5e2ea,
     hemisferioSuelo: 0x627351,
-    intensidadHemi: 0.94,
-    nieblaSuelo: 0xdbeae5,
-    nieblaAerea: 0xcde2e8,
-    exposicion: 1.06,
+    intensidadHemi: 0.98,
+    nieblaSuelo: 0xd5ddd8,
+    nieblaAerea: 0xd0d8dc,
+    exposicion: 1.0,
     luzFarola: 0.08,
     luzNeon: 0.32,
     luzVentana: 0.0,
@@ -102,8 +102,8 @@ export const AMBIENTES = {
   atardecer: {
     id: 'atardecer',
     nombre: 'Atardecer',
-    cenit: 0x3a3d68,
-    horizonte: 0xd7c3c6,
+    cenit: 0x4a5278,
+    horizonte: 0xd4c6c4,
     sueloCielo: 0x5c5160,
     colorSol: 0xffdccb,
     intensidadSol: 1.72,
@@ -236,16 +236,19 @@ export function crearCieloLlanero() {
           col += vec3(0.85, 0.92, 1.0) * estrella * 0.72;
         }
 
-        // Nubes cúmulo tropicales iluminadas por el atardecer o la luna
-        if (h > 0.04) {
-          vec2 p = d.xz / (h + 0.22) * 1.45 + vec2(uTiempo * 0.004, uTiempo * 0.0015);
-          float w1 = sin(p.x * 1.7 + sin(p.y * 1.3)) * cos(p.y * 1.5 - cos(p.x * 1.1));
-          float w2 = sin(p.x * 3.1 - p.y * 2.4) * 0.45;
-          float n = (w1 + w2) * 0.5 + 0.5;
-          float nube = smoothstep(0.55, 0.87, n) * smoothstep(0.04, 0.22, h) * (1.0 - smoothstep(0.68, 0.96, h) * 0.45);
-          vec3 baseNube = mix(vec3(0.98, 0.96, 0.95), vec3(0.16, 0.21, 0.34), uNoche);
-          vec3 colNube = mix(baseNube, uSolColor, 0.28 + halo * 0.52);
-          col = mix(col, colNube, nube * mix(0.48, 0.28, uNoche));
+        // Nubes en dos octavas, visibles de día, en la tarde y de noche.
+        if (h > 0.03) {
+          vec2 p = d.xz / (h + 0.22) * 1.55 + vec2(uTiempo * 0.0035, uTiempo * 0.0012);
+          float n1 = sin(p.x * 1.35 + sin(p.y * 1.15)) * cos(p.y * 1.25 - cos(p.x * 0.95));
+          float n2 = sin(p.x * 2.8 - p.y * 2.1 + 1.7) * cos(p.y * 2.4 + p.x * 1.3);
+          float n = (n1 * 0.62 + n2 * 0.38) * 0.5 + 0.5;
+          float nube = smoothstep(0.40, 0.70, n) * smoothstep(0.03, 0.18, h) * (1.0 - smoothstep(0.72, 0.98, h) * 0.35);
+          float borde = smoothstep(0.40, 0.52, n) * (1.0 - smoothstep(0.62, 0.78, n));
+          vec3 baseNube = mix(vec3(0.93, 0.94, 0.95), vec3(0.18, 0.22, 0.32), uNoche);
+          baseNube = mix(baseNube, vec3(0.78, 0.62, 0.58), clamp(uNoche * 0.15 + (1.0 - uSolDir.y) * 0.25, 0.0, 0.45));
+          vec3 colNube = mix(baseNube, uSolColor, 0.18 + halo * 0.4);
+          colNube += vec3(0.08) * borde * (1.0 - uNoche);
+          col = mix(col, colNube, nube * mix(0.86, 0.5, uNoche));
         }
 
         gl_FragColor = vec4(col, 1.0);

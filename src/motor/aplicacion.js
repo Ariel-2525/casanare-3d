@@ -33,6 +33,7 @@ import { formatearLatLon } from './proyeccion.js';
 import { MonitorRendimiento, detectarCapacidadesGPU } from './rendimiento.js';
 import { SistemaSonido } from './sonido.js';
 import { ajustarBancoTexturas, crearBancoTexturas, disponerBancoTexturas } from './texturas.js';
+import { aplicarTexturasReales } from './aspecto.js';
 import { SistemaTrafico } from './trafico.js';
 import { FLOTA_POR_TIPO } from './flota.js';
 import { SistemaCiclistas } from './ciclistas.js';
@@ -256,6 +257,10 @@ export class AplicacionCasanare {
 
     this._escalaTexturas = escalaTexturas(this.calidad, this.esMovil);
     this.texturas = crearBancoTexturas(this.calidad.anisotropia || 8, this._escalaTexturas);
+    this._aspectoTexturas = aplicarTexturasReales(this.texturas, {
+      movil: this.esMovil,
+      alto: this.calidad.id === 'alto',
+    });
 
     // Iluminación PBR: luz hemisférica + sol direccional cálido
     this.luzHemisferio = new THREE.HemisphereLight(
@@ -848,6 +853,10 @@ export class AplicacionCasanare {
       const escala = escalaTexturas(this.calidad, true);
       ajustarBancoTexturas(this.texturas, this.calidad.anisotropia || 2, escala, this._escalaTexturas, this.renderizador.capabilities.getMaxAnisotropy());
       this._escalaTexturas = escala;
+      this._aspectoTexturas = aplicarTexturasReales(this.texturas, {
+        movil: true,
+        alto: this.calidad.id === 'alto',
+      });
     }
     this._aplicarCalidadAlRender();
     if (cambioSombras) {
