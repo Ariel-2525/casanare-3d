@@ -106,7 +106,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
     }),
     manzana: conRelieve
       ? mkStd({
-          color: PALETA.manzana,
+          color: 0xffffff,
           map: texturas.loteUrbano,
           bumpMap: texturas.terrenoRelieve,
           bumpScale: 0.04,
@@ -117,7 +117,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
           polygonOffsetUnits: 1,
         })
       : new THREE.MeshLambertMaterial({
-          color: PALETA.manzana,
+          color: 0xffffff,
           map: texturas.loteUrbano,
           polygonOffset: true,
           polygonOffsetFactor: 1,
@@ -489,7 +489,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
         color: 0xffffff,
         vertexColors: true,
         map: texturas.follaje || null,
-        alphaTest: 0.38,
+        alphaTest: 0.22,
         side: THREE.DoubleSide,
         roughness: 0.86,
         metalness: 0.0,
@@ -500,7 +500,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
         mat.customDepthMaterial = new THREE.MeshDepthMaterial({
           depthPacking: THREE.RGBADepthPacking,
           map: texturas.follaje,
-          alphaTest: 0.38,
+          alphaTest: 0.22,
         });
       }
       return mat;
@@ -828,7 +828,7 @@ export function crearGeometriasFloraYMobiliario() {
         [cx - hx + vx, cy + vy, cz - hz + vz, 0, 1],
       ];
       const nx = -sa;
-      const ny = 0.35;
+      const ny = 0.72;
       const nz = ca;
       const nl = Math.hypot(nx, ny, nz) || 1;
       const idx = [0, 1, 2, 0, 2, 3];
@@ -846,8 +846,8 @@ export function crearGeometriasFloraYMobiliario() {
       const ox = Math.cos(giro) * c[3] * 0.35;
       const oz = Math.sin(giro) * c[3] * 0.35;
       const tono = tonosVerde[i % tonosVerde.length];
-      const sombra = 0.78 + (i % 5) * 0.05;
-      ponerTarjeta(c[0] + ox, c[1] + ((i % 3) - 1) * 0.18, c[2] + oz, 1.85 + (i % 3) * 0.22, 1.62, giro, 0.28 + (i % 4) * 0.1, tono, sombra);
+      const sombra = 0.92 + (i % 5) * 0.016;
+      ponerTarjeta(c[0] + ox, c[1] + ((i % 3) - 1) * 0.18, c[2] + oz, 2.05 + (i % 3) * 0.24, 1.78, giro, 0.22 + (i % 4) * 0.1, tono, sombra);
     }
     if (coloresFlor && coloresFlor.length) {
       const flores = Math.max(4, Math.round(tarjetas * 0.45));
@@ -855,6 +855,30 @@ export function crearGeometriasFloraYMobiliario() {
         const a = i * 2.15;
         ponerTarjeta(Math.cos(a) * 1.35, 4.55 + (i % 3) * 0.28, Math.sin(a) * 1.25, 0.72, 0.62, a, 0.2, coloresFlor[i % coloresFlor.length], 1);
       }
+    }
+    // Núcleo opaco: tapa los huecos de las tarjetas y mantiene la copa legible desde el aire.
+    const nucleos = tarjetas > 10
+      ? [
+          [0, 4.7, 0, 1.05, 0.52, 0.98],
+          [0.7, 4.4, 0.28, 0.72, 0.42, 0.68],
+          [-0.66, 4.42, -0.24, 0.7, 0.4, 0.66],
+        ]
+      : [[0, 4.62, 0, 1.15, 0.55, 1.05]];
+    _colorTmp.setHex(tonosVerde[0]);
+    for (let n = 0; n < nucleos.length; n++) {
+      const [nx, ny, nz, sx, sy, sz] = nucleos[n];
+      const bola = crearFollajeOrganico(1, tarjetas > 10 ? 1 : 0, 3.1 + n, 0.2);
+      bola.scale(sx, sy, sz);
+      bola.translate(nx, ny, nz);
+      const bp = bola.attributes.position;
+      const bn = bola.attributes.normal;
+      for (let i = 0; i < bp.count; i++) {
+        pos.push(bp.getX(i), bp.getY(i), bp.getZ(i));
+        norm.push(bn.getX(i), bn.getY(i), bn.getZ(i));
+        uv.push(0.5, 0.5);
+        col.push(Math.min(1, _colorTmp.r * 1.15), Math.min(1, _colorTmp.g * 1.08), Math.min(1, _colorTmp.b * 1.05));
+      }
+      bola.dispose();
     }
     const res = new THREE.BufferGeometry();
     res.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -866,36 +890,37 @@ export function crearGeometriasFloraYMobiliario() {
   };
 
   // Árbol verde frondoso de samán / cañaguate (tonos botánicos naturales, menos saturados)
-  const copaArbol = construirCopa([0x3d7a40, 0x4e8c46, 0x2f6434, 0x5c9a4c], null, 20);
+  // Tinte claro: la textura ya trae el verde; multiplicar por un verde oscuro apagaba la copa.
+  const copaArbol = construirCopa([0xd5efc4, 0xc4e6b0, 0xe4f6d2, 0xb7dea4], null, 26);
   // Árboles florecidos emblemáticos de Casanare (Araguaney dorado, Ocobo rosa, Acacia coral, Guayacán lila)
   const copaAraguaney = construirCopa(
-    [0x356c35, 0x487f3e, 0x295a2e, 0x598f44],
+    [0xd5efc4, 0xc4e6b0, 0xe4f6d2, 0xb7dea4],
     [0xf2c12e, 0xf8d75c, 0xdba018],
     20
   );
   const copaOcobo = construirCopa(
-    [0x316537, 0x437a40, 0x27542f, 0x528846],
+    [0xd2edc0, 0xc2e4ae, 0xe2f4d0, 0xb4dba2],
     [0xea6aa9, 0xf498c5, 0xcf4c8f],
     20
   );
   const copaAcacia = construirCopa(
-    [0x346936, 0x467e3e, 0x28562d, 0x568c44],
+    [0xd4eec2, 0xc3e5af, 0xe3f5d1, 0xb6dca3],
     [0xe85a3a, 0xf28246, 0xcf3f2a],
     20
   );
   const copaGuayacan = construirCopa(
-    [0x326636, 0x447b41, 0x27542f, 0x538947],
+    [0xd2edc0, 0xc2e4ae, 0xe2f4d0, 0xb4dba2],
     [0xb274e8, 0xcca0f4, 0x8f4fd4],
     20
   );
 
   // Lejos: pocas tarjetas de hoja, sin el volumen de bola.
   const copasLejanas = {
-    copaArbol: construirCopa([0x4e8c46, 0x3d7a40], null, 8),
-    copaAraguaney: construirCopa([0x4e8c46, 0x3d7a40], [0xf2c12e], 8),
-    copaOcobo: construirCopa([0x4e8c46, 0x3d7a40], [0xea6aa9], 8),
-    copaAcacia: construirCopa([0x4e8c46, 0x3d7a40], [0xe85a3a], 8),
-    copaGuayacan: construirCopa([0x4e8c46, 0x3d7a40], [0xb274e8], 8),
+    copaArbol: construirCopa([0xd8f0c8, 0xc6e8b4], null, 8),
+    copaAraguaney: construirCopa([0xd8f0c8, 0xc6e8b4], [0xf2c12e], 8),
+    copaOcobo: construirCopa([0xd4eec4, 0xc2e4b0], [0xea6aa9], 8),
+    copaAcacia: construirCopa([0xd6efc6, 0xc4e6b2], [0xe85a3a], 8),
+    copaGuayacan: construirCopa([0xd4eec4, 0xc2e4b0], [0xb274e8], 8),
   };
 
   // Alcorque decorativo circular con ladrillo y florecillas alrededor del tronco

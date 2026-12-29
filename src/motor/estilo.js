@@ -62,18 +62,18 @@ export const AMBIENTES = {
   dia: {
     id: 'dia',
     nombre: 'Día claro',
-    cenit: 0x5d86a8,
-    horizonte: 0xd5dde0,
+    cenit: 0x3d86b8,
+    horizonte: 0xc5d4de,
     sueloCielo: 0x8a9a84,
     colorSol: 0xfff6e8,
-    intensidadSol: 2.12,
+    intensidadSol: 2.35,
     dirSol: [0.56, 0.76, 0.33],
     hemisferioCielo: 0xd5e2ea,
     hemisferioSuelo: 0x627351,
     intensidadHemi: 0.98,
     nieblaSuelo: 0xd5ddd8,
     nieblaAerea: 0xd0d8dc,
-    exposicion: 1.0,
+    exposicion: 1.02,
     luzFarola: 0.08,
     luzNeon: 0.32,
     luzVentana: 0.0,
@@ -133,8 +133,8 @@ export const AMBIENTES = {
     intensidadHemi: 0.72,
     nieblaSuelo: 0x161f3a,
     nieblaAerea: 0x131c36,
-    exposicion: 1.12,
-    luzFarola: 3.6,
+    exposicion: 0.96,
+    luzFarola: 2.15,
     luzNeon: 3.1,
     luzVentana: 0.48,
     esNoche: 1.0,
@@ -142,15 +142,15 @@ export const AMBIENTES = {
 };
 
 export const FACHADAS_VIVIENDA = [
-  0xf4efe6, // blanco marfil cálido
-  0xebe2d0, // arena travertino
-  0xe7d4bf, // arcilla suave
-  0xe2d8c7, // caliza cálida
-  0xdde3da, // salvia arquitectónico
-  0xdbe2e7, // gris azulado sereno
-  0xede1c8, // crema llanero
-  0xf7f5f0, // estuco contemporáneo
-  0xe5cfc0, // terracota pastel
+  0xf7f3ea, // blanco marfil
+  0xe4d2b4, // arena
+  0xd7b08a, // arcilla
+  0xc9b39a, // caliza
+  0xc5d2c0, // salvia
+  0xc5d0d8, // gris azulado
+  0xe8d3a4, // crema
+  0xf3f1ec, // estuco
+  0xd4a48c, // terracota
 ];
 
 export const FACHADAS_COMERCIO = [
@@ -242,13 +242,14 @@ export function crearCieloLlanero() {
           float n1 = sin(p.x * 1.35 + sin(p.y * 1.15)) * cos(p.y * 1.25 - cos(p.x * 0.95));
           float n2 = sin(p.x * 2.8 - p.y * 2.1 + 1.7) * cos(p.y * 2.4 + p.x * 1.3);
           float n = (n1 * 0.62 + n2 * 0.38) * 0.5 + 0.5;
-          float nube = smoothstep(0.40, 0.70, n) * smoothstep(0.03, 0.18, h) * (1.0 - smoothstep(0.72, 0.98, h) * 0.35);
-          float borde = smoothstep(0.40, 0.52, n) * (1.0 - smoothstep(0.62, 0.78, n));
-          vec3 baseNube = mix(vec3(0.93, 0.94, 0.95), vec3(0.18, 0.22, 0.32), uNoche);
+          // Solo las crestas forman nube: el cielo azul queda entre ellas.
+          float nube = smoothstep(0.58, 0.74, n) * smoothstep(0.04, 0.18, h) * (1.0 - smoothstep(0.86, 0.99, h) * 0.18);
+          float borde = smoothstep(0.58, 0.66, n) * (1.0 - smoothstep(0.74, 0.86, n));
+          vec3 baseNube = mix(vec3(0.96, 0.97, 0.98), vec3(0.20, 0.24, 0.34), uNoche);
           baseNube = mix(baseNube, vec3(0.78, 0.62, 0.58), clamp(uNoche * 0.15 + (1.0 - uSolDir.y) * 0.25, 0.0, 0.45));
-          vec3 colNube = mix(baseNube, uSolColor, 0.18 + halo * 0.4);
-          colNube += vec3(0.08) * borde * (1.0 - uNoche);
-          col = mix(col, colNube, nube * mix(0.86, 0.5, uNoche));
+          vec3 colNube = mix(baseNube, uSolColor, 0.10 + halo * 0.3);
+          colNube = mix(colNube, vec3(0.62, 0.68, 0.74), (1.0 - borde) * 0.22 * (1.0 - uNoche));
+          col = mix(col, colNube, nube * mix(0.92, 0.58, uNoche));
         }
 
         gl_FragColor = vec4(col, 1.0);

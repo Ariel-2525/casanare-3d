@@ -137,7 +137,8 @@ export function guardarCalidad(id) {
 }
 
 export function calidadInicial() {
-  return calidadGuardada() || (esDispositivoMovil() ? 'bajo' : 'medio');
+  // Una sola calidad: siempre Alto. Una preferencia guardada anterior se ignora.
+  return 'alto';
 }
 
 export function obtenerCalidad(id) {
@@ -147,7 +148,7 @@ export function obtenerCalidad(id) {
 /** Perfil Alto propio del celular: más nítido y detallado que Medio, con presupuesto móvil. */
 export const PERFIL_ALTO_MOVIL = {
   ...NIVELES_CALIDAD.alto,
-  pixelRatio: 1.5,
+  pixelRatio: 1.65,
   sombras: true,
   tamanoMapaSombras: 1024,
   radioSombra: 80,

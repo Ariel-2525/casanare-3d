@@ -199,7 +199,7 @@ export class GestorPostprocesado {
 
       const efectos = [];
       {
-        if (calidad.id === 'alto' && !calidad.esMovil) efectos.push(new SMAAEffect({ preset: SMAAPreset.MEDIUM }));
+        if (calidad.id === 'alto') efectos.push(new SMAAEffect({ preset: calidad.esMovil ? SMAAPreset.LOW : SMAAPreset.MEDIUM }));
         else efectos.push(new FXAAEffect());
         this.bloomEffect = new BloomEffect({
           mipmapBlur: true,
@@ -214,7 +214,7 @@ export class GestorPostprocesado {
       // Gradación cromática equilibrada y natural (colores realistas del Llano sin sobresaturación)
       this.hueSatEffect = new HueSaturationEffect({
         hue: 0.0,
-        saturation: esNoche > 0.5 ? 0.10 : esAtardecer ? 0.08 : 0.045,
+        saturation: esNoche > 0.5 ? 0.10 : esAtardecer ? 0.1 : 0.08,
       });
       this.brightContrastEffect = new BrightnessContrastEffect({
         brightness: 0.008,
@@ -261,7 +261,7 @@ export class GestorPostprocesado {
     }
 
     if (this.hueSatEffect) {
-      this.hueSatEffect.saturation = esNoche > 0.5 ? 0.10 : esAtardecer ? 0.08 : 0.045;
+      this.hueSatEffect.saturation = esNoche > 0.5 ? 0.10 : esAtardecer ? 0.1 : 0.08;
     }
     if (this.brightContrastEffect) {
       this.brightContrastEffect.contrast = esNoche > 0.5 ? 0.075 : 0.06;

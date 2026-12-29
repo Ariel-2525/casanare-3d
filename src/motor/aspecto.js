@@ -10,7 +10,8 @@ let cacheImagenes = null;
 let cacheClave = '';
 
 function claveResolucion(movil, alto) {
-  if (movil) return 512;
+  // Alto de celular usa 1024: es la definición sostenible con el perfil alto.
+  if (movil && !alto) return 512;
   return alto ? 1024 : 512;
 }
 
@@ -103,9 +104,10 @@ function recomponerAcera(tex, foto) {
   const d = img.data;
   for (let i = 0; i < d.length; i += 4) {
     // Concreto claro de andén: se sube el valor y se conserva el contraste de las juntas.
-    d[i] = Math.min(255, Math.round(d[i] * 0.42 + 168));
-    d[i + 1] = Math.min(255, Math.round(d[i + 1] * 0.42 + 164));
-    d[i + 2] = Math.min(255, Math.round(d[i + 2] * 0.42 + 154));
+    // Aclara sin aplastar el contraste: las juntas oscuras siguen viéndose.
+    d[i] = Math.min(255, Math.round(d[i] * 0.72 + 68));
+    d[i + 1] = Math.min(255, Math.round(d[i + 1] * 0.72 + 64));
+    d[i + 2] = Math.min(255, Math.round(d[i + 2] * 0.72 + 56));
   }
   ctx.putImageData(img, 0, 0);
   tex.needsUpdate = true;
@@ -132,7 +134,7 @@ function recomponerFachada(tex, revoque, ladrillo, modo) {
   mctx.drawImage(revoque, 0, 0, w, h);
   if (ladrillo && modo !== 'revoque') {
     mctx.save();
-    mctx.globalAlpha = modo === 'ladrillo' ? 0.72 : 0.38;
+    mctx.globalAlpha = modo === 'ladrillo' ? 0.96 : 0.82;
     // El ladrillo entra en franjas para que no cubra todo el atlas igual.
     const bandas = modo === 'ladrillo' ? 4 : 2;
     for (let i = 0; i < bandas; i++) {
@@ -162,11 +164,12 @@ function recomponerFachada(tex, revoque, ladrillo, modo) {
       continue;
     }
     const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-    const fuerza = modo === 'ladrillo' ? 0.78 : modo === 'mixto' ? 0.64 : 0.58;
-    const escala = 0.55 + lum * 0.7;
-    d[i] = Math.round(r * (1 - fuerza) + mat[i] * escala * fuerza);
-    d[i + 1] = Math.round(g * (1 - fuerza) + mat[i + 1] * escala * fuerza);
-    d[i + 2] = Math.round(b * (1 - fuerza) + mat[i + 2] * escala * fuerza);
+    const fuerza = modo === 'ladrillo' ? 0.92 : modo === 'mixto' ? 0.84 : 0.76;
+    const escala = 0.48 + lum * 0.78;
+    const grano = ((p * 13) % 17) - 8;
+    d[i] = Math.max(0, Math.min(255, Math.round(r * (1 - fuerza) + mat[i] * escala * fuerza) + grano));
+    d[i + 1] = Math.max(0, Math.min(255, Math.round(g * (1 - fuerza) + mat[i + 1] * escala * fuerza) + grano));
+    d[i + 2] = Math.max(0, Math.min(255, Math.round(b * (1 - fuerza) + mat[i + 2] * escala * fuerza) + grano));
     d[i + 3] = 255;
   }
   ctx.putImageData(out, 0, 0);

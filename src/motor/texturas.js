@@ -258,21 +258,34 @@ function texturaLoteUrbano(anisotropia) {
     512,
     (ctx, w, h) => {
       const rand = prng(177);
-      ctx.fillStyle = '#ddd6c8';
+      ctx.fillStyle = '#c4b49a';
       ctx.fillRect(0, 0, w, h);
 
-      // Placas grandes de patio / paramento urbano con ligera variación tonal
+      // Placas de patio con tono distinto, legibles desde el aire.
       const paso = 128;
       for (let y = 0; y < h; y += paso) {
         for (let x = 0; x < w; x += paso) {
-          const d = Math.floor((rand() - 0.5) * 12);
-          ctx.fillStyle = `rgb(${220 + d},${213 + d},${200 + d})`;
-          ctx.fillRect(x + 2, y + 2, paso - 4, paso - 4);
+          const d = Math.floor((rand() - 0.5) * 28);
+          const tierra = rand() > 0.62;
+          ctx.fillStyle = tierra
+            ? `rgb(${176 + d},${154 + d},${122 + d})`
+            : `rgb(${206 + d},${196 + d},${176 + d})`;
+          ctx.fillRect(x + 3, y + 3, paso - 6, paso - 6);
         }
       }
 
-      ctx.strokeStyle = 'rgba(122, 112, 96, 0.22)';
-      ctx.lineWidth = 2;
+      for (let i = 0; i < 36; i++) {
+        const x = rand() * w;
+        const y = rand() * h;
+        const tierra = rand() > 0.45;
+        ctx.fillStyle = tierra ? 'rgba(122, 96, 66, 0.46)' : 'rgba(96, 118, 72, 0.34)';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 42 + rand() * 64, 26 + rand() * 40, rand(), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = 'rgba(72, 62, 48, 0.72)';
+      ctx.lineWidth = 4;
       for (let i = 0; i <= w; i += paso) {
         ctx.beginPath();
         ctx.moveTo(i, 0);
@@ -791,10 +804,17 @@ function texturaTechoModerno(anisotropia) {
     512,
     (ctx, w, h) => {
       const rand = prng(412);
-      ctx.fillStyle = '#d3cbbd';
+      ctx.fillStyle = '#c8bba6';
       ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = 'rgba(110, 102, 88, 0.22)';
-      ctx.lineWidth = 2;
+      for (let y = 0; y < h; y += 64) {
+        for (let x = 0; x < w; x += 64) {
+          const d = Math.floor((rand() - 0.5) * 22);
+          ctx.fillStyle = `rgb(${198 + d},${188 + d},${168 + d})`;
+          ctx.fillRect(x + 2, y + 2, 60, 60);
+        }
+      }
+      ctx.strokeStyle = 'rgba(78, 68, 54, 0.62)';
+      ctx.lineWidth = 3;
       for (let i = 0; i <= w; i += 64) {
         ctx.beginPath();
         ctx.moveTo(i, 0);
@@ -2061,10 +2081,10 @@ function texturaLuzFarolaSuelo() {
     (ctx, w, h) => {
       ctx.clearRect(0, 0, w, h);
       const g = ctx.createRadialGradient(w * 0.5, h * 0.5, 4, w * 0.5, h * 0.5, w * 0.5);
-      g.addColorStop(0.0, 'rgba(255, 224, 146, 0.92)');
-      g.addColorStop(0.28, 'rgba(255, 198, 108, 0.56)');
-      g.addColorStop(0.62, 'rgba(255, 174, 78, 0.20)');
-      g.addColorStop(1.0, 'rgba(255, 160, 60, 0.0)');
+      g.addColorStop(0.0, 'rgba(255, 236, 206, 0.55)');
+      g.addColorStop(0.28, 'rgba(232, 214, 176, 0.28)');
+      g.addColorStop(0.62, 'rgba(196, 186, 160, 0.10)');
+      g.addColorStop(1.0, 'rgba(180, 176, 160, 0.0)');
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
     },
@@ -2084,16 +2104,16 @@ function texturaFollaje(anisotropia) {
     (ctx, w, h) => {
       const rand = prng(909);
       ctx.clearRect(0, 0, w, h);
-      for (let i = 0; i < 64; i++) {
-        const x = 28 + rand() * (w - 56);
-        const y = 28 + rand() * (h - 56);
-        const largo = 16 + rand() * 22;
-        const ancho = 7 + rand() * 8;
+      for (let i = 0; i < 92; i++) {
+        const x = 18 + rand() * (w - 36);
+        const y = 18 + rand() * (h - 36);
+        const largo = 18 + rand() * 24;
+        const ancho = 9 + rand() * 10;
         const ang = rand() * Math.PI;
         const tono = rand();
-        const r = Math.floor(58 + tono * 46);
-        const g = Math.floor(112 + tono * 62);
-        const b = Math.floor(46 + tono * 26);
+        const r = Math.floor(78 + tono * 52);
+        const g = Math.floor(148 + tono * 62);
+        const b = Math.floor(52 + tono * 28);
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(ang);
@@ -2181,7 +2201,14 @@ export function crearBancoTexturas(anisotropia = 8, escala = 1) {
     letreroDomicilios: texturaLetreroDomicilios(anisotropia),
     totemNeon: texturaTotemNeon(anisotropia),
     sombraContacto: texturaSombraContacto(),
-    follaje: texturaFollaje(anisotropia),
+    follaje: (() => {
+      const tex = texturaFollaje(anisotropia);
+      // Sin mipmaps el alfa no se come las hojas cuando el árbol se aleja.
+      tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      return tex;
+    })(),
   };
 }
 

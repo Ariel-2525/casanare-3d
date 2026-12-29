@@ -16,7 +16,8 @@ test('las texturas CC0 existen en 512 para celular y 1024 para computador', () =
       if (lado === 512) assert.ok(st.size < 120000, `${nombre}-512 pesa ${st.size}`);
     }
   }
-  assert.equal(resolucionTexturaAspecto(true, true), 512);
+  assert.equal(resolucionTexturaAspecto(true, true), 1024);
+  assert.equal(resolucionTexturaAspecto(true, false), 512);
   assert.equal(resolucionTexturaAspecto(false, true), 1024);
 });
 
@@ -40,8 +41,16 @@ test('las copas cercanas y lejanas usan hojas con UV, y la lejana es más livian
   flora.copaArbol.dispose();
 });
 
-test('el día queda menos saturado que el azul anterior y la noche sigue oscura', () => {
-  assert.equal(AMBIENTES.dia.cenit, 0x5d86a8);
+test('el arranque queda fijo en Alto aunque hubiera otra preferencia', async () => {
+  const { calidadInicial } = await import('../src/motor/calidad.js');
+  assert.equal(calidadInicial(), 'alto');
+  const html = readFileSync(new URL('index.html', raiz), 'utf8');
+  assert.equal(html.includes('data-calidad'), false);
+  assert.equal(html.includes('pop-calidad'), false);
+});
+
+test('el día tiene cielo azul con contraste y la noche sigue oscura', () => {
+  assert.equal(AMBIENTES.dia.cenit, 0x3d86b8);
   assert.ok(AMBIENTES.noche.cenit < 0x102030);
   assert.ok(AMBIENTES.atardecer.cenit !== AMBIENTES.dia.cenit);
 });

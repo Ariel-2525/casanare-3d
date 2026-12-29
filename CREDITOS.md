@@ -2,7 +2,7 @@
 
 ## Texturas de superficie
 
-Mapas de color descargados de [Poly Haven](https://polyhaven.com), licencia [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Se reescalaron a 512 px para celular y 1024 px para computador. No se copió código, mapa ni modelos de Bogo.town.
+Mapas de color descargados de [Poly Haven](https://polyhaven.com), licencia [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Se reescalaron a 512 px y 1024 px. El Alto de celular usa 1024 px. No se copió código, mapa ni modelos de Bogo.town. La comparación de iluminación y cielo se hizo mirando su render, sin reutilizar sus módulos.
 
 | Archivo en `public/texturas/` | Recurso original | Uso |
 | --- | --- | --- |

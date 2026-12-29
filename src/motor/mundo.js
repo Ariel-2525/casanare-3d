@@ -212,7 +212,7 @@ export class Mundo3D {
       this.materiales.luminaria.emissiveIntensity = intFarola;
     }
     if (this.materiales.luzFarolaSuelo) {
-      const opHalo = n > 0.08 ? THREE.MathUtils.clamp((n - 0.08) / 0.92, 0, 1) * 0.84 : 0.0;
+      const opHalo = n > 0.08 ? THREE.MathUtils.clamp((n - 0.08) / 0.92, 0, 1) * 0.42 : 0.0;
       this.materiales.luzFarolaSuelo.opacity = opHalo;
       this.materiales.luzFarolaSuelo.visible = opHalo > 0.01;
     }
