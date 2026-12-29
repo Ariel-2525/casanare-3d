@@ -17,17 +17,7 @@ export class LotesInstanciados {
     for (const l of this.lotes.values()) l.n = 0;
   }
 
-  _asegurar(l, extra) {
-    if (l.n + extra <= l.cap) return;
-    const cap = Math.max(64, Math.ceil((l.n + extra) * 1.5));
-    const datos = new Float32Array(cap * 16);
-    if (l.datos) datos.set(l.datos.subarray(0, l.n * 16));
-    l.datos = datos;
-    l.cap = cap;
-    l.recrear = true;
-  }
-
-  agregar(desc, aceptar = null) {
+  agregar(desc) {
     const clave = desc.geo.id * 100000 + desc.mat.id;
     let l = this.lotes.get(clave);
     if (!l) {
@@ -35,20 +25,16 @@ export class LotesInstanciados {
       this.lotes.set(clave, l);
     }
     const cantidad = desc.matrices.length / 16;
-    if (!aceptar) {
-      this._asegurar(l, cantidad);
-      l.datos.set(desc.matrices, l.n * 16);
-      l.n += cantidad;
-      return;
+    if (l.n + cantidad > l.cap) {
+      const cap = Math.max(64, Math.ceil((l.n + cantidad) * 1.5));
+      const datos = new Float32Array(cap * 16);
+      if (l.datos) datos.set(l.datos.subarray(0, l.n * 16));
+      l.datos = datos;
+      l.cap = cap;
+      l.recrear = true;
     }
-    const mats = desc.matrices;
-    for (let i = 0; i < cantidad; i++) {
-      const o = i * 16;
-      if (!aceptar(mats[o + 12], mats[o + 13], mats[o + 14], desc)) continue;
-      this._asegurar(l, 1);
-      l.datos.set(mats.subarray(o, o + 16), l.n * 16);
-      l.n++;
-    }
+    l.datos.set(desc.matrices, l.n * 16);
+    l.n += cantidad;
   }
 
   finalizar() {
@@ -78,7 +64,7 @@ export class LotesInstanciados {
         m.castShadow = Boolean(l.sombras);
         m.receiveShadow = Boolean(l.recibe);
         m.matrixAutoUpdate = false;
-        m.frustumCulled = true;
+        m.frustumCulled = false;
         this.grupo.add(m);
         l.malla = m;
         l.recrear = false;
@@ -86,12 +72,10 @@ export class LotesInstanciados {
       if (!l.malla) continue;
       l.malla.count = l.n;
       l.malla.visible = l.n > 0;
-      l.malla.frustumCulled = true;
       if (l.n > 0) {
         l.malla.instanceMatrix.clearUpdateRanges();
         l.malla.instanceMatrix.addUpdateRange(0, l.n * 16);
         l.malla.instanceMatrix.needsUpdate = true;
-        l.malla.computeBoundingSphere();
       }
     }
   }

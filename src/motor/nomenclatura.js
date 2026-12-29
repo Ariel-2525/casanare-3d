@@ -90,72 +90,14 @@ function casiCruce(p1, p2, maxD = 7.5) {
   return mejor;
 }
 
-function claveCubo(ix, iz) {
-  return ix + ',' + iz;
-}
-
-function meterEnCubos(cubos, i, minX, maxX, minZ, maxZ, tam, margen) {
-  const x0 = Math.floor((minX - margen) / tam);
-  const x1 = Math.floor((maxX + margen) / tam);
-  const z0 = Math.floor((minZ - margen) / tam);
-  const z1 = Math.floor((maxZ + margen) / tam);
-  for (let ix = x0; ix <= x1; ix++) {
-    for (let iz = z0; iz <= z1; iz++) {
-      const k = claveCubo(ix, iz);
-      let arr = cubos.get(k);
-      if (!arr) cubos.set(k, (arr = []));
-      if (arr[arr.length - 1] !== i) arr.push(i);
-    }
-  }
-}
-
-function indexarPolilineas(items, ptsDe, tam, margen) {
-  const cubos = new Map();
-  for (let i = 0; i < items.length; i++) {
-    const pts = ptsDe(items[i], i);
-    if (!pts || pts.length < 2) continue;
-    for (let s = 0; s < pts.length - 1; s++) {
-      const a = pts[s], b = pts[s + 1];
-      meterEnCubos(cubos, i, Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1]), tam, margen);
-    }
-  }
-  return { cubos, tam };
-}
-
-function indicesCerca(indice, x, z, radio) {
-  const vistos = new Set();
-  const out = [];
-  const x0 = Math.floor((x - radio) / indice.tam);
-  const x1 = Math.floor((x + radio) / indice.tam);
-  const z0 = Math.floor((z - radio) / indice.tam);
-  const z1 = Math.floor((z + radio) / indice.tam);
-  for (let ix = x0; ix <= x1; ix++) {
-    for (let iz = z0; iz <= z1; iz++) {
-      const arr = indice.cubos.get(claveCubo(ix, iz));
-      if (!arr) continue;
-      for (const i of arr) {
-        if (vistos.has(i)) continue;
-        vistos.add(i);
-        out.push(i);
-      }
-    }
-  }
-  out.sort((a, b) => a - b);
-  return out;
-}
-
 /** Completa el nombre de un tramo sin etiqueta usando una vía OSM cercana y alineada. */
-export function completarNombreOsm(tipo, pts, osmVias, indiceOsm = null) {
+export function completarNombreOsm(tipo, pts, osmVias) {
   if (!pts || pts.length < 2 || !osmVias?.length) return { nombre: '', fuente: null };
   const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
   const mz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
   const rumboVia = rumbo(pts);
   let mejor = null, mejorD = 8;
-  const candidatos = indiceOsm ? indicesCerca(indiceOsm, mx, mz, 8) : null;
-  const total = candidatos ? candidatos.length : osmVias.length;
-  for (let n = 0; n < total; n++) {
-    const i = candidatos ? candidatos[n] : n;
-    const [nombre, highway, opts] = osmVias[i];
+  for (const [nombre, highway, opts] of osmVias) {
     if (!nombre || !opts || opts.length < 2) continue;
     const d = distPoli(mx, mz, opts);
     if (d >= mejorD) continue;
@@ -169,16 +111,13 @@ export function completarNombreOsm(tipo, pts, osmVias, indiceOsm = null) {
 export function indexarViasNomenclatura(celdas, osmVias = []) {
   const vias = [];
   const vistos = new Set();
-  const indiceOsm = osmVias.length
-    ? indexarPolilineas(osmVias, (v) => v?.[2], 48, 8)
-    : null;
   for (const celda of celdas) {
     for (const [tipo, nombreCrudo, pts] of celda.vias || celda.v || []) {
       if (!TIPOS_VIA_URBANA.has(tipo) || !pts || pts.length < 2) continue;
       let nombre = normalizarNombreVia(nombreCrudo);
       let fuente = nombre ? 'cartografia' : null;
       if (!nombre) {
-        const fill = completarNombreOsm(tipo, pts, osmVias, indiceOsm);
+        const fill = completarNombreOsm(tipo, pts, osmVias);
         nombre = fill.nombre;
         fuente = fill.fuente;
       }
@@ -203,7 +142,7 @@ export function indexarCalzadas(celdas) {
       const clave = `${tipo}|${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}|${pts[pts.length - 1][0].toFixed(1)},${pts[pts.length - 1][1].toFixed(1)}`;
       if (vistos.has(clave)) continue;
       vistos.add(clave);
-      vias.push({ tipo, pts, ancho, caja: cajaVia(pts) });
+      vias.push({ tipo, pts, ancho });
     }
   }
   return vias;
@@ -266,49 +205,13 @@ export function contarSenalesSobreCalzada(senales, calzadas) {
   return n;
 }
 
-function cajaVia(pts) {
-  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-  for (let i = 0; i < pts.length; i++) {
-    const x = pts[i][0], z = pts[i][1];
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (z < minZ) minZ = z;
-    if (z > maxZ) maxZ = z;
-  }
-  return { minX, maxX, minZ, maxZ };
-}
-
-function cajasCerca(a, b, margen) {
-  return a.minX - margen <= b.maxX && a.maxX + margen >= b.minX && a.minZ - margen <= b.maxZ && a.maxZ + margen >= b.minZ;
-}
-
 export function detectarCrucesNomenclatura(vias) {
   const cruces = [];
-  const cajas = vias.map((v) => cajaVia(v.pts));
-  const indice = indexarPolilineas(vias, (v) => v.pts, 48, 4.2);
   for (let i = 0; i < vias.length; i++) {
-    const a = vias[i];
-    const caja = cajas[i];
-    const vistos = new Set();
-    const vecinos = [];
-    const pts = a.pts;
-    for (let s = 0; s < pts.length - 1; s++) {
-      const mx = (pts[s][0] + pts[s + 1][0]) * 0.5;
-      const mz = (pts[s][1] + pts[s + 1][1]) * 0.5;
-      const radio = Math.hypot(pts[s + 1][0] - pts[s][0], pts[s + 1][1] - pts[s][1]) * 0.5 + 4.2;
-      for (const j of indicesCerca(indice, mx, mz, radio)) {
-        if (j <= i || vistos.has(j)) continue;
-        vistos.add(j);
-        vecinos.push(j);
-      }
-    }
-    vecinos.sort((p, q) => p - q);
-    for (const j of vecinos) {
-      if (j <= i) continue;
-      const b = vias[j];
+    for (let j = i + 1; j < vias.length; j++) {
+      const a = vias[i], b = vias[j];
       if (a.nombre === b.nombre) continue;
       if (!esNombreNomenclatura(a.nombre) && !esNombreNomenclatura(b.nombre)) continue;
-      if (!cajasCerca(cajas[i], cajas[j], 4.2)) continue;
       const hit = casiCruce(a.pts, b.pts, 4.2);
       if (!hit) continue;
       const [x, z] = hit;
@@ -337,8 +240,6 @@ function elegirNombres(cruce) {
 function calzadasCerca(calzadas, x, z, radio = 28) {
   const cerca = [];
   for (const via of calzadas) {
-    const caja = via.caja;
-    if (caja && (x < caja.minX - radio || x > caja.maxX + radio || z < caja.minZ - radio || z > caja.maxZ + radio)) continue;
     if (distPoli(x, z, via.pts) < radio) cerca.push(via);
   }
   return cerca;
@@ -536,63 +437,6 @@ export function palaLegible(ancho, alto, uv) {
   return fusionarPalas(frente, reverso);
 }
 
-const _palaPos = new THREE.Vector3();
-const _palaQuat = new THREE.Quaternion();
-const _palaEsc = new THREE.Vector3(1, 1, 1);
-const _palaMat = new THREE.Matrix4();
-const _palaEuler = new THREE.Euler(0, 0, 0, 'YXZ');
-
-function anexarGeometria(dest, geo) {
-  const base = dest.pos.length / 3;
-  const p = geo.attributes.position;
-  const n = geo.attributes.normal;
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < p.count; i++) {
-    dest.pos.push(p.getX(i), p.getY(i), p.getZ(i));
-    dest.nor.push(n.getX(i), n.getY(i), n.getZ(i));
-    dest.uv.push(uv.getX(i), uv.getY(i));
-  }
-  const idx = geo.index.array;
-  for (let i = 0; i < idx.length; i++) dest.idx.push(idx[i] + base);
-}
-
-/** Hornea las palas de todas las señales en una sola geometría, con el mismo aspecto. */
-export function fusionarPalasEnMundo(senales, alturas, atlas) {
-  const dest = { pos: [], nor: [], uv: [], idx: [] };
-  for (let i = 0; i < senales.length; i++) {
-    const s = senales[i];
-    const y = alturas[i];
-    _palaEuler.set(0, s.rot, 0);
-    _palaQuat.setFromEuler(_palaEuler);
-    _palaPos.set(s.x, y, s.z);
-    _palaMat.compose(_palaPos, _palaQuat, _palaEsc);
-    const uvA = atlas?.mapa.get(s.nombreA);
-    const uvB = atlas?.mapa.get(s.nombreB);
-    const palaA = palaLegible(1.78, 0.38, uvA);
-    palaA.translate(1.02, 2.46, 0);
-    palaA.applyMatrix4(_palaMat);
-    anexarGeometria(dest, palaA);
-    palaA.dispose();
-    const palaB = palaLegible(1.78, 0.38, uvB);
-    palaB.translate(1.02, 2.02, 0);
-    palaB.rotateY(Math.PI / 2);
-    palaB.applyMatrix4(_palaMat);
-    anexarGeometria(dest, palaB);
-    palaB.dispose();
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(dest.pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(dest.nor, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(dest.uv, 2));
-  g.setIndex(dest.idx);
-  g.computeBoundingSphere();
-  return g;
-}
-
-function claveSenal(s) {
-  return `${s.x.toFixed(2)},${s.z.toFixed(2)},${s.rot.toFixed(3)},${s.nombreA}|${s.nombreB}`;
-}
-
 export class SistemaNomenclatura {
   constructor(escena) {
     this.escena = escena;
@@ -615,26 +459,13 @@ export class SistemaNomenclatura {
     });
     this._ultimo = { x: Infinity, z: Infinity, version: -1 };
     this._noche = 0;
-    this._cache = { version: -1, cruces: null, calzadas: null, edificios: null, puestas: new Map() };
-    this._firma = '';
-    this._posteGeo = new THREE.CylinderGeometry(0.045, 0.055, 2.02, 6);
-    this._posteGeo.translate(0, 1.01, 0);
-    this._dummy = new THREE.Object3D();
   }
 
   async configurar(ciudadId, baseDatos = './datos') {
     this.limpiarMallas();
-    if (this._atlas) {
-      this._atlas.tex.dispose();
-      this._atlas = null;
-      this._matPala.map = null;
-      this._atlasClave = '';
-    }
     this.ciudad = ciudadId;
     this.osm = [];
     this.inventario = null;
-    this._cache = { version: -1, cruces: null, calzadas: null, edificios: null, puestas: new Map() };
-    this._firma = '';
     try {
       const resp = await fetch(`${baseDatos}/${ciudadId}/nombres-osm.json`);
       if (resp.ok) {
@@ -651,49 +482,15 @@ export class SistemaNomenclatura {
     this._matPala.emissiveIntensity = 0.18 + nivel * 0.55;
   }
 
-  _prepararCache(mundo) {
-    if (this._cache.version === mundo.versionCeldas && this._cache.cruces) return;
-    const celdas = [...mundo.celdas.values()];
-    const vias = indexarViasNomenclatura(celdas, this.osm);
-    this._cache = {
-      version: mundo.versionCeldas,
-      cruces: detectarCrucesNomenclatura(vias),
-      calzadas: indexarCalzadas(celdas),
-      edificios: anillosEdificio(celdas),
-      puestas: new Map(),
-    };
-  }
-
-  _senalesCerca(mundo, x, z) {
-    this._prepararCache(mundo);
-    const cerca = [];
-    const pendientes = [];
-    for (const cruce of this._cache.cruces) {
-      if (Math.hypot(cruce.x - x, cruce.z - z) >= RADIO_NOMENCLATURA) continue;
-      const clave = `${cruce.x.toFixed(2)},${cruce.z.toFixed(2)}`;
-      const previa = this._cache.puestas.get(clave);
-      if (previa) cerca.push(previa);
-      else pendientes.push(cruce);
-    }
-    if (pendientes.length) {
-      const nuevas = ubicarSenales(pendientes, this._cache.calzadas, this._cache.edificios);
-      for (let i = 0; i < pendientes.length; i++) {
-        const clave = `${pendientes[i].x.toFixed(2)},${pendientes[i].z.toFixed(2)}`;
-        this._cache.puestas.set(clave, nuevas[i]);
-        cerca.push(nuevas[i]);
-      }
-    }
-    return cerca;
-  }
-
   actualizar(mundo, x, z) {
     if (!mundo?.celdas) return;
     const version = mundo.versionCeldas;
     if (version === this._ultimo.version && Math.hypot(x - this._ultimo.x, z - this._ultimo.z) < 22) return;
     this._ultimo = { x, z, version };
-    const senales = this._senalesCerca(mundo, x, z);
-    const firma = senales.map(claveSenal).join(';');
-    if (firma === this._firma) return;
+    const celdas = [...mundo.celdas.values()];
+    const vias = indexarViasNomenclatura(celdas, this.osm);
+    const cruces = detectarCrucesNomenclatura(vias).filter((c) => Math.hypot(c.x - x, c.z - z) < RADIO_NOMENCLATURA);
+    const senales = ubicarSenales(cruces, indexarCalzadas(celdas), anillosEdificio(celdas));
     this._dibujar(senales, mundo);
   }
 
@@ -705,57 +502,60 @@ export class SistemaNomenclatura {
   _dibujar(senales, mundo) {
     this.limpiarMallas();
     this.activas = senales.length;
-    this._firma = senales.map(claveSenal).join(';');
     if (!senales.length) return;
     const nombres = senales.flatMap((s) => [s.nombreA, s.nombreB]);
-    const claveAtlas = [...new Set(nombres.filter(Boolean))].sort().join('|');
-    if (!this._atlas || this._atlasClave !== claveAtlas) {
-      if (this._atlas) this._atlas.tex.dispose();
-      this._atlas = crearAtlas(nombres);
-      this._atlasClave = claveAtlas;
-    }
+    this._atlas = crearAtlas(nombres);
     if (this._atlas) this._matPala.map = this._atlas.tex;
-    const postes = new THREE.InstancedMesh(this._posteGeo, this._matPoste, senales.length);
+    const posteGeo = new THREE.CylinderGeometry(0.045, 0.055, 2.02, 6);
+    posteGeo.translate(0, 1.01, 0);
+    const postes = new THREE.InstancedMesh(posteGeo, this._matPoste, senales.length);
     postes.castShadow = false;
-    postes.frustumCulled = true;
-    const dummy = this._dummy;
-    const alturas = new Array(senales.length);
-    for (let i = 0; i < senales.length; i++) {
-      const s = senales[i];
+    const dummy = new THREE.Object3D();
+    const palas = [];
+    senales.forEach((s, i) => {
       const y = mundo.alturaSuperficie ? mundo.alturaSuperficie(s.x, s.z, true) : 0;
-      alturas[i] = y;
       dummy.position.set(s.x, y, s.z);
       dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
       postes.setMatrixAt(i, dummy.matrix);
-    }
+      const uvA = this._atlas?.mapa.get(s.nombreA);
+      const uvB = this._atlas?.mapa.get(s.nombreB);
+      const palaA = palaLegible(1.78, 0.38, uvA);
+      palaA.translate(1.02, 2.46, 0);
+      const palaB = palaLegible(1.78, 0.38, uvB);
+      palaB.translate(1.02, 2.02, 0);
+      palaB.rotateY(Math.PI / 2);
+      const meshA = new THREE.Mesh(palaA, this._matPala);
+      const meshB = new THREE.Mesh(palaB, this._matPala);
+      meshA.position.set(s.x, y, s.z);
+      meshB.position.set(s.x, y, s.z);
+      meshA.rotation.y = s.rot;
+      meshB.rotation.y = s.rot;
+      palas.push(meshA, meshB);
+    });
     postes.instanceMatrix.needsUpdate = true;
-    postes.computeBoundingSphere();
     this.grupo.add(postes);
-    const palas = new THREE.Mesh(fusionarPalasEnMundo(senales, alturas, this._atlas), this._matPala);
-    palas.castShadow = false;
-    palas.receiveShadow = false;
-    this.grupo.add(palas);
+    for (const m of palas) this.grupo.add(m);
+    this._posteGeo = posteGeo;
   }
 
   limpiarMallas() {
     for (const hijo of [...this.grupo.children]) {
       this.grupo.remove(hijo);
       if (hijo.isInstancedMesh) hijo.dispose();
-      else hijo.geometry?.dispose();
+      hijo.geometry?.dispose();
     }
-    this.activas = 0;
-    this._firma = '';
-  }
-
-  disponer() {
-    this.limpiarMallas();
+    this._posteGeo = null;
     if (this._atlas) {
       this._atlas.tex.dispose();
       this._atlas = null;
       this._matPala.map = null;
     }
-    this._posteGeo?.dispose();
+    this.activas = 0;
+  }
+
+  disponer() {
+    this.limpiarMallas();
     this.escena.remove(this.grupo);
     this._matPoste.dispose();
     this._matPala.dispose();

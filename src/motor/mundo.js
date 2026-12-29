@@ -53,9 +53,6 @@ export class Mundo3D {
     this._lotesPos = new THREE.Vector3(Infinity, 0, 0);
     this._lotesDir = new THREE.Vector3();
     this._dirTmp = new THREE.Vector3();
-    this._frustumLotes = new THREE.Frustum();
-    this._matLotes = new THREE.Matrix4();
-    this._esferaLote = new THREE.Sphere();
     this._bloquesPendientes = true;
 
     this.grupoResaltado = new THREE.Group();
@@ -1098,8 +1095,8 @@ export class Mundo3D {
       this._sincronizarDetalleFachada(this.ultimoCentroCx, this.ultimoCentroCz, forzar ? Infinity : 1);
     }
     camara.getWorldDirection(this._dirTmp);
-    const movido = this._lotesPos.distanceToSquared(cam) > 8 * 8;
-    const girado = this._lotesDir.dot(this._dirTmp) < 0.992;
+    const movido = this._lotesPos.distanceToSquared(cam) > 24 * 24;
+    const girado = this._lotesDir.dot(this._dirTmp) < 0.94;
     const ahora = performance.now();
     const cambio =
       this._lotesVersion === -1 ||
@@ -1119,23 +1116,6 @@ export class Mundo3D {
       const fl = Math.hypot(fx, fz) || 1;
       const ux = fx / fl, uz = fz / fl;
       this.lotes.iniciar();
-      camara.updateMatrixWorld();
-      this._matLotes.multiplyMatrices(camara.projectionMatrix, camara.matrixWorldInverse);
-      this._frustumLotes.setFromProjectionMatrix(this._matLotes);
-      const radioSombra = (q.radioSombra || 80) + 36;
-      const margenVista = vistaElevada ? 56 : 28;
-      const aceptar = (x, y, z, desc) => {
-        this._esferaLote.center.set(x, y, z);
-        this._esferaLote.radius = desc.sombras ? 14 : 8;
-        if (this._frustumLotes.intersectsSphere(this._esferaLote)) return true;
-        // Un objeto fuera de cámara puede seguir proyectando sombra dentro del encuadre.
-        if (desc.sombras && q.sombras) {
-          const dxs = x - cam.x, dzs = z - cam.z;
-          if (dxs * dxs + dzs * dzs <= radioSombra * radioSombra) return true;
-        }
-        this._esferaLote.radius = margenVista;
-        return this._frustumLotes.intersectsSphere(this._esferaLote);
-      };
       for (const celda of this.celdas.values()) {
         const x0 = celda.cx * celdaM, z0 = celda.cz * celdaM;
         const dx = Math.max(x0 - cam.x, 0, cam.x - (x0 + celdaM));
@@ -1148,15 +1128,15 @@ export class Mundo3D {
         celda.grupoDetalle.visible = detalle;
         if (detras) continue;
         if (d <= maxDistArbolLejos + alturaCam) {
-          for (const i of celda.instancias) this.lotes.agregar(i, aceptar);
+          for (const i of celda.instancias) this.lotes.agregar(i);
           celda._arbolCerca = d <= maxDistArbol * (celda._arbolCerca ? 1.12 : 1);
           const arboles = celda._arbolCerca ? celda.instanciasArboles : celda.instanciasLejanas;
-          for (const i of arboles) this.lotes.agregar(i, aceptar);
+          for (const i of arboles) this.lotes.agregar(i);
         }
         if (detalle) {
           for (const i of celda.instanciasDetalle) {
             if (i.menor && d > maxDistDetalle * 0.4) continue;
-            this.lotes.agregar(i, aceptar);
+            this.lotes.agregar(i);
           }
         }
       }
