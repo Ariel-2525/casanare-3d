@@ -57,9 +57,17 @@ test('el modelo tiene silueta, plaza, anexos, solares y el edificio en L con col
   assert.ok(modelo.piezas.penthouse);
   assert.ok(modelo.piezas.reja);
   assert.ok(modelo.piezas.cubiertaL);
+  assert.ok(modelo.piezas.cierre);
+  assert.ok(modelo.piezas.arbol);
   assert.ok(modelo.geometriaLadrillo);
   assert.ok(modelo.triangulos < 28000, `${modelo.triangulos}`);
   assert.ok(modelo.choques.length >= 6);
+  const alcaldia = modelo.choques.find((c) => c.clave === 'alcaldia');
+  assert.ok(enManzanaAlcaldia(alcaldia.x, alcaldia.z));
+  assert.ok(Math.hypot(alcaldia.x - 417.1, alcaldia.z - 204.3) < 70, 'queda hacia Carrera 12 con Calle 11');
+  for (const q of modelo.choques.filter((c) => c.clave === 'cerca' || c.clave === 'alcaldia')) {
+    assert.equal(enManzanaAlcaldia(q.x, q.z), true);
+  }
 
   const escena = new THREE.Scene();
   const sitios = new SistemaSitios(escena);

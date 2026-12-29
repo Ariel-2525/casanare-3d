@@ -8,6 +8,10 @@ import {
   esNombreNomenclatura,
   indexarViasNomenclatura,
   inventariarNomenclatura,
+  indexarCalzadas,
+  contarSenalesSobreCalzada,
+  senalEnEdificio,
+  anillosEdificio,
 } from '../src/motor/nomenclatura.js';
 
 function cargarCiudad(cid) {
@@ -61,6 +65,14 @@ for (const cid of ['tauramena', 'aguazul', 'yopal']) {
       assert.notEqual(s.nombreA, s.nombreB);
       assert.ok(esNombreNomenclatura(s.nombreA) || esNombreNomenclatura(s.nombreB));
     }
-    console.log(cid, 'senales', inv.senales.length, inv.fuentes);
+    const calzadas = indexarCalzadas(celdas);
+    const sobre = contarSenalesSobreCalzada(inv.senales, calzadas);
+    assert.equal(sobre, 0, `${cid} tiene ${sobre} señales sobre la calzada`);
+    assert.equal(inv.sobreCalzada, 0);
+    const anillos = anillosEdificio(celdas);
+    let enEdificio = 0;
+    for (const s of inv.senales) if (senalEnEdificio(s.x, s.z, anillos)) enEdificio++;
+    assert.equal(enEdificio, 0, `${cid} tiene ${enEdificio} señales dentro de edificios`);
+    console.log(cid, 'senales', inv.senales.length, inv.fuentes, 'sobreCalzada', sobre);
   });
 }

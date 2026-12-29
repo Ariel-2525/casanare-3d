@@ -84,12 +84,12 @@ class Acum {
       p(-hx, -hy, -hz), p(hx, -hy, -hz), p(hx, -hy, hz), p(-hx, -hy, hz),
       p(-hx, hy, -hz), p(hx, hy, -hz), p(hx, hy, hz), p(-hx, hy, hz),
     ];
-    this.quad(v[4], v[5], v[6], v[7], col);
-    this.quad(v[0], v[3], v[2], v[1], col);
-    this.quad(v[0], v[1], v[5], v[4], col);
-    this.quad(v[1], v[2], v[6], v[5], col);
-    this.quad(v[2], v[3], v[7], v[6], col);
-    this.quad(v[3], v[0], v[4], v[7], col);
+    this.quad(v[4], v[7], v[6], v[5], col);
+    this.quad(v[0], v[1], v[2], v[3], col);
+    this.quad(v[0], v[4], v[5], v[1], col);
+    this.quad(v[1], v[5], v[6], v[2], col);
+    this.quad(v[2], v[6], v[7], v[3], col);
+    this.quad(v[3], v[7], v[4], v[0], col);
   }
   cilindro(cx, cy, cz, radio, alto, col, lados = 12) {
     const y0 = cy - alto / 2, y1 = cy + alto / 2;
@@ -98,9 +98,9 @@ class Acum {
       const a1 = ((i + 1) / lados) * Math.PI * 2;
       const x0 = cx + Math.cos(a0) * radio, z0 = cz + Math.sin(a0) * radio;
       const x1 = cx + Math.cos(a1) * radio, z1 = cz + Math.sin(a1) * radio;
-      this.quad([x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], col);
-      this.tri([cx, y1, cz], [x0, y1, z0], [x1, y1, z1], col);
-      this.tri([cx, y0, cz], [x1, y0, z1], [x0, y0, z0], col);
+      this.quad([x0, y0, z0], [x0, y1, z0], [x1, y1, z1], [x1, y0, z1], col);
+      this.tri([cx, y1, cz], [x1, y1, z1], [x0, y1, z0], col);
+      this.tri([cx, y0, cz], [x0, y0, z0], [x1, y0, z1], col);
     }
   }
   geometria() {
@@ -139,19 +139,56 @@ export function edificioEnAlcaldia(anillo) {
 }
 
 function ejes() {
-  // Calle 11: de Carrera 12 hacia Carrera 11. +v apunta hacia esa calle.
-  const a = ALCALDIA_AGUAZUL.manzana[0], b = ALCALDIA_AGUAZUL.manzana[1];
-  const ux = b[0] - a[0], uz = b[1] - a[1];
+  // Calle 11, de Carrera 12 hacia Carrera 11. +v apunta a esa calle.
+  const ax = 409.8, az = 211.6, bx = 456.1, bz = 262.0;
+  const ux = bx - ax, uz = bz - az;
   const l = Math.hypot(ux, uz) || 1;
   const uxn = ux / l, uzn = uz / l;
   let vx = -uzn, vz = uxn;
   const cx = ALCALDIA_AGUAZUL.manzana.reduce((s, p) => s + p[0], 0) / 4;
   const cz = ALCALDIA_AGUAZUL.manzana.reduce((s, p) => s + p[1], 0) / 4;
-  if ((452.2 - cx) * vx + (250.05 - cz) * vz < 0) {
+  if ((417.1 - cx) * vx + (204.3 - cz) * vz < 0) {
     vx = -vx;
     vz = -vz;
   }
   return { ux: uxn, uz: uzn, vx, vz, yaw: Math.atan2(vx, vz) };
+}
+
+function distSeg(px, pz, a, b) {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const l2 = dx * dx + dz * dz;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - a[0]) * dx + (pz - a[1]) * dz) / l2)) : 0;
+  return Math.hypot(px - (a[0] + t * dx), pz - (a[1] + t * dz));
+}
+
+function origenAlcaldia() {
+  const e = ejes();
+  // Dos ejes de Calle 11 bordean la cuadra. El frente se retira del más cercano.
+  const calle11 = [
+    [[409.8, 211.6], [456.1, 262.0]],
+    [[470.6, 262.0], [417.1, 204.3]],
+    [[445.1, 250.0], [487.3, 295.8]],
+  ];
+  const carrera12 = [[[357.5, 262.0], [417.1, 204.3]], [[417.1, 204.3], [518.0, 108.3]]];
+  const distMin = (x, z, segs) => Math.min(...segs.map(([a, b]) => distSeg(x, z, a, b)));
+  let ox = 417.1 + e.ux * 34 - e.vx * 36;
+  let oz = 204.3 + e.uz * 34 - e.vz * 36;
+  for (let i = 0; i < 8; i++) {
+    const frente = [ox + e.vx * 14.85, oz + e.vz * 14.85];
+    const lado = [ox - e.ux * 21.4, oz - e.uz * 21.4];
+    const faltaFrente = 14.8 - distMin(frente[0], frente[1], calle11);
+    const faltaLado = 11.4 - distMin(lado[0], lado[1], carrera12);
+    if (faltaFrente > 0.05) {
+      ox -= e.vx * faltaFrente;
+      oz -= e.vz * faltaFrente;
+    }
+    if (faltaLado > 0.05) {
+      ox += e.ux * faltaLado;
+      oz += e.uz * faltaLado;
+    }
+    if (faltaFrente <= 0.05 && faltaLado <= 0.05) break;
+  }
+  return [ox, oz];
 }
 
 function mundo(ox, oz, u, v) {
@@ -221,7 +258,7 @@ export function construirAlcaldiaAguazul(alturaFn = () => 0) {
   const { yaw } = ejes();
   const y0 = alturaFn(ALCALDIA_AGUAZUL.x, ALCALDIA_AGUAZUL.z);
 
-  const OX = 436.0, OZ = 264.9;
+  const [OX, OZ] = origenAlcaldia();
   const cajaMundo = (dest, u, v, hx, hy, hz, col, yBase, altoCentro) => {
     const [x, z] = mundo(OX, OZ, u, v);
     dest.caja(x, yBase + altoCentro, z, hx, hy, hz, yaw, col);
@@ -233,11 +270,15 @@ export function construirAlcaldiaAguazul(alturaFn = () => 0) {
   const ventana = (u, v, y, ancho, alto, eje) => {
     const marco = 0.07;
     if (eje === 'v') {
+      const signo = v >= 0 ? 1 : -1;
+      poner(u, v - signo * 0.04, ancho / 2 + 0.08, alto / 2 + 0.08, 0.04, C.marco, y);
       poner(u, v, ancho / 2 + marco, alto / 2 + marco, 0.05, C.marco, y);
-      poner(u, v + 0.045, ancho / 2, alto / 2, 0.026, C.vidrio, y + 0.02);
+      poner(u, v + signo * 0.045, ancho / 2, alto / 2, 0.03, C.vidrio, y + 0.02);
     } else {
+      const signo = u >= 0 ? 1 : -1;
+      poner(u - signo * 0.04, v, 0.04, alto / 2 + 0.08, ancho / 2 + 0.08, C.marco, y);
       poner(u, v, 0.05, alto / 2 + marco, ancho / 2 + marco, C.marco, y);
-      poner(u + 0.045, v, 0.026, alto / 2, ancho / 2, C.vidrio, y + 0.02);
+      poner(u + signo * 0.045, v, 0.03, alto / 2, ancho / 2, C.vidrio, y + 0.02);
     }
     marca('ventana');
   };
@@ -360,6 +401,27 @@ export function construirAlcaldiaAguazul(alturaFn = () => 0) {
   for (const v of [-4.8, -1.7, 1.5]) ventana(-21.85, v, y0 + 1.95, 0.78, 1.18, 'u');
   for (const v of [-4.8, -1.7, 1.5]) ventana(-21.85, v, y0 + 5.25, 0.78, 1.12, 'u');
   for (const v of [-4.8, -1.7, 1.5]) ventana(-21.85, v, y0 + 8.45, 0.78, 1.05, 'u');
+  for (const piso of [1.42, 4.72, 8.05]) {
+    for (const u of [-18.3, -16.4, -14.5]) ventana(u, -7.45, y0 + piso, 0.46, 1.28, 'v');
+  }
+  for (const piso of [1.32, 4.52]) {
+    for (const u of [13.2, 15.8, 18.3]) ventana(u, -6.65, y0 + piso, 0.62, 1.08, 'v');
+  }
+  for (const v of [-4.6, -1.6, 1.4]) ventana(20.75, v, y0 + 1.85, 0.7, 1.08, 'u');
+  for (const v of [-4.6, -1.6, 1.4]) ventana(20.75, v, y0 + 4.95, 0.7, 1.02, 'u');
+  for (const u of [-6.2, -2.1, 2.0, 6.1]) ventana(u, -6.7, y0 + 4.85, 0.82, 1.05, 'v');
+  for (const u of [-4.4, -0.4, 3.6]) ventana(u, -5.5, y0 + 8.05, 0.78, 1.02, 'v');
+
+  // Base, uniones y testeros: el volumen queda cerrado por los cuatro lados.
+  ponerL(0.0, -0.4, 21.6, 0.18, 7.15, C.ladrilloOsc, y0);
+  ponerL(-10.55, -0.7, 0.55, 5.05, 6.15, C.ladrillo);
+  ponerL(10.55, -0.55, 0.55, 3.22, 5.65, C.ladrillo);
+  ponerL(-16.4, -7.45, 5.2, 5.05, 0.22, C.ladrillo);
+  ponerL(15.8, -6.65, 4.7, 3.2, 0.22, C.ladrillo);
+  ponerL(0.0, -6.7, 10.0, 1.52, 0.22, C.ladrillo);
+  poner(-16.4, -1.05, 5.5, 0.08, 6.5, C.cubierta, y0 + 10.18);
+  poner(15.8, -0.7, 5.0, 0.08, 6.0, C.cubierta, y0 + 6.44);
+  marca('cierre');
 
   choques.push({ clave: 'alcaldia', x: base[0], y: y0, z: base[1], hx: 20.2, hz: 9.2, yaw, y0: y0 - 0.4, y1: y0 + 17.2 });
 
@@ -449,6 +511,15 @@ export function construirAlcaldiaAguazul(alturaFn = () => 0) {
   agregarPalma(acc, px - 13.1, yp, pz - 1.5, 0.72);
   agregarPalma(acc, px + 13.2, yp, pz - 1.4, 0.7);
   marca('palma');
+  for (const u of [-18, -12, -6, 0, 6, 12, 18]) {
+    const [tx, tz] = mundo(OX, OZ, u, 18.6);
+    agregarPalma(acc, tx, alturaFn(tx, tz), tz, 0.62);
+  }
+  for (const v of [2, 8, 14]) {
+    const [tx, tz] = mundo(OX, OZ, -25.2, v);
+    agregarPalma(acc, tx, alturaFn(tx, tz), tz, 0.6);
+  }
+  marca('arbol');
   acc.caja(px + 8.9, yp + 1.05, pz - 1.4, 0.65, 1.05, 0.65, yaw, C.monumento);
   acc.caja(px + 8.9, yp + 2.35, pz - 1.4, 0.22, 0.38, 0.16, yaw, C.monumento);
   marca('monumento');
@@ -508,6 +579,9 @@ export function construirAlcaldiaAguazul(alturaFn = () => 0) {
   cajaLadrilloL(-13.8, 8.9, 4.15, altoL / 2, 13.55, C.muroL, yl, altoL / 2);
   cajaLadrilloL(2.4, -5.4, 17.55, 0.92, 4.38, C.muroLBase, yl, 0.92);
   cajaLadrilloL(-13.8, 8.9, 4.28, 0.92, 13.68, C.muroLBase, yl, 0.92);
+  cajaLadrilloL(2.4, -5.4, 17.7, 0.16, 4.5, C.muroLBase, yl, 0.16);
+  cajaLadrilloL(-13.8, 8.9, 4.4, 0.16, 13.8, C.muroLBase, yl, 0.16);
+  cajaLadrilloL(-9.7, -1.2, 0.28, altoL / 2, 0.28, C.muroL, yl, altoL / 2);
   const [lx2, lz2] = mundo(LX, LZ, -13.8, 8.9);
   cajaL(2.4, -5.4, 17.05, 0.08, 3.95, C.concreto, yl, altoPiso);
   cajaL(-13.8, 8.9, 3.85, 0.08, 13.25, C.concreto, yl, altoPiso);
@@ -529,24 +603,26 @@ export function construirAlcaldiaAguazul(alturaFn = () => 0) {
   marca('edificioL');
   marca('cubiertaL');
 
-  const vanoLargo = (u, v, ancho, eje, piso) => {
+  const vanoLargo = (u, v, ancho, eje, piso, signo) => {
     const y = yl + piso * altoPiso + 1.82;
     if (eje === 'v') {
+      cajaL(u, v - signo * 0.05, ancho / 2 + 0.08, 0.86, 0.04, C.marco, y - 0.86, 0.86);
       cajaL(u, v, ancho / 2 + 0.05, 0.82, 0.045, C.marco, y - 0.82, 0.82);
-      cajaL(u, v + (v > 0 ? 0.035 : -0.035), ancho / 2, 0.7, 0.024, C.vidrio, y - 0.7, 0.7);
+      cajaL(u, v + signo * 0.035, ancho / 2, 0.7, 0.028, C.vidrio, y - 0.7, 0.7);
     } else {
+      cajaL(u - signo * 0.05, v, 0.04, 0.86, ancho / 2 + 0.08, C.marco, y - 0.86, 0.86);
       cajaL(u, v, 0.045, 0.82, ancho / 2 + 0.05, C.marco, y - 0.82, 0.82);
-      cajaL(u + (u > 0 ? 0.035 : -0.035), v, 0.024, 0.7, ancho / 2, C.vidrio, y - 0.7, 0.7);
+      cajaL(u + signo * 0.035, v, 0.028, 0.7, ancho / 2, C.vidrio, y - 0.7, 0.7);
     }
     marca('ventanaL');
   };
   for (let piso = 0; piso < 2; piso++) {
-    for (const u of [-9.6, 2.4, 14.4]) vanoLargo(u, -1.08, 11.2, 'v', piso);
-    for (const u of [-9.6, 2.4, 14.4]) vanoLargo(u, -9.72, 11.2, 'v', piso);
-    for (const v of [-7.9, -5.4, -2.9]) vanoLargo(19.88, v, 2.2, 'u', piso);
-    for (const v of [0.0, 4.4, 8.9, 13.4, 17.9]) vanoLargo(-18.02, v, 4.05, 'u', piso);
-    for (const u of [-16.2, -13.8, -11.4]) vanoLargo(u, 22.52, 2.1, 'v', piso);
-    for (const v of [1.2, 5.8, 10.4, 15.0]) vanoLargo(-9.58, v, 3.8, 'u', piso);
+    for (const u of [-9.6, 2.4, 14.4]) vanoLargo(u, -1.08, 11.2, 'v', piso, 1);
+    for (const u of [-9.6, 2.4, 14.4]) vanoLargo(u, -9.72, 11.2, 'v', piso, -1);
+    for (const v of [-7.9, -5.4, -2.9]) vanoLargo(19.88, v, 2.2, 'u', piso, 1);
+    for (const v of [0.0, 4.4, 8.9, 13.4, 17.9]) vanoLargo(-18.02, v, 4.05, 'u', piso, -1);
+    for (const u of [-16.2, -13.8, -11.4]) vanoLargo(u, 22.52, 2.1, 'v', piso, 1);
+    for (const v of [1.2, 5.8, 10.4, 15.0]) vanoLargo(-9.58, v, 3.8, 'u', piso, 1);
   }
   choques.push({ clave: 'edificioL', x: lx, y: yl, z: lz, hx: 17.6, hz: 4.5, yaw, y0: yl - 0.4, y1: yl + altoL + 0.5 });
   choques.push({ clave: 'edificioL2', x: lx2, y: yl, z: lz2, hx: 4.4, hz: 13.8, yaw, y0: yl - 0.4, y1: yl + altoL + 0.5 });
@@ -573,6 +649,7 @@ export function crearMaterialAlcaldia() {
     emissiveIntensity: 0.18,
   });
   m.userData.orden = 8;
+  m.side = THREE.FrontSide;
   return m;
 }
 
@@ -587,5 +664,6 @@ export function crearMaterialLadrilloAlcaldia() {
   });
   m.userData.orden = 8;
   m.userData.ladrillo = true;
+  m.side = THREE.FrontSide;
   return m;
 }

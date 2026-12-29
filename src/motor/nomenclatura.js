@@ -5,7 +5,12 @@ const ANCHO_VIA = {
   secundaria: 8.8,
   terciaria: 7.4,
   residencial: 6.2,
+  servicio: 4.4,
+  peatonal: 2.6,
 };
+
+const MARGEN_ANDEN = 1.65;
+const HOLGURA_CALZADA = 0.28;
 
 /**
  * Señales verticales de nomenclatura urbana, al estilo colombiano:
@@ -126,6 +131,80 @@ export function indexarViasNomenclatura(celdas, osmVias = []) {
   return vias;
 }
 
+export function indexarCalzadas(celdas) {
+  const vias = [];
+  const vistos = new Set();
+  for (const celda of celdas) {
+    for (const [tipo, , pts] of celda.vias || celda.v || []) {
+      if (!pts || pts.length < 2 || tipo === 'peatonal') continue;
+      const ancho = ANCHO_VIA[tipo];
+      if (!ancho) continue;
+      const clave = `${tipo}|${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}|${pts[pts.length - 1][0].toFixed(1)},${pts[pts.length - 1][1].toFixed(1)}`;
+      if (vistos.has(clave)) continue;
+      vistos.add(clave);
+      vias.push({ tipo, pts, ancho });
+    }
+  }
+  return vias;
+}
+
+export function anillosEdificio(celdas) {
+  const anillos = [];
+  for (const celda of celdas) {
+    if (celda.edificios) {
+      for (const ed of celda.edificios) if (ed?.anillo?.length >= 3) anillos.push(ed.anillo);
+    } else {
+      for (const item of celda.e || []) {
+        const anillo = item?.[1];
+        if (anillo?.length >= 3) anillos.push(anillo);
+      }
+    }
+  }
+  return anillos;
+}
+
+function rumboLocal(pts, x, z) {
+  let mejor = 0, mejorD = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = distPuntoSeg(x, z, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
+    if (d < mejorD) {
+      mejorD = d;
+      mejor = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
+    }
+  }
+  return mejor;
+}
+
+function puntoEnAnilloLocal(x, z, anillo) {
+  let dentro = false;
+  for (let i = 0, j = anillo.length - 1; i < anillo.length; j = i++) {
+    const xi = anillo[i][0], zi = anillo[i][1], xj = anillo[j][0], zj = anillo[j][1];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / ((zj - zi) || 1e-12) + xi) dentro = !dentro;
+  }
+  return dentro;
+}
+
+export function senalSobreCalzada(x, z, calzadas, holgura = HOLGURA_CALZADA) {
+  for (const via of calzadas) {
+    if (distPoli(x, z, via.pts) < via.ancho * 0.5 + holgura) return true;
+  }
+  return false;
+}
+
+export function senalEnEdificio(x, z, anillos, margen = 0.45) {
+  for (const anillo of anillos) {
+    if (puntoEnAnilloLocal(x, z, anillo)) return true;
+    if (distPoli(x, z, anillo.concat([anillo[0]])) < margen) return true;
+  }
+  return false;
+}
+
+export function contarSenalesSobreCalzada(senales, calzadas) {
+  let n = 0;
+  for (const s of senales) if (senalSobreCalzada(s.x, s.z, calzadas)) n++;
+  return n;
+}
+
 export function detectarCrucesNomenclatura(vias) {
   const cruces = [];
   for (let i = 0; i < vias.length; i++) {
@@ -158,24 +237,79 @@ function elegirNombres(cruce) {
   return [orden[0], orden[1]];
 }
 
-export function ubicarSenales(cruces) {
+function calzadasCerca(calzadas, x, z, radio = 28) {
+  const cerca = [];
+  for (const via of calzadas) {
+    if (distPoli(x, z, via.pts) < radio) cerca.push(via);
+  }
+  return cerca;
+}
+
+function edificiosCerca(anillos, x, z, radio = 22) {
+  const cerca = [];
+  for (const anillo of anillos) {
+    let cx = 0, cz = 0;
+    for (const p of anillo) { cx += p[0]; cz += p[1]; }
+    cx /= anillo.length; cz /= anillo.length;
+    if (Math.hypot(cx - x, cz - z) < radio) cerca.push(anillo);
+  }
+  return cerca;
+}
+
+function candidatoEsquina(cruce, rumboA, rumboB, anchoA, anchoB, sa, sb, extra) {
+  const offA = anchoA * 0.5 + MARGEN_ANDEN + extra;
+  const offB = anchoB * 0.5 + MARGEN_ANDEN + extra;
+  const nax = Math.cos(rumboA + Math.PI / 2), naz = Math.sin(rumboA + Math.PI / 2);
+  const nbx = Math.cos(rumboB + Math.PI / 2), nbz = Math.sin(rumboB + Math.PI / 2);
+  return [
+    cruce.x + nax * offA * sa + nbx * offB * sb,
+    cruce.z + naz * offA * sa + nbz * offB * sb,
+  ];
+}
+
+export function ubicarSenales(cruces, calzadas = [], edificios = []) {
   const senales = [];
   for (const cruce of cruces) {
     const [viaA, viaB] = elegirNombres(cruce);
-    const rumboA = rumbo(viaA.pts);
-    const off = Math.max(viaA.ancho, viaB.ancho) * 0.5 + 1.35;
-    const rumboB = rumbo(viaB.pts);
-    const offB = Math.max(viaA.ancho, viaB.ancho) * 0.5 + 1.55;
-    const candidatos = [];
-    for (const sa of [-1, 1]) {
-      for (const sb of [-1, 1]) {
-        candidatos.push([
-          cruce.x + Math.cos(rumboA + Math.PI / 2) * off * sa + Math.cos(rumboB + Math.PI / 2) * offB * 0.35 * sb,
-          cruce.z + Math.sin(rumboA + Math.PI / 2) * off * sa + Math.sin(rumboB + Math.PI / 2) * offB * 0.35 * sb,
-        ]);
+    const rumboA = rumboLocal(viaA.pts, cruce.x, cruce.z);
+    const rumboB = rumboLocal(viaB.pts, cruce.x, cruce.z);
+    const viasCerca = calzadasCerca(calzadas.length ? calzadas : cruce.vias, cruce.x, cruce.z, 48);
+    const edsCerca = edificiosCerca(edificios, cruce.x, cruce.z);
+    const anchoCruce = Math.max(...cruce.vias.map((v) => v.ancho || 6.2), viaA.ancho, viaB.ancho);
+    let elegido = null;
+    const probar = (sx, sz, exigirLibre) => {
+      const locales = calzadasCerca(viasCerca, sx, sz, 24);
+      if (senalSobreCalzada(sx, sz, locales)) return false;
+      if (exigirLibre && edsCerca.length && senalEnEdificio(sx, sz, edsCerca)) return false;
+      elegido = [sx, sz];
+      return true;
+    };
+    for (let extra = 0; extra <= 8 && !elegido; extra += 0.45) {
+      for (const sa of [-1, 1]) {
+        for (const sb of [-1, 1]) {
+          const [sx, sz] = candidatoEsquina(cruce, rumboA, rumboB, anchoCruce, anchoCruce, sa, sb, extra);
+          if (probar(sx, sz, true)) break;
+        }
+        if (elegido) break;
       }
     }
-    const [sx, sz] = candidatos[0];
+    if (!elegido) {
+      for (let radio = anchoCruce * 0.5 + MARGEN_ANDEN; radio <= 22 && !elegido; radio += 0.5) {
+        for (let k = 0; k < 16; k++) {
+          const ang = (k / 16) * Math.PI * 2;
+          if (probar(cruce.x + Math.cos(ang) * radio, cruce.z + Math.sin(ang) * radio, true)) break;
+        }
+      }
+    }
+    if (!elegido) {
+      for (let radio = anchoCruce * 0.5 + MARGEN_ANDEN; radio <= 26 && !elegido; radio += 0.5) {
+        for (let k = 0; k < 16; k++) {
+          const ang = (k / 16) * Math.PI * 2;
+          if (probar(cruce.x + Math.cos(ang) * radio, cruce.z + Math.sin(ang) * radio, false)) break;
+        }
+      }
+    }
+    const [sx, sz] = elegido || [cruce.x + anchoCruce, cruce.z + anchoCruce];
     senales.push({
       x: sx,
       z: sz,
@@ -194,7 +328,9 @@ export function ubicarSenales(cruces) {
 export function inventariarNomenclatura(celdas, osmVias = []) {
   const vias = indexarViasNomenclatura(celdas, osmVias);
   const cruces = detectarCrucesNomenclatura(vias);
-  const senales = ubicarSenales(cruces);
+  const calzadas = indexarCalzadas(celdas);
+  const edificios = anillosEdificio(celdas);
+  const senales = ubicarSenales(cruces, calzadas, edificios);
   const fuentes = { cartografia: 0, osm: 0, mixto: 0 };
   for (const s of senales) {
     if (s.fuenteA === 'osm' || s.fuenteB === 'osm') {
@@ -202,7 +338,13 @@ export function inventariarNomenclatura(celdas, osmVias = []) {
       else fuentes.osm++;
     } else fuentes.cartografia++;
   }
-  return { vias: vias.length, cruces: cruces.length, senales, fuentes };
+  return {
+    vias: vias.length,
+    cruces: cruces.length,
+    senales,
+    fuentes,
+    sobreCalzada: contarSenalesSobreCalzada(senales, calzadas),
+  };
 }
 
 function crearAtlas(nombres) {
@@ -316,7 +458,7 @@ export class SistemaNomenclatura {
     const celdas = [...mundo.celdas.values()];
     const vias = indexarViasNomenclatura(celdas, this.osm);
     const cruces = detectarCrucesNomenclatura(vias).filter((c) => Math.hypot(c.x - x, c.z - z) < RADIO_NOMENCLATURA);
-    const senales = ubicarSenales(cruces);
+    const senales = ubicarSenales(cruces, indexarCalzadas(celdas), anillosEdificio(celdas));
     this._dibujar(senales, mundo);
   }
 
@@ -332,8 +474,8 @@ export class SistemaNomenclatura {
     const nombres = senales.flatMap((s) => [s.nombreA, s.nombreB]);
     this._atlas = crearAtlas(nombres);
     if (this._atlas) this._matPala.map = this._atlas.tex;
-    const posteGeo = new THREE.CylinderGeometry(0.045, 0.055, 2.85, 6);
-    posteGeo.translate(0, 1.42, 0);
+    const posteGeo = new THREE.CylinderGeometry(0.045, 0.055, 2.02, 6);
+    posteGeo.translate(0, 1.01, 0);
     const postes = new THREE.InstancedMesh(posteGeo, this._matPoste, senales.length);
     postes.castShadow = false;
     const dummy = new THREE.Object3D();
@@ -347,10 +489,10 @@ export class SistemaNomenclatura {
       const uvA = this._atlas?.mapa.get(s.nombreA);
       const uvB = this._atlas?.mapa.get(s.nombreB);
       const palaA = pala(1.78, 0.38, uvA);
-      palaA.translate(0, 2.72, 0);
+      palaA.translate(1.02, 2.46, 0);
       const palaB = pala(1.78, 0.38, uvB);
+      palaB.translate(1.02, 2.02, 0);
       palaB.rotateY(Math.PI / 2);
-      palaB.translate(0, 2.28, 0);
       const meshA = new THREE.Mesh(palaA, this._matPala);
       const meshB = new THREE.Mesh(palaB, this._matPala);
       meshA.position.set(s.x, y, s.z);
