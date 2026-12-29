@@ -12,6 +12,7 @@ import {
   contarSenalesSobreCalzada,
   senalEnEdificio,
   anillosEdificio,
+  palaLegible,
 } from '../src/motor/nomenclatura.js';
 
 function cargarCiudad(cid) {
@@ -43,6 +44,28 @@ test('completa un tramo vacío con OSM y no inventa nombres', () => {
   assert.equal(fill.fuente, 'osm');
   const vacio = completarNombreOsm('residencial', [[200, 200], [240, 200]], osm);
   assert.equal(vacio.nombre, '');
+});
+
+test('la placa se lee igual por el frente y por el reverso', () => {
+  const g = palaLegible(1.78, 0.38, { u0: 0, v0: 0, u1: 1, v1: 1 });
+  const pos = g.attributes.position;
+  const uv = g.attributes.uv;
+  const nor = g.attributes.normal;
+  assert.equal(pos.count, 8);
+  let frente = 0, reverso = 0;
+  for (let i = 0; i < pos.count; i++) {
+    if (nor.getZ(i) > 0.5) frente++;
+    if (nor.getZ(i) < -0.5) reverso++;
+  }
+  assert.equal(frente, 4);
+  assert.equal(reverso, 4);
+  const izquierdaFrente = [];
+  const izquierdaReverso = [];
+  for (let i = 0; i < 4; i++) if (pos.getX(i) < 0) izquierdaFrente.push(uv.getX(i));
+  for (let i = 4; i < 8; i++) if (pos.getX(i) > 0) izquierdaReverso.push(uv.getX(i));
+  assert.ok(izquierdaFrente.every((u) => u < 0.5));
+  assert.ok(izquierdaReverso.every((u) => u < 0.5));
+  g.dispose();
 });
 
 test('un cruce de Calle 11 y Carrera 11 produce una señal con ambos nombres', () => {

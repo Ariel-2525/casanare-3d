@@ -405,6 +405,38 @@ function pala(ancho, alto, uv) {
   return g;
 }
 
+function fusionarPalas(frente, reverso) {
+  const g = new THREE.BufferGeometry();
+  const base = frente.attributes.position.count;
+  for (const nombre of ['position', 'normal', 'uv']) {
+    const a = frente.attributes[nombre];
+    const b = reverso.attributes[nombre];
+    const datos = new Float32Array(a.array.length + b.array.length);
+    datos.set(a.array, 0);
+    datos.set(b.array, a.array.length);
+    g.setAttribute(nombre, new THREE.BufferAttribute(datos, a.itemSize));
+  }
+  const ia = frente.index.array;
+  const ib = reverso.index.array;
+  const indices = new Uint16Array(ia.length + ib.length);
+  indices.set(ia, 0);
+  for (let i = 0; i < ib.length; i++) indices[ia.length + i] = ib[i] + base;
+  g.setIndex(new THREE.BufferAttribute(indices, 1));
+  frente.dispose();
+  reverso.dispose();
+  return g;
+}
+
+/** Placa con el mismo nombre legible por el frente y por el reverso. */
+export function palaLegible(ancho, alto, uv) {
+  const frente = pala(ancho, alto, uv);
+  frente.translate(0, 0, 0.012);
+  const reverso = pala(ancho, alto, uv);
+  reverso.rotateY(Math.PI);
+  reverso.translate(0, 0, 0.012);
+  return fusionarPalas(frente, reverso);
+}
+
 export class SistemaNomenclatura {
   constructor(escena) {
     this.escena = escena;
@@ -421,7 +453,7 @@ export class SistemaNomenclatura {
       color: 0xffffff,
       roughness: 0.48,
       metalness: 0.08,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       emissive: new THREE.Color(0x1a3d24),
       emissiveIntensity: 0.22,
     });
@@ -488,9 +520,9 @@ export class SistemaNomenclatura {
       postes.setMatrixAt(i, dummy.matrix);
       const uvA = this._atlas?.mapa.get(s.nombreA);
       const uvB = this._atlas?.mapa.get(s.nombreB);
-      const palaA = pala(1.78, 0.38, uvA);
+      const palaA = palaLegible(1.78, 0.38, uvA);
       palaA.translate(1.02, 2.46, 0);
-      const palaB = pala(1.78, 0.38, uvB);
+      const palaB = palaLegible(1.78, 0.38, uvB);
       palaB.translate(1.02, 2.02, 0);
       palaB.rotateY(Math.PI / 2);
       const meshA = new THREE.Mesh(palaA, this._matPala);
