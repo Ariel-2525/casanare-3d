@@ -22,6 +22,7 @@ import { crearMaterialMalla, edificioRetirado, esCeldaZonaCancha, obtenerZonaCan
 import { anilloEnZona, enZonaIntercambiador, esCeldaIntercambiador, esViaElevada, obtenerIntercambiador } from './intercambiador.js';
 import { obtenerSkatepark, crearMaterialSkatepark, crearMaterialGrafiti, prepararGrafiti, dentroDeSkatepark, esCeldaSkatepark } from './skatepark.js';
 import { edificioEnSitio, puntoEnInteriorSitio } from './sitios.js';
+import { nombreEtiqueta } from './cruceCalle15.js';
 
 export const ANCHO_VIA_3D = {
   primaria: 10.6,
@@ -6288,7 +6289,8 @@ export function construirCelda3D(
   if (calidad.etiquetas && datos.n && datos.n.length > 0) {
     let callesCont = 0;
     for (const item of datos.n) {
-      const [texto, ex, ez, tipoEtiq] = item;
+      const [textoCrudo, ex, ez, tipoEtiq] = item;
+      const texto = nombreEtiqueta(textoCrudo);
       const esCalle = tipoEtiq === 'calle';
       if (esCalle) {
         if (callesCont >= 3) continue;

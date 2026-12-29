@@ -18,8 +18,9 @@ const geoFlora = crearGeometriasFloraYMobiliario();
 const datosDe = (k) => JSON.parse(gunzipSync(readFileSync(new URL(`celdas/${k}.json.gz`, dir))));
 
 test('el registro de sitios permite agregar otro sin construirlos ahora', () => {
-  assert.equal(SITIOS.length, 1);
+  assert.equal(SITIOS.length, 2);
   assert.equal(SITIOS[0].id, 'alcaldia-aguazul');
+  assert.equal(SITIOS[1].id, 'cruce-calle15-camilo-torres');
   assert.equal(typeof SITIOS[0].construir, 'function');
 });
 

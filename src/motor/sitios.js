@@ -8,6 +8,16 @@ import {
   edificioEnAlcaldia,
   enManzanaAlcaldia,
 } from './alcaldiaAguazul.js';
+import {
+  CRUCE_CALLE15,
+  construirCruceCalle15,
+  crearMaterialCruce,
+  crearMaterialMallaCruce,
+  edificioEnCruce,
+  ocupaCruce,
+  ocupaInteriorCruce,
+} from './cruceCalle15.js';
+import { prepararMalla } from './zonaCancha.js';
 
 /**
  * Sitios emblemáticos: un volumen genérico se sustituye por un modelo
@@ -23,6 +33,15 @@ export const SITIOS = [
     edificioRetirado: edificioEnAlcaldia,
     ocupa: enManzanaAlcaldia,
     ocupaInterior: (x, z) => enManzanaAlcaldia(x, z) && !cercaDelBordeAlcaldia(x, z, 8),
+  },
+  {
+    ...CRUCE_CALLE15,
+    construir: construirCruceCalle15,
+    crearMaterial: crearMaterialCruce,
+    crearMaterialMalla: crearMaterialMallaCruce,
+    edificioRetirado: edificioEnCruce,
+    ocupa: ocupaCruce,
+    ocupaInterior: ocupaInteriorCruce,
   },
 ];
 
@@ -54,8 +73,11 @@ export class SistemaSitios {
     this.choques = [];
     this.malla = null;
     this.mallaLadrillo = null;
+    this.mallaCerca = null;
     this.material = null;
     this.materialLadrillo = null;
+    this.materialMalla = null;
+    this.materialCruce = null;
     this.cache = new Map();
   }
 
@@ -68,8 +90,12 @@ export class SistemaSitios {
       this.materialLadrillo.map?.dispose();
       this.materialLadrillo.dispose();
     }
+    if (this.materialMalla) this.materialMalla.dispose();
+    if (this.materialCruce) this.materialCruce.dispose();
     this.material = crearMaterialAlcaldia();
     this.materialLadrillo = crearMaterialLadrilloAlcaldia();
+    this.materialMalla = null;
+    this.materialCruce = null;
   }
 
   actualizar(mundo, x, z) {
@@ -86,7 +112,10 @@ export class SistemaSitios {
       modelo = sitio.construir((px, pz) => mundo.alturaTerreno(px, pz));
       this.cache.set(sitio.id, modelo);
     }
-    const malla = new THREE.Mesh(modelo.geometria, this.material);
+    const material = sitio.crearMaterial === crearMaterialCruce
+      ? (this.materialCruce || (this.materialCruce = crearMaterialCruce()))
+      : this.material;
+    const malla = new THREE.Mesh(modelo.geometria, material);
     malla.name = sitio.id;
     malla.castShadow = Boolean(this.calidad?.sombras) && !this.calidad?.esMovil;
     malla.receiveShadow = Boolean(this.calidad?.sombras);
@@ -99,6 +128,18 @@ export class SistemaSitios {
       ladrillo.receiveShadow = malla.receiveShadow;
       this.grupo.add(ladrillo);
       this.mallaLadrillo = ladrillo;
+    }
+    if (modelo.geometriaMalla) {
+      if (!this.materialMalla) {
+        this.materialMalla = (sitio.crearMaterialMalla || crearMaterialMallaCruce)(this.calidad);
+        prepararMalla(this.materialMalla);
+      }
+      const cerca = new THREE.Mesh(modelo.geometriaMalla, this.materialMalla);
+      cerca.name = `${sitio.id}-malla`;
+      cerca.castShadow = false;
+      cerca.receiveShadow = Boolean(this.calidad?.sombras);
+      this.grupo.add(cerca);
+      this.mallaCerca = cerca;
     }
     this.activo = sitio.id;
     this.choques = modelo.choques;
@@ -114,6 +155,10 @@ export class SistemaSitios {
       this.grupo.remove(this.mallaLadrillo);
       this.mallaLadrillo = null;
     }
+    if (this.mallaCerca) {
+      this.grupo.remove(this.mallaCerca);
+      this.mallaCerca = null;
+    }
     this.activo = null;
     this.choques = [];
     this.modelo = null;
@@ -124,9 +169,12 @@ export class SistemaSitios {
     for (const modelo of this.cache.values()) {
       modelo.geometria.dispose();
       modelo.geometriaLadrillo?.dispose();
+      modelo.geometriaMalla?.dispose();
     }
     this.cache.clear();
     this.material?.dispose();
+    this.materialCruce?.dispose();
+    this.materialMalla?.dispose();
     this.materialLadrillo?.map?.dispose();
     this.materialLadrillo?.dispose();
     this.escena.remove(this.grupo);
