@@ -35,7 +35,8 @@ const MANZANA = {
   oriente: [[476.3, -419.4], [425.5, -476.6], [360.0, -415.4], [414.8, -356.5]],
 };
 
-export const CANCHA_CUBIERTA = [[387.7, -468.1], [366.5, -490.4], [335.1, -460.5], [356.3, -438.2]];
+// Retirada de la Calle 15 para que el techo no cubra el portón.
+export const CANCHA_CUBIERTA = [[405.7, -486.1], [384.5, -508.4], [353.1, -478.5], [374.3, -456.2]];
 
 // Perímetro de la manzana del colegio, metido respecto de vías y andenes.
 // Calle 15, Carrera 19, Calle 16, Carrera 21, Calle 18 y Carrera 18.
@@ -501,7 +502,7 @@ function empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, a, b, c, nx, nz, u0
   for (const [q, u, v] of tri) {
     mallaPos.push(q[0], q[1], q[2]);
     mallaNor.push(nx, 0, nz);
-    mallaCol.push(0.62, 0.66, 0.68);
+    mallaCol.push(1, 1, 1);
     mallaUv.push(u, v);
   }
 }
@@ -551,7 +552,7 @@ function construirCerca(mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo) {
       const nx = -dz / len, nz = dx / len;
       const A = [x0, y0 + 0.1, z0], B = [x1, y1 + 0.1, z1];
       const Cq = [x1, y1 + alto, z1], D = [x0, y0 + alto, z0];
-      const u = len * 0.72, v = alto * 0.72;
+      const u = len * 0.16, v = alto * 0.16;
       empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, A, B, Cq, nx, nz, 0, 0, u, 0, u, v);
       empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, A, Cq, D, nx, nz, 0, 0, u, v, 0, v);
     }
@@ -654,23 +655,35 @@ function construirEntrada(acc, choques, suelo) {
   for (const lado of [-1, 1]) {
     const [mx, mz] = punto(lado * 8.2, 0.15);
     acc.caja(mx, y + 0.38, mz, 3.5, 0.38, 0.16, yaw, 0xa24a32);
-    acc.caja(mx, y + 1.28, mz, 3.5, 0.55, 0.14, yaw, 0xf4f1ea);
+    acc.caja(mx, y + 1.28, mz, 3.5, 0.55, 0.14, yaw, 0xffffff);
     choques.push({ clave: 'muroEntrada', x: mx, z: mz, hx: 3.5, hz: 0.18, yaw, y, y0: y - 0.2, y1: y + 1.9 });
   }
 
-  // Portón metálico oscuro y techo pequeño.
-  acc.caja(x, y + 1.35, z, 3.15, 1.35, 0.06, yaw, 0x2a3034);
-  for (const s of [-1.15, -0.38, 0.38, 1.15]) {
-    const [bx, bz] = punto(s, 0.02);
-    acc.caja(bx, y + 1.35, bz, 0.035, 1.28, 0.03, yaw, 0x1a1e22);
+  // Portón metálico oscuro: marco y barrotes, sin losa que tape el vano.
+  acc.caja(x, y + 2.62, z, 3.15, 0.07, 0.05, yaw, 0x2a3034);
+  acc.caja(x, y + 0.1, z, 3.15, 0.08, 0.05, yaw, 0x2a3034);
+  acc.caja(x, y + 1.35, z, 0.06, 1.35, 0.05, yaw, 0x242a2e);
+  // Barrotes en lámina: el material del cruce es de doble cara y el cupo de triángulos no admite cajas.
+  for (let i = -8; i <= 8; i++) {
+    const [bx, bz] = punto(i * 0.34, 0.03);
+    const hx = 0.038, hy = 1.22;
+    acc.quad(
+      [bx - ux * hx, y + 1.35 - hy, bz - uz * hx],
+      [bx + ux * hx, y + 1.35 - hy, bz + uz * hx],
+      [bx + ux * hx, y + 1.35 + hy, bz + uz * hx],
+      [bx - ux * hx, y + 1.35 + hy, bz - uz * hx],
+      0x3a4348,
+    );
   }
   for (const s of [-3.35, 3.35]) {
     const [px, pz] = punto(s, 0);
     acc.caja(px, y + 1.55, pz, 0.16, 1.55, 0.16, yaw, 0x2c3338);
   }
-  const [tx, tz] = punto(0, 0.15);
-  acc.caja(tx, y + 3.05, tz, 3.7, 0.07, 1.15, yaw, 0x3a4248);
-  acc.caja(tx, y + 2.92, tz, 3.55, 0.05, 1.02, yaw, 0xd8dde0);
+  const [tx, tz] = punto(0, 0.55);
+  acc.caja(tx, y + 3.18, tz, 3.9, 0.1, 1.55, yaw, 0x2c3338);
+  acc.caja(tx, y + 3.04, tz, 3.75, 0.05, 1.4, yaw, 0xd8dde0);
+  const [fx, fz] = punto(0, 1.28);
+  acc.caja(fx, y + 3.08, fz, 3.9, 0.12, 0.06, yaw, 0x2a3034);
   choques.push({ clave: 'porton', x, z, hx: 3.2, hz: 0.12, yaw, y, y0: y - 0.2, y1: y + 2.8 });
 
   // Letrero blanco sobre el portón. El texto va en la malla aparte.
@@ -694,8 +707,8 @@ function construirEntrada(acc, choques, suelo) {
   for (const s of [-6.4, -4.5, 4.5, 6.4]) {
     const [ax, az] = punto(s, 1.7);
     const ya = sueloEn(suelo, ax, az);
-    acc.cilindro(ax, ya + 0.28, az, 0.72, 0.46, 0x2f7a38, 10);
-    acc.cilindro(ax, ya + 0.52, az, 0.62, 0.08, 0x3d8f42, 10);
+    acc.cilindro(ax, ya + 0.28, az, 0.72, 0.46, 0x2f7a38, 8);
+    acc.cilindro(ax, ya + 0.52, az, 0.62, 0.08, 0x3d8f42, 8);
     arbolPodado(acc, suelo, ax, az, 1);
     arboles++;
   }
@@ -867,17 +880,18 @@ function construirCubierta(acc, choques, suelo) {
   const largo = Math.hypot(poly[1][0] - poly[0][0], poly[1][1] - poly[0][1]);
   const ancho = Math.hypot(poly[3][0] - poly[0][0], poly[3][1] - poly[0][1]);
   const co = Math.cos(yaw), si = Math.sin(yaw);
-  acc.caja(cx, y + alto + 0.1, cz, largo / 2 + 0.8, 0.08, 0.08, yaw, C.metal);
-  acc.caja(cx, y + alto + 0.1, cz, 0.08, 0.08, ancho / 2 + 0.8, yaw, C.metal);
+  // El techo se queda sobre la cancha. El alero anterior llegaba hasta el portón y lo tapaba.
+  acc.caja(cx, y + alto + 0.1, cz, largo / 2 + 0.25, 0.08, 0.08, yaw, C.metal);
+  acc.caja(cx, y + alto + 0.1, cz, 0.08, 0.08, ancho / 2 + 0.25, yaw, C.metal);
   for (let i = -3; i <= 3; i++) {
     const ox = co * (i * largo / 7), oz = -si * (i * largo / 7);
-    acc.caja(cx + ox, y + alto + 0.72, cz + oz, 0.055, 0.055, ancho / 2 + 0.55, yaw, C.metalOsc);
+    acc.caja(cx + ox, y + alto + 0.72, cz + oz, 0.055, 0.055, ancho / 2 + 0.2, yaw, C.metalOsc);
     acc.caja(cx + ox, y + alto + 0.38, cz + oz, 0.04, 0.34, 0.04, yaw, C.metal);
   }
-  techoDosAguas(acc, cx, y + alto, cz, largo / 2 + 1.4, ancho / 2 + 1.4, yaw, 1.55, C.cubierta);
+  techoDosAguas(acc, cx, y + alto, cz, largo / 2 + 0.35, ancho / 2 + 0.35, yaw, 1.55, C.cubierta);
   for (let i = -4; i <= 4; i++) {
     const ox = co * (i * largo / 9), oz = -si * (i * largo / 9);
-    acc.caja(cx + ox, y + alto + 0.82, cz + oz, 0.045, 0.03, ancho / 2 + 1.15, yaw, C.cubiertaBaja);
+    acc.caja(cx + ox, y + alto + 0.82, cz + oz, 0.045, 0.03, ancho / 2 + 0.3, yaw, C.cubiertaBaja);
   }
   return columnas.length;
 }
@@ -1084,17 +1098,19 @@ function obtenerTexturaMallaColegio() {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = '#2c3438';
-  g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = '#d5dee3';
-  g.lineWidth = 6;
-  for (let k = -128; k <= 256; k += 18) {
+  g.clearRect(0, 0, 128, 128);
+  g.strokeStyle = '#1a2226';
+  g.lineWidth = 11;
+  for (let k = -128; k <= 256; k += 36) {
     g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 128, 128); g.stroke();
     g.beginPath(); g.moveTo(k, 128); g.lineTo(k + 128, 0); g.stroke();
   }
   texturaMallaColegio = new THREE.CanvasTexture(c);
   texturaMallaColegio.wrapS = texturaMallaColegio.wrapT = THREE.RepeatWrapping;
   texturaMallaColegio.anisotropy = 4;
+  texturaMallaColegio.generateMipmaps = false;
+  texturaMallaColegio.minFilter = THREE.LinearFilter;
+  texturaMallaColegio.magFilter = THREE.LinearFilter;
   texturaMallaColegio.colorSpace = THREE.SRGBColorSpace;
   return texturaMallaColegio;
 }
@@ -1107,6 +1123,7 @@ export function crearMaterialMallaCruce(calidad) {
     m.needsUpdate = true;
   }
   m.transparent = false;
+  m.alphaTest = 0.35;
   m.depthWrite = true;
   return m;
 }
