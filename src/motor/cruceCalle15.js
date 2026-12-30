@@ -547,12 +547,13 @@ function construirCerca(mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo) {
       const yMin = Math.min(y0, y1);
       // Poste, zócalo y riel en un solo lote instanciado: el perímetro se lee desde el aire.
       empujarCajaCerca(matrices, colores, mx, yMin + 0.18, mz, yaw, len, 0.36, 0.22, 0x2a3134);
-      empujarCajaCerca(matrices, colores, mx, (y0 + y1) / 2 + alto, mz, yaw, len, 0.12, 0.16, 0x1c2226);
+      empujarCajaCerca(matrices, colores, mx, (y0 + y1) / 2 + alto, mz, yaw, len, 0.16, 0.18, 0x8d979c);
       choques.push({ clave: 'malla', x: mx, z: mz, hx: len / 2, hz: 0.1, yaw, y: yMin, y0: yMin - 0.3, y1: Math.max(y0, y1) + alto });
       const nx = -dz / len, nz = dx / len;
       const A = [x0, y0 + 0.1, z0], B = [x1, y1 + 0.1, z1];
       const Cq = [x1, y1 + alto, z1], D = [x0, y0 + alto, z0];
-      const u = len * 0.16, v = alto * 0.16;
+      // Rombo de ~1,05 m: en la aérea baja se distingue el tejido, sin volver al damero.
+      const u = len * 0.24, v = alto * 0.24;
       empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, A, B, Cq, nx, nz, 0, 0, u, 0, u, v);
       empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, A, Cq, D, nx, nz, 0, 0, u, v, 0, v);
     }
@@ -1095,21 +1096,36 @@ let texturaMallaColegio = null;
 function obtenerTexturaMallaColegio() {
   if (texturaMallaColegio) return texturaMallaColegio;
   if (typeof document === 'undefined') return null;
+  const N = 256;
   const c = document.createElement('canvas');
-  c.width = c.height = 128;
+  c.width = c.height = N;
   const g = c.getContext('2d');
-  g.clearRect(0, 0, 128, 128);
-  g.strokeStyle = '#1a2226';
-  g.lineWidth = 11;
-  for (let k = -128; k <= 256; k += 36) {
-    g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 128, 128); g.stroke();
-    g.beginPath(); g.moveTo(k, 128); g.lineTo(k + 128, 0); g.stroke();
+  const img = g.createImageData(N, N);
+  const period = 64;
+  const halfWire = 2.6;
+  const halfEdge = 4.4;
+  const distMod = (v, p) => {
+    const m = ((v % p) + p) % p;
+    return Math.min(m, p - m);
+  };
+  // Alambre fino y hueco amplio: el rombo aguanta la vista aérea sin cerrarse en damero.
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const d = Math.min(distMod(x - y, period), distMod(x + y, period)) / Math.SQRT2;
+      const i = (y * N + x) * 4;
+      if (d <= halfWire) {
+        img.data[i] = 214; img.data[i + 1] = 222; img.data[i + 2] = 226; img.data[i + 3] = 255;
+      } else if (d <= halfEdge) {
+        img.data[i] = 28; img.data[i + 1] = 36; img.data[i + 2] = 40; img.data[i + 3] = 255;
+      }
+    }
   }
+  g.putImageData(img, 0, 0);
   texturaMallaColegio = new THREE.CanvasTexture(c);
   texturaMallaColegio.wrapS = texturaMallaColegio.wrapT = THREE.RepeatWrapping;
-  texturaMallaColegio.anisotropy = 4;
-  texturaMallaColegio.generateMipmaps = false;
-  texturaMallaColegio.minFilter = THREE.LinearFilter;
+  texturaMallaColegio.anisotropy = 8;
+  texturaMallaColegio.generateMipmaps = true;
+  texturaMallaColegio.minFilter = THREE.LinearMipmapLinearFilter;
   texturaMallaColegio.magFilter = THREE.LinearFilter;
   texturaMallaColegio.colorSpace = THREE.SRGBColorSpace;
   return texturaMallaColegio;
