@@ -388,16 +388,16 @@ function posteSolar(acc, choques, suelo, x, z) {
 
 function arbolPodado(acc, suelo, x, z, detalle = 0) {
   const y = sueloEn(suelo, x, z);
-  const segs = detalle ? 14 : 7;
-  const anillos = detalle ? 8 : 3;
+  const segs = detalle ? 8 : 7;
+  const anillos = detalle ? 5 : 3;
   const copa = detalle ? acc.esferaSuave.bind(acc) : acc.esfera.bind(acc);
-  acc.cilindro(x, y + 1.45, z, 0.11, 2.9, C.tronco, detalle ? 10 : 6);
+  acc.cilindro(x, y + 1.45, z, 0.11, 2.9, C.tronco, detalle ? 8 : 6);
   acc.cilindro(x + 0.18, y + 2.55, z - 0.08, 0.05, 1.1, C.tronco, 5);
   // Copa podada: lóbulos redondos, no un bloque.
   copa(x, y + 3.35, z, 1.18, 0.92, 1.12, C.verde, segs, anillos);
   copa(x + 0.62, y + 3.18, z - 0.22, 0.7, 0.58, 0.66, C.verdeClaro, segs, anillos);
-  copa(x - 0.58, y + 3.22, z + 0.28, 0.66, 0.54, 0.62, 0x27632c, detalle ? 12 : 6, anillos);
-  copa(x + 0.12, y + 3.82, z + 0.08, 0.58, 0.42, 0.54, C.verdeClaro, detalle ? 12 : 6, anillos);
+  copa(x - 0.58, y + 3.22, z + 0.28, 0.66, 0.54, 0.62, 0x27632c, detalle ? 8 : 6, anillos);
+  copa(x + 0.12, y + 3.82, z + 0.08, 0.58, 0.42, 0.54, C.verdeClaro, detalle ? 8 : 6, anillos);
 }
 
 function muralBodega(acc, x, y, z, yaw, lado = 1) {
@@ -506,52 +506,25 @@ function empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, a, b, c, nx, nz, u0
   }
 }
 
-function rielCerca(acc, x0, y0, z0, x1, y1, z1, alto, grosor, col) {
-  const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
-  const nx = (-dz / len) * grosor, nz = (dx / len) * grosor;
-  const a = [x0 + nx, y0 + alto, z0 + nz], b = [x1 + nx, y1 + alto, z1 + nz];
-  const c = [x1 - nx, y1 + alto, z1 - nz], d = [x0 - nx, y0 + alto, z0 - nz];
-  const e = [x0 + nx, y0 + alto + grosor * 1.6, z0 + nz], f = [x1 + nx, y1 + alto + grosor * 1.6, z1 + nz];
-  const g = [x1 - nx, y1 + alto + grosor * 1.6, z1 - nz], h = [x0 - nx, y0 + alto + grosor * 1.6, z0 - nz];
-  acc.quad(a, b, c, d, col);
-  acc.quad(d, c, b, a, col);
-  acc.quad(e, f, g, h, col);
-  acc.quad(h, g, f, e, col);
-  acc.quad(a, e, f, b, col);
-  acc.quad(d, c, g, h, col);
+const _cajaCerca = new THREE.Object3D();
+const _colorCerca = new THREE.Color();
+
+function empujarCajaCerca(matrices, colores, x, y, z, yaw, sx, sy, sz, col) {
+  _cajaCerca.position.set(x, y, z);
+  _cajaCerca.rotation.set(0, yaw, 0);
+  _cajaCerca.scale.set(sx, sy, sz);
+  _cajaCerca.updateMatrix();
+  matrices.push(..._cajaCerca.matrix.elements);
+  _colorCerca.set(col);
+  colores.push(_colorCerca.r, _colorCerca.g, _colorCerca.b);
 }
 
-function zocaloCerca(acc, x0, y0, z0, x1, y1, z1) {
-  const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
-  const yaw = Math.atan2(-dz, dx);
-  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-  const y = Math.min(y0, y1);
-  acc.caja(mx, y + 0.2, mz, len / 2, 0.2, 0.13, yaw, 0x2a3134);
-}
-
-function hilosMalla(acc, x0, y0, z0, x1, y1, z1, alto) {
-  const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1;
-  const ux = dx / L, uz = dz / L;
-  const paso = 1.15, w = 0.055;
-  const base = (u) => y0 + (y1 - y0) * (u / L);
-  for (const dir of [1, -1]) {
-    const largo = Math.SQRT2;
-    for (let b = -alto - paso; b <= L + paso; b += paso) {
-      let u0 = Math.max(0, dir > 0 ? b : b - alto);
-      let u1 = Math.min(L, dir > 0 ? b + alto : b);
-      if (u1 - u0 < 0.08) continue;
-      const v = (u) => (dir > 0 ? u - b : b - u);
-      const pu = -dir / largo, pv = 1 / largo;
-      const P = (u, o) => [x0 + ux * (u + pu * o), base(u) + v(u) + pv * o, z0 + uz * (u + pu * o)];
-      acc.quad(P(u0, -w), P(u1, -w), P(u1, w), P(u0, w), 0x2f383c);
-    }
-  }
-}
-
-function construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo) {
+function construirCerca(mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo) {
   const P = CERCA_COLEGIO;
   const alto = 2.85;
   const acceso = ENTRADA_COLEGIO;
+  const matrices = [];
+  const colores = [];
   let postes = 0;
   for (let i = 0; i < P.length; i++) {
     const a = P[i], b = P[(i + 1) % P.length];
@@ -562,8 +535,7 @@ function construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, sue
       const x0 = a[0] + (b[0] - a[0]) * t0, z0 = a[1] + (b[1] - a[1]) * t0;
       const x1 = a[0] + (b[0] - a[0]) * t1, z1 = a[1] + (b[1] - a[1]) * t1;
       const y0 = sueloEn(suelo, x0, z0);
-      acc.caja(x0, y0 + alto / 2, z0, 0.15, alto / 2, 0.15, 0, 0x1c2226);
-      acc.caja(x0, y0 + alto + 0.08, z0, 0.17, 0.08, 0.17, 0, 0x2a3134);
+      empujarCajaCerca(matrices, colores, x0, y0 + alto / 2, z0, 0, 0.22, alto, 0.22, 0x1c2226);
       choques.push({ clave: 'posteMalla', x: x0, z: z0, r: 0.16, y: y0, y0: y0 - 0.3, y1: y0 + alto });
       postes++;
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
@@ -571,21 +543,91 @@ function construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, sue
       const y1 = sueloEn(suelo, x1, z1);
       const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
       const yaw = Math.atan2(-dz, dx);
-      // Zócalo y rieles oscuros: el perímetro se lee en toda la manzana desde el aire.
-      zocaloCerca(acc, x0, y0, z0, x1, y1, z1);
-      rielCerca(acc, x0, y0, z0, x1, y1, z1, alto, 0.12, 0x1c2226);
-      rielCerca(acc, x0, y0, z0, x1, y1, z1, alto * 0.5, 0.07, 0x2a3134);
-      choques.push({ clave: 'malla', x: mx, z: mz, hx: len / 2, hz: 0.1, yaw, y: Math.min(y0, y1), y0: Math.min(y0, y1) - 0.3, y1: Math.max(y0, y1) + alto });
+      const yMin = Math.min(y0, y1);
+      // Poste, zócalo y riel en un solo lote instanciado: el perímetro se lee desde el aire.
+      empujarCajaCerca(matrices, colores, mx, yMin + 0.18, mz, yaw, len, 0.36, 0.22, 0x2a3134);
+      empujarCajaCerca(matrices, colores, mx, (y0 + y1) / 2 + alto, mz, yaw, len, 0.12, 0.16, 0x1c2226);
+      choques.push({ clave: 'malla', x: mx, z: mz, hx: len / 2, hz: 0.1, yaw, y: yMin, y0: yMin - 0.3, y1: Math.max(y0, y1) + alto });
       const nx = -dz / len, nz = dx / len;
       const A = [x0, y0 + 0.1, z0], B = [x1, y1 + 0.1, z1];
       const Cq = [x1, y1 + alto, z1], D = [x0, y0 + alto, z0];
       const u = len * 0.72, v = alto * 0.72;
       empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, A, B, Cq, nx, nz, 0, 0, u, 0, u, v);
       empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, A, Cq, D, nx, nz, 0, 0, u, v, 0, v);
-      hilosMalla(acc, x0, y0, z0, x1, y1, z1, alto);
     }
   }
-  return postes;
+  const geometria = geometriaPrismaCerca();
+  return {
+    postes,
+    instancias: {
+      geometria,
+      matrices: new Float32Array(matrices),
+      colores: new Float32Array(colores),
+      count: matrices.length / 16,
+    },
+  };
+}
+
+function geometriaPrismaCerca() {
+  // Prisma triangular unitario: 8 triángulos. La cara superior queda plana para leer el riel desde el aire.
+  const hx = 0.5, hy = 0.5, hz = 0.5;
+  const a = [-hx, hy, -hz], b = [-hx, hy, hz], c = [-hx, -hy, 0];
+  const d = [hx, hy, -hz], e = [hx, hy, hz], f = [hx, -hy, 0];
+  const caras = [
+    a, d, e, a, e, b,
+    a, c, f, a, f, d,
+    b, e, f, b, f, c,
+    a, b, c,
+    d, f, e,
+  ];
+  const pos = [];
+  for (const p of caras) pos.push(p[0], p[1], p[2]);
+  const geometria = new THREE.BufferGeometry();
+  geometria.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometria.computeVertexNormals();
+  return geometria;
+}
+
+export function fusionarCercaEnMalla(geometria, lote) {
+  const basePos = geometria.attributes.position;
+  const baseNor = geometria.attributes.normal;
+  const baseCol = geometria.attributes.color;
+  const caja = lote.geometria.index ? lote.geometria.toNonIndexed() : lote.geometria;
+  const cajaPos = caja.attributes.position;
+  const cajaNor = caja.attributes.normal;
+  const trisCaja = cajaPos.count / 3;
+  const total = basePos.count + lote.count * cajaPos.count;
+  const pos = new Float32Array(total * 3);
+  const nor = new Float32Array(total * 3);
+  const col = new Float32Array(total * 3);
+  pos.set(basePos.array);
+  nor.set(baseNor.array);
+  col.set(baseCol.array);
+  const m = new THREE.Matrix4();
+  const nMat = new THREE.Matrix3();
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  let w = basePos.count * 3;
+  for (let i = 0; i < lote.count; i++) {
+    m.fromArray(lote.matrices, i * 16);
+    nMat.getNormalMatrix(m);
+    const cr = lote.colores[i * 3], cg = lote.colores[i * 3 + 1], cb = lote.colores[i * 3 + 2];
+    for (let k = 0; k < cajaPos.count; k++) {
+      v.fromBufferAttribute(cajaPos, k).applyMatrix4(m);
+      n.fromBufferAttribute(cajaNor, k).applyMatrix3(nMat).normalize();
+      pos[w] = v.x; nor[w] = n.x; col[w] = cr; w++;
+      pos[w] = v.y; nor[w] = n.y; col[w] = cg; w++;
+      pos[w] = v.z; nor[w] = n.z; col[w] = cb; w++;
+    }
+  }
+  if (caja !== lote.geometria) caja.dispose();
+  const fusion = new THREE.BufferGeometry();
+  fusion.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  fusion.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  fusion.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  fusion.computeBoundingSphere();
+  fusion.userData.trisCaja = trisCaja;
+  return fusion;
 }
 
 function haciaCalle15() {
@@ -995,7 +1037,8 @@ export function construirCruceCalle15(suelo) {
   senalNomenclatura(acc, suelo, 363.6, -415.2);
 
   const mallaPos = [], mallaNor = [], mallaCol = [], mallaUv = [];
-  piezas.posteMalla = construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo);
+  const cerca = construirCerca(mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo);
+  piezas.posteMalla = cerca.postes;
   piezas.arbol += construirEntrada(acc, choques, suelo);
   piezas.entrada = 1;
   piezas.canchaFutbol = construirCanchaFutbol(acc, suelo) ? 1 : 0;
@@ -1009,14 +1052,16 @@ export function construirCruceCalle15(suelo) {
   geometriaMalla.setAttribute('uv', new THREE.Float32BufferAttribute(mallaUv, 2));
   geometriaMalla.computeBoundingSphere();
   const geometriaLetreroMalla = geometriaLetrero(suelo);
+  const trisCerca = cerca.instancias.count * (cerca.instancias.geometria.attributes.position.count / 3);
 
   return {
     geometria,
     geometriaMalla,
     geometriaLetrero: geometriaLetreroMalla,
+    cercaInstancias: cerca.instancias,
     choques,
     piezas,
-    triangulos: geometria.attributes.position.count / 3 + mallaPos.length / 9 + geometriaLetreroMalla.attributes.position.count / 3,
+    triangulos: geometria.attributes.position.count / 3 + mallaPos.length / 9 + geometriaLetreroMalla.attributes.position.count / 3 + trisCerca,
     esquinas: ESQUINAS,
   };
 }

@@ -11,6 +11,7 @@ import {
 import {
   CRUCE_CALLE15,
   construirCruceCalle15,
+  fusionarCercaEnMalla,
   crearMaterialCruce,
   crearMaterialLetreroCruce,
   crearMaterialMallaCruce,
@@ -76,7 +77,10 @@ export class SistemaSitios {
     this.malla = null;
     this.mallaLadrillo = null;
     this.mallaCerca = null;
+    this.cercaInst = null;
+    this.geometriaCercaFusion = null;
     this.mallaLetrero = null;
+    this.materialCercaInst = null;
     this.material = null;
     this.materialLadrillo = null;
     this.materialMalla = null;
@@ -95,6 +99,7 @@ export class SistemaSitios {
       this.materialLadrillo.dispose();
     }
     if (this.materialMalla) this.materialMalla.dispose();
+    if (this.materialCercaInst) this.materialCercaInst.dispose();
     if (this.materialCruce) this.materialCruce.dispose();
     if (this.materialLetrero) {
       this.materialLetrero.map?.dispose();
@@ -103,6 +108,7 @@ export class SistemaSitios {
     this.material = crearMaterialAlcaldia();
     this.materialLadrillo = crearMaterialLadrilloAlcaldia();
     this.materialMalla = null;
+    this.materialCercaInst = null;
     this.materialCruce = null;
     this.materialLetrero = null;
   }
@@ -150,6 +156,31 @@ export class SistemaSitios {
       this.grupo.add(cerca);
       this.mallaCerca = cerca;
     }
+    if (modelo.cercaInstancias) {
+      const lote = modelo.cercaInstancias;
+      if (this.calidad?.esMovil) {
+        // En el teléfono la cerca entra en la malla del cruce: misma silueta y una llamada menos.
+        this.geometriaCercaFusion = fusionarCercaEnMalla(modelo.geometria, lote);
+        malla.geometry = this.geometriaCercaFusion;
+      } else {
+        if (!this.materialCercaInst) {
+          this.materialCercaInst = new THREE.MeshStandardMaterial({
+            color: 0xffffff,
+            roughness: 0.72,
+            metalness: 0.08,
+          });
+        }
+        const inst = new THREE.InstancedMesh(lote.geometria, this.materialCercaInst, lote.count);
+        inst.instanceMatrix = new THREE.InstancedBufferAttribute(lote.matrices, 16);
+        inst.instanceColor = new THREE.InstancedBufferAttribute(lote.colores, 3);
+        inst.name = `${sitio.id}-cerca`;
+        inst.castShadow = false;
+        inst.receiveShadow = Boolean(this.calidad?.sombras);
+        inst.computeBoundingSphere();
+        this.grupo.add(inst);
+        this.cercaInst = inst;
+      }
+    }
     if (modelo.geometriaLetrero && sitio.crearMaterialLetrero) {
       if (!this.materialLetrero) this.materialLetrero = sitio.crearMaterialLetrero();
       const letrero = new THREE.Mesh(modelo.geometriaLetrero, this.materialLetrero);
@@ -177,6 +208,15 @@ export class SistemaSitios {
       this.grupo.remove(this.mallaCerca);
       this.mallaCerca = null;
     }
+    if (this.cercaInst) {
+      this.grupo.remove(this.cercaInst);
+      this.cercaInst.dispose();
+      this.cercaInst = null;
+    }
+    if (this.geometriaCercaFusion) {
+      this.geometriaCercaFusion.dispose();
+      this.geometriaCercaFusion = null;
+    }
     if (this.mallaLetrero) {
       this.grupo.remove(this.mallaLetrero);
       this.mallaLetrero = null;
@@ -193,11 +233,13 @@ export class SistemaSitios {
       modelo.geometriaLadrillo?.dispose();
       modelo.geometriaMalla?.dispose();
       modelo.geometriaLetrero?.dispose();
+      modelo.cercaInstancias?.geometria?.dispose();
     }
     this.cache.clear();
     this.material?.dispose();
     this.materialCruce?.dispose();
     this.materialMalla?.dispose();
+    this.materialCercaInst?.dispose();
     this.materialLetrero?.map?.dispose();
     this.materialLetrero?.dispose();
     this.materialLadrillo?.map?.dispose();

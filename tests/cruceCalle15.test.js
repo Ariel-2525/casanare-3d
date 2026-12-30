@@ -88,8 +88,9 @@ test('la malla, la cubierta y las colisiones cierran el colegio sin cruzar la vÃ
   assert.ok(modelo.piezas.columna >= 8);
   assert.ok(modelo.piezas.posteMalla >= 20);
   assert.ok(modelo.geometriaMalla);
-  assert.ok(modelo.triangulos < 48000, `${modelo.triangulos}`);
+  assert.ok(modelo.triangulos < 22000, `${modelo.triangulos}`);
   assert.ok(modelo.geometriaMalla.attributes.position.count > 1200);
+  assert.ok(modelo.cercaInstancias?.count > 600, `${modelo.cercaInstancias?.count}`);
   assert.ok(modelo.piezas.poste >= 6);
   assert.ok(modelo.piezas.arbol >= 6);
   assert.equal(modelo.piezas.entrada, 1);
@@ -143,6 +144,8 @@ test('la malla, la cubierta y las colisiones cierran el colegio sin cruzar la vÃ
   sitios.actualizar(mundo, CRUCE_CALLE15.x, CRUCE_CALLE15.z);
   assert.equal(sitios.activo, CRUCE_CALLE15.id);
   assert.ok(sitios.mallaCerca);
+  assert.ok(sitios.cercaInst);
+  assert.equal(sitios.cercaInst.count, modelo.cercaInstancias.count);
 
   const celda = { cx: 1, cz: -2, edificios: [], instancias: [], instanciasDetalle: [], instanciasArboles: [] };
   const mundoCol = Object.assign(Object.create(Mundo3D.prototype), {
@@ -157,5 +160,10 @@ test('la malla, la cubierta y las colisiones cierran el colegio sin cruzar la vÃ
   assert.ok(mundoCol.colisiones.ocupa(malla.x, malla.z, RADIO_AVATAR, 0));
   sitios.actualizar(mundo, 80, 80);
   assert.equal(sitios.activo, null);
+
+  sitios.configurar('aguazul', resolverCalidad('alto', true));
+  sitios.actualizar(mundo, CRUCE_CALLE15.x, CRUCE_CALLE15.z);
+  assert.equal(sitios.cercaInst, null);
+  assert.ok(sitios.malla.geometry.attributes.position.count > modelo.geometria.attributes.position.count);
   sitios.disponer();
 });
