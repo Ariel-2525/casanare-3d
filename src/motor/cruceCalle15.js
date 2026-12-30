@@ -17,8 +17,8 @@ export const CRUCE_CALLE15 = {
   lon: -72.547657,
   x: 355.1,
   z: -416.0,
-  radioCarga: 230,
-  celdas: ['1_-2', '1_-1', '0_-2', '2_-2'],
+  radioCarga: 450,
+  celdas: ['1_-2', '1_-1', '0_-2', '2_-2', '1_-3', '2_-3', '0_-3', '1_-4'],
 };
 
 export const ESQUINAS = {
@@ -37,13 +37,35 @@ const MANZANA = {
 
 export const CANCHA_CUBIERTA = [[387.7, -468.1], [366.5, -490.4], [335.1, -460.5], [356.3, -438.2]];
 
-// Cerramiento del colegio, metido respecto de la manzana y de las dos vías.
+// Perímetro de la manzana del colegio, metido respecto de vías y andenes.
+// Calle 15, Carrera 19, Calle 16, Carrera 21, Calle 18 y Carrera 18.
 export const CERCA_COLEGIO = [
-  [355.76, -435.45],
-  [390.47, -468.50],
-  [367.04, -493.15],
-  [332.33, -460.10],
+  [355.6, -430.8],
+  [315.5, -473.8],
+  [371.0, -531.9],
+  [375.7, -555.2],
+  [324.2, -605.5],
+  [269.9, -663.4],
+  [416.1, -808.2],
+  [464.5, -748.9],
+  [513.4, -685.1],
+  [572.1, -609.6],
+  [497.3, -552.1],
+  [418.4, -489.6],
 ];
+
+// Óvalo de la cancha de fútbol, según el parque del colegio.
+export const CANCHA_FUTBOL = [
+  [432.2, -699.0], [420.7, -693.9], [408.0, -684.8], [397.2, -671.5], [394.2, -663.8],
+  [394.2, -649.1], [397.4, -634.2], [418.0, -611.2], [440.9, -583.1], [459.1, -565.7],
+  [476.1, -557.4], [497.9, -564.9], [514.1, -577.2], [521.7, -592.2], [522.8, -606.8],
+  [515.3, -625.8], [497.9, -648.0], [474.6, -676.1], [457.5, -696.7], [444.6, -699.2],
+];
+
+export const ENTRADA_COLEGIO = {
+  x: (CERCA_COLEGIO[0][0] + CERCA_COLEGIO[1][0]) / 2,
+  z: (CERCA_COLEGIO[0][1] + CERCA_COLEGIO[1][1]) / 2,
+};
 
 const RETIRADOS = [
   [391.3, -420.6],
@@ -224,7 +246,7 @@ function cercaDeCerca(x, z, metros) {
 
 export function ocupaCruce(x, z) {
   if (Math.hypot(x - CRUCE_CALLE15.x, z - CRUCE_CALLE15.z) < 42) return true;
-  return cercaDeCerca(x, z, 2.4) || puntoEnAnillo(x, z, CANCHA_CUBIERTA);
+  return cercaDeCerca(x, z, 2.4) || puntoEnAnillo(x, z, CANCHA_CUBIERTA) || puntoEnAnillo(x, z, CANCHA_FUTBOL);
 }
 
 export function ocupaInteriorCruce(x, z) {
@@ -334,15 +356,17 @@ function posteSolar(acc, choques, suelo, x, z) {
   choques.push({ clave: 'posteSolar', x, z, r: 0.32, y, y0: y - 0.2, y1: y + 6.2 });
 }
 
-function arbolPodado(acc, suelo, x, z) {
+function arbolPodado(acc, suelo, x, z, detalle = 0) {
   const y = sueloEn(suelo, x, z);
-  acc.cilindro(x, y + 1.45, z, 0.11, 2.9, C.tronco, 6);
+  const segs = detalle ? 10 : 7;
+  const anillos = detalle ? 5 : 3;
+  acc.cilindro(x, y + 1.45, z, 0.11, 2.9, C.tronco, detalle ? 8 : 6);
   acc.cilindro(x + 0.18, y + 2.55, z - 0.08, 0.05, 1.1, C.tronco, 5);
   // Copa podada: lóbulos redondos, no un bloque.
-  acc.esfera(x, y + 3.35, z, 1.18, 0.92, 1.12, C.verde, 7, 3);
-  acc.esfera(x + 0.62, y + 3.18, z - 0.22, 0.7, 0.58, 0.66, C.verdeClaro, 7, 3);
-  acc.esfera(x - 0.58, y + 3.22, z + 0.28, 0.66, 0.54, 0.62, 0x27632c, 6, 3);
-  acc.esfera(x + 0.12, y + 3.82, z + 0.08, 0.58, 0.42, 0.54, C.verdeClaro, 6, 3);
+  acc.esfera(x, y + 3.35, z, 1.18, 0.92, 1.12, C.verde, segs, anillos);
+  acc.esfera(x + 0.62, y + 3.18, z - 0.22, 0.7, 0.58, 0.66, C.verdeClaro, segs, anillos);
+  acc.esfera(x - 0.58, y + 3.22, z + 0.28, 0.66, 0.54, 0.62, 0x27632c, detalle ? 9 : 6, anillos);
+  acc.esfera(x + 0.12, y + 3.82, z + 0.08, 0.58, 0.42, 0.54, C.verdeClaro, detalle ? 9 : 6, anillos);
 }
 
 function muralBodega(acc, x, y, z, yaw, lado = 1) {
@@ -441,84 +465,251 @@ function senalNomenclatura(acc, suelo, x, z) {
   acc.caja(x, y + 2.52, z, 0.78, 0.17, 0.04, yawDe(CR_NE[0], CR_NE[1]), 0x1f6b3a);
 }
 
+function empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, a, b, c, nx, nz, u0, v0, u1, v1, u2, v2) {
+  const tri = [[a, u0, v0], [b, u1, v1], [c, u2, v2]];
+  for (const [q, u, v] of tri) {
+    mallaPos.push(q[0], q[1], q[2]);
+    mallaNor.push(nx, 0, nz);
+    mallaCol.push(0.78, 0.82, 0.84);
+    mallaUv.push(u, v);
+  }
+}
+
 function construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo) {
   const P = CERCA_COLEGIO;
-  const alto = 2.85;
-  const accesoA = P[3], accesoB = P[0];
-  const accesoMed = [(accesoA[0] + accesoB[0]) / 2, (accesoA[1] + accesoB[1]) / 2];
+  const alto = 2.55;
+  const acceso = ENTRADA_COLEGIO;
   let postes = 0;
   for (let i = 0; i < P.length; i++) {
     const a = P[i], b = P[(i + 1) % P.length];
     const Lado = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const n = Math.max(1, Math.round(Lado / 3));
+    const n = Math.max(1, Math.round(Lado / 3.4));
     for (let k = 0; k < n; k++) {
       const t0 = k / n, t1 = (k + 1) / n;
       const x0 = a[0] + (b[0] - a[0]) * t0, z0 = a[1] + (b[1] - a[1]) * t0;
       const x1 = a[0] + (b[0] - a[0]) * t1, z1 = a[1] + (b[1] - a[1]) * t1;
       const y0 = sueloEn(suelo, x0, z0);
-      acc.caja(x0, y0 + alto / 2, z0, 0.28, alto / 2 + 0.35, 0.28, 0, 0x1c2428);
-      acc.caja(x0, y0 + alto + 0.22, z0, 0.34, 0.1, 0.34, 0, 0xf7f4ea);
-      choques.push({ clave: 'posteMalla', x: x0, z: z0, r: 0.14, y: y0, y0: y0 - 0.3, y1: y0 + alto });
+      acc.caja(x0, y0 + alto / 2, z0, 0.07, alto / 2, 0.07, 0, 0x4a5458);
+      choques.push({ clave: 'posteMalla', x: x0, z: z0, r: 0.12, y: y0, y0: y0 - 0.3, y1: y0 + alto });
       postes++;
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-      if (Math.hypot(mx - accesoMed[0], mz - accesoMed[1]) < 3.4) continue;
+      if (Math.hypot(mx - acceso.x, mz - acceso.z) < 4.6) continue;
       const y1 = sueloEn(suelo, x1, z1);
       const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
       const yaw = Math.atan2(-dz, dx);
-      acc.caja(mx, (y0 + y1) / 2 + 1.05, mz, len / 2, 1.05, 0.28, yaw, 0x243038);
-      acc.caja(mx, (y0 + y1) / 2 + alto, mz, len / 2, 0.16, 0.22, yaw, 0xf4f1e6);
-      acc.caja(mx, (y0 + y1) / 2 + 0.08, mz, len / 2, 0.08, 0.85, yaw, 0x2c3338);
-      acc.caja(mx, (y0 + y1) / 2 + alto * 0.5, mz, len / 2, 0.045, 0.045, yaw, C.metal);
+      acc.caja(mx, (y0 + y1) / 2 + alto, mz, len / 2, 0.035, 0.035, yaw, 0x6a7478);
       choques.push({ clave: 'malla', x: mx, z: mz, hx: len / 2, hz: 0.08, yaw, y: Math.min(y0, y1), y0: Math.min(y0, y1) - 0.3, y1: Math.max(y0, y1) + alto });
-      const ux = dx / len, uz = dz / len;
-      const paso = 0.78, w = 0.038;
-      for (const dir of [1, -1]) {
-        for (let b0 = -alto; b0 <= len; b0 += paso) {
-          const u0 = Math.max(0, dir > 0 ? b0 : b0 - alto);
-          const u1 = Math.min(len, dir > 0 ? b0 + alto : b0);
-          if (u1 - u0 < 0.08) continue;
-          const v = (u) => (dir > 0 ? u - b0 : b0 - u);
-          const base = (u) => y0 + (y1 - y0) * (u / len);
-          const A = [x0 + ux * u0, base(u0) + v(u0), z0 + uz * u0];
-          const B = [x0 + ux * u1, base(u1) + v(u1), z0 + uz * u1];
-          const nx = -uz, nz = ux;
-          const push = (q, u, v) => {
-            mallaPos.push(q[0], q[1], q[2]);
-            mallaNor.push(nx, 0, nz);
-            mallaCol.push(0.72, 0.76, 0.78);
-            mallaUv.push(u, v);
-          };
-          push(A, u0 * 0.7, v(u0) * 0.7); push(B, u1 * 0.7, v(u1) * 0.7); push([B[0], B[1] + w, B[2]], u1 * 0.7, v(u1) * 0.7 + 0.04);
-          push(A, u0 * 0.7, v(u0) * 0.7); push([B[0], B[1] + w, B[2]], u1 * 0.7, v(u1) * 0.7 + 0.04); push([A[0], A[1] + w, A[2]], u0 * 0.7, v(u0) * 0.7 + 0.04);
-        }
-      }
+      const nx = -dz / len, nz = dx / len;
+      const A = [x0, y0 + 0.08, z0], B = [x1, y1 + 0.08, z1];
+      const Cq = [x1, y1 + alto, z1], D = [x0, y0 + alto, z0];
+      const u = len * 0.55, v = alto * 0.55;
+      empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, A, B, Cq, nx, nz, 0, 0, u, 0, u, v);
+      empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, A, Cq, D, nx, nz, 0, 0, u, v, 0, v);
     }
   }
-  for (const s of [-3.6, 3.6]) {
-    const dx = accesoB[0] - accesoA[0], dz = accesoB[1] - accesoA[1];
-    const L = Math.hypot(dx, dz) || 1;
-    const gx = accesoMed[0] + (dx / L) * s;
-    const gz = accesoMed[1] + (dz / L) * s;
-    const yg = sueloEn(suelo, gx, gz);
-    acc.caja(gx, yg + 1.7, gz, 0.32, 1.85, 0.32, 0, 0x1a2226);
-    acc.caja(gx, yg + 3.55, gz, 0.4, 0.14, 0.4, 0, 0xf7f4ea);
-  }
-  const dxA = accesoB[0] - accesoA[0], dzA = accesoB[1] - accesoA[1];
-  const largoA = Math.hypot(dxA, dzA) || 1;
-  const yawA = Math.atan2(-dzA, dxA);
-  const yAcc = sueloEn(suelo, accesoMed[0], accesoMed[1]);
-  acc.caja(accesoMed[0], yAcc + 3.15, accesoMed[1], 3.9, 0.16, 0.18, yawA, 0xf7f4ea);
-  acc.caja(accesoMed[0], yAcc + 1.45, accesoMed[1], 3.2, 1.2, 0.06, yawA, 0x1c2428);
-  acc.caja(accesoMed[0], yAcc + 0.08, accesoMed[1], 4.1, 0.06, 3.2, yawA, 0xcfc6b4);
-  for (let i = 0; i < P.length; i++) {
-    const a = P[i], b = P[(i + 1) % P.length];
-    const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
-    const yaw = Math.atan2(-dz, dx);
-    const y = sueloEn(suelo, mx, mz);
-    acc.caja(mx, y + 0.12, mz, len / 2 + 0.3, 0.1, 1.15, yaw, 0x1f282c);
-  }
   return postes;
+}
+
+function haciaCalle15() {
+  const a = CERCA_COLEGIO[0], b = CERCA_COLEGIO[1];
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const L = Math.hypot(dx, dz) || 1;
+  // Normal hacia la Calle 15, fuera de la manzana.
+  let nx = -dz / L, nz = dx / L;
+  const cx = CERCA_COLEGIO.reduce((s, p) => s + p[0], 0) / CERCA_COLEGIO.length;
+  const cz = CERCA_COLEGIO.reduce((s, p) => s + p[1], 0) / CERCA_COLEGIO.length;
+  if ((ENTRADA_COLEGIO.x - cx) * nx + (ENTRADA_COLEGIO.z - cz) * nz < 0) {
+    nx = -nx; nz = -nz;
+  }
+  return { ux: dx / L, uz: dz / L, nx, nz, yaw: Math.atan2(-dz, dx) };
+}
+
+function construirEntrada(acc, choques, suelo) {
+  const { ux, uz, nx, nz, yaw } = haciaCalle15();
+  const x = ENTRADA_COLEGIO.x, z = ENTRADA_COLEGIO.z;
+  const y = sueloEn(suelo, x, z);
+  const punto = (su, sn) => [x + ux * su + nx * sn, z + uz * su + nz * sn];
+
+  // Muro blanco con zócalo de ladrillo, a lado y lado del portón.
+  for (const lado of [-1, 1]) {
+    const [mx, mz] = punto(lado * 8.2, 0.15);
+    acc.caja(mx, y + 0.38, mz, 3.5, 0.38, 0.16, yaw, 0xa24a32);
+    acc.caja(mx, y + 1.28, mz, 3.5, 0.55, 0.14, yaw, 0xf4f1ea);
+    choques.push({ clave: 'muroEntrada', x: mx, z: mz, hx: 3.5, hz: 0.18, yaw, y, y0: y - 0.2, y1: y + 1.9 });
+  }
+
+  // Portón metálico oscuro y techo pequeño.
+  acc.caja(x, y + 1.35, z, 3.15, 1.35, 0.06, yaw, 0x2a3034);
+  for (const s of [-1.15, -0.38, 0.38, 1.15]) {
+    const [bx, bz] = punto(s, 0.02);
+    acc.caja(bx, y + 1.35, bz, 0.035, 1.28, 0.03, yaw, 0x1a1e22);
+  }
+  for (const s of [-3.35, 3.35]) {
+    const [px, pz] = punto(s, 0);
+    acc.caja(px, y + 1.55, pz, 0.16, 1.55, 0.16, yaw, 0x2c3338);
+  }
+  const [tx, tz] = punto(0, 0.15);
+  acc.caja(tx, y + 3.05, tz, 3.7, 0.07, 1.15, yaw, 0x3a4248);
+  acc.caja(tx, y + 2.92, tz, 3.55, 0.05, 1.02, yaw, 0xd8dde0);
+  choques.push({ clave: 'porton', x, z, hx: 3.2, hz: 0.12, yaw, y, y0: y - 0.2, y1: y + 2.8 });
+
+  // Letrero blanco sobre el portón. El texto va en la malla aparte.
+  const [lx, lz] = punto(0, 0.22);
+  acc.caja(lx, y + 2.48, lz, 2.55, 0.42, 0.05, yaw, 0xf7f7f2);
+
+  // Rampa de concreto hacia la Calle 15.
+  const [r0x, r0z] = punto(0, 0.4);
+  const [r1x, r1z] = punto(0, 4.6);
+  const yCalle = sueloEn(suelo, r1x, r1z);
+  acc.quad(
+    [r0x - ux * 2.3, y + 0.06, r0z - uz * 2.3],
+    [r0x + ux * 2.3, y + 0.06, r0z + uz * 2.3],
+    [r1x + ux * 2.3, yCalle + 0.04, r1z + uz * 2.3],
+    [r1x - ux * 2.3, yCalle + 0.04, r1z - uz * 2.3],
+    0xc8c2b6,
+  );
+
+  // Árboles podados con jardinera verde, sin bloques.
+  let arboles = 0;
+  for (const s of [-6.4, -4.5, 4.5, 6.4]) {
+    const [ax, az] = punto(s, 1.7);
+    const ya = sueloEn(suelo, ax, az);
+    acc.cilindro(ax, ya + 0.28, az, 0.72, 0.46, 0x2f7a38, 8);
+    acc.cilindro(ax, ya + 0.52, az, 0.62, 0.08, 0x3d8f42, 8);
+    arbolPodado(acc, suelo, ax, az, 1);
+    arboles++;
+  }
+  return arboles;
+}
+
+function ejesCancha() {
+  let cx = 0, cz = 0;
+  for (const p of CANCHA_FUTBOL) { cx += p[0]; cz += p[1]; }
+  cx /= CANCHA_FUTBOL.length; cz /= CANCHA_FUTBOL.length;
+  let xx = 0, zz = 0, xz = 0;
+  for (const p of CANCHA_FUTBOL) {
+    const dx = p[0] - cx, dz = p[1] - cz;
+    xx += dx * dx; zz += dz * dz; xz += dx * dz;
+  }
+  const ang = 0.5 * Math.atan2(2 * xz, xx - zz);
+  return { cx, cz, ux: Math.cos(ang), uz: Math.sin(ang) };
+}
+
+function construirCanchaFutbol(acc, suelo) {
+  const { cx, cz, ux, uz } = ejesCancha();
+  const nx = -uz, nz = ux;
+  // El parque del óvalo queda ~0.62 m sobre el terreno. El césped y las líneas van encima.
+  const NIVEL_CESPED = 0.96;
+  const punto = (su, sn, extra = NIVEL_CESPED) => {
+    const x = cx + ux * su + nx * sn;
+    const z = cz + uz * su + nz * sn;
+    return [x, sueloEn(suelo, x, z) + extra, z];
+  };
+
+  const anillos = 8;
+  const borde = CANCHA_FUTBOL;
+  const enAnillo = (i, t) => {
+    const p = borde[i];
+    const x = cx + (p[0] - cx) * t;
+    const z = cz + (p[1] - cz) * t;
+    return [x, sueloEn(suelo, x, z) + NIVEL_CESPED, z];
+  };
+  const caraArriba = (a, b, c) => {
+    const ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
+    if (ny >= 0) acc.tri(a, b, c, 0x3f8a3a);
+    else acc.tri(a, c, b, 0x3f8a3a);
+  };
+  for (let i = 0; i < borde.length; i++) {
+    const j = (i + 1) % borde.length;
+    let prevA = [cx, sueloEn(suelo, cx, cz) + NIVEL_CESPED, cz];
+    let prevB = prevA;
+    for (let r = 1; r <= anillos; r++) {
+      const t = r / anillos;
+      const a = enAnillo(i, t), b = enAnillo(j, t);
+      if (r === 1) caraArriba(prevA, a, b);
+      else {
+        caraArriba(prevA, a, b);
+        caraArriba(prevA, b, prevB);
+      }
+      prevA = a;
+      prevB = b;
+    }
+  }
+
+  const largo = 46, ancho = 28;
+  const tramo = (su0, sn0, su1, sn1) => {
+    const dist = Math.hypot(su1 - su0, sn1 - sn0);
+    const n = Math.max(1, Math.ceil(dist / 2.8));
+    const dx = su1 - su0, dz = sn1 - sn0;
+    const L = Math.hypot(dx, dz) || 1;
+    const px = (-dz / L) * 0.26, pz = (dx / L) * 0.26;
+    for (let k = 0; k < n; k++) {
+      const t0 = k / n, t1 = (k + 1) / n;
+      const suA = su0 + dx * t0, snA = sn0 + dz * t0;
+      const suB = su0 + dx * t1, snB = sn0 + dz * t1;
+      const y = NIVEL_CESPED + 0.34;
+      const a = punto(suA + px, snA + pz, y);
+      const b = punto(suB + px, snB + pz, y);
+      const c = punto(suB - px, snB - pz, y);
+      const d = punto(suA - px, snA - pz, y);
+      acc.quad(a, b, c, d, 0xf7faf4);
+      acc.quad(d, c, b, a, 0xf7faf4);
+    }
+  };
+  tramo(-largo, -ancho, largo, -ancho);
+  tramo(largo, -ancho, largo, ancho);
+  tramo(largo, ancho, -largo, ancho);
+  tramo(-largo, ancho, -largo, -ancho);
+  tramo(0, -ancho, 0, ancho);
+  const pasos = 18;
+  for (let i = 0; i < pasos; i++) {
+    const a0 = (i / pasos) * Math.PI * 2, a1 = ((i + 1) / pasos) * Math.PI * 2;
+    tramo(Math.cos(a0) * 6.2, Math.sin(a0) * 6.2, Math.cos(a1) * 6.2, Math.sin(a1) * 6.2);
+  }
+  for (const lado of [-1, 1]) {
+    tramo(lado * largo, -9.2, lado * (largo - 11), -9.2);
+    tramo(lado * (largo - 11), -9.2, lado * (largo - 11), 9.2);
+    tramo(lado * (largo - 11), 9.2, lado * largo, 9.2);
+    tramo(lado * largo, -4.2, lado * (largo - 4.5), -4.2);
+    tramo(lado * (largo - 4.5), -4.2, lado * (largo - 4.5), 4.2);
+    tramo(lado * (largo - 4.5), 4.2, lado * largo, 4.2);
+  }
+
+  // Arcos en los extremos del eje largo.
+  for (const lado of [-1, 1]) {
+    const su = lado * (largo + 0.4);
+    for (const sn of [-3.4, 3.4]) {
+      const [px, py, pz] = punto(su, sn, NIVEL_CESPED);
+      acc.caja(px, py + 1.2, pz, 0.11, 1.2, 0.11, 0, 0xf7faf4);
+    }
+    const [bx, by, bz] = punto(su, 0, NIVEL_CESPED);
+    const yaw = Math.atan2(-uz, ux);
+    acc.caja(bx, by + 2.38, bz, 0.11, 0.11, 3.55, yaw, 0xf7faf4);
+  }
+  return { cx, cz };
+}
+
+function geometriaLetrero(suelo) {
+  const { ux, uz, nx, nz } = haciaCalle15();
+  const x = ENTRADA_COLEGIO.x + nx * 0.3;
+  const z = ENTRADA_COLEGIO.z + nz * 0.3;
+  const y = sueloEn(suelo, ENTRADA_COLEGIO.x, ENTRADA_COLEGIO.z) + 2.48;
+  const hx = 2.45, hy = 0.38;
+  const p = (sx, sy) => [x + ux * sx, y + sy, z + uz * sx];
+  const pos = [
+    ...p(-hx, -hy), ...p(hx, -hy), ...p(hx, hy),
+    ...p(-hx, -hy), ...p(hx, hy), ...p(-hx, hy),
+  ];
+  const nor = [];
+  for (let i = 0; i < 6; i++) nor.push(nx, 0, nz);
+  // U invertida para que el texto se lea desde la Calle 15.
+  const uv = [1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeBoundingSphere();
+  return g;
 }
 
 function construirCubierta(acc, choques, suelo) {
@@ -714,6 +905,9 @@ export function construirCruceCalle15(suelo) {
 
   const mallaPos = [], mallaNor = [], mallaCol = [], mallaUv = [];
   piezas.posteMalla = construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo);
+  piezas.arbol += construirEntrada(acc, choques, suelo);
+  piezas.entrada = 1;
+  piezas.canchaFutbol = construirCanchaFutbol(acc, suelo) ? 1 : 0;
   piezas.columna = construirCubierta(acc, choques, suelo);
 
   const geometria = acc.geometria();
@@ -723,13 +917,15 @@ export function construirCruceCalle15(suelo) {
   geometriaMalla.setAttribute('color', new THREE.Float32BufferAttribute(mallaCol, 3));
   geometriaMalla.setAttribute('uv', new THREE.Float32BufferAttribute(mallaUv, 2));
   geometriaMalla.computeBoundingSphere();
+  const geometriaLetreroMalla = geometriaLetrero(suelo);
 
   return {
     geometria,
     geometriaMalla,
+    geometriaLetrero: geometriaLetreroMalla,
     choques,
     piezas,
-    triangulos: geometria.attributes.position.count / 3 + mallaPos.length / 9,
+    triangulos: geometria.attributes.position.count / 3 + mallaPos.length / 9 + geometriaLetreroMalla.attributes.position.count / 3,
     esquinas: ESQUINAS,
   };
 }
@@ -747,4 +943,32 @@ export function crearMaterialCruce() {
 
 export function crearMaterialMallaCruce(calidad) {
   return crearMaterialMalla(calidad);
+}
+
+export function crearMaterialLetreroCruce() {
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    side: THREE.DoubleSide,
+  });
+  material.userData.orden = 9;
+  if (typeof document === 'undefined') return material;
+  const lienzo = document.createElement('canvas');
+  lienzo.width = 1024;
+  lienzo.height = 256;
+  const ctx = lienzo.getContext('2d');
+  ctx.fillStyle = '#f7f7f2';
+  ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+  ctx.fillStyle = '#1f7a3a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 72px sans-serif';
+  ctx.fillText('SEDE CENTRAL', lienzo.width / 2, 78);
+  ctx.font = 'bold 42px sans-serif';
+  ctx.fillText('CAMILO TORRES RESTREPO', lienzo.width / 2, 168);
+  const mapa = new THREE.CanvasTexture(lienzo);
+  mapa.colorSpace = THREE.SRGBColorSpace;
+  mapa.anisotropy = 4;
+  material.map = mapa;
+  material.needsUpdate = true;
+  return material;
 }

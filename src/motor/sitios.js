@@ -12,6 +12,7 @@ import {
   CRUCE_CALLE15,
   construirCruceCalle15,
   crearMaterialCruce,
+  crearMaterialLetreroCruce,
   crearMaterialMallaCruce,
   edificioEnCruce,
   ocupaCruce,
@@ -39,6 +40,7 @@ export const SITIOS = [
     construir: construirCruceCalle15,
     crearMaterial: crearMaterialCruce,
     crearMaterialMalla: crearMaterialMallaCruce,
+    crearMaterialLetrero: crearMaterialLetreroCruce,
     edificioRetirado: edificioEnCruce,
     ocupa: ocupaCruce,
     ocupaInterior: ocupaInteriorCruce,
@@ -74,10 +76,12 @@ export class SistemaSitios {
     this.malla = null;
     this.mallaLadrillo = null;
     this.mallaCerca = null;
+    this.mallaLetrero = null;
     this.material = null;
     this.materialLadrillo = null;
     this.materialMalla = null;
     this.materialCruce = null;
+    this.materialLetrero = null;
     this.cache = new Map();
   }
 
@@ -92,10 +96,15 @@ export class SistemaSitios {
     }
     if (this.materialMalla) this.materialMalla.dispose();
     if (this.materialCruce) this.materialCruce.dispose();
+    if (this.materialLetrero) {
+      this.materialLetrero.map?.dispose();
+      this.materialLetrero.dispose();
+    }
     this.material = crearMaterialAlcaldia();
     this.materialLadrillo = crearMaterialLadrilloAlcaldia();
     this.materialMalla = null;
     this.materialCruce = null;
+    this.materialLetrero = null;
   }
 
   actualizar(mundo, x, z) {
@@ -141,6 +150,15 @@ export class SistemaSitios {
       this.grupo.add(cerca);
       this.mallaCerca = cerca;
     }
+    if (modelo.geometriaLetrero && sitio.crearMaterialLetrero) {
+      if (!this.materialLetrero) this.materialLetrero = sitio.crearMaterialLetrero();
+      const letrero = new THREE.Mesh(modelo.geometriaLetrero, this.materialLetrero);
+      letrero.name = `${sitio.id}-letrero`;
+      letrero.castShadow = false;
+      letrero.receiveShadow = Boolean(this.calidad?.sombras);
+      this.grupo.add(letrero);
+      this.mallaLetrero = letrero;
+    }
     this.activo = sitio.id;
     this.choques = modelo.choques;
     this.modelo = modelo;
@@ -159,6 +177,10 @@ export class SistemaSitios {
       this.grupo.remove(this.mallaCerca);
       this.mallaCerca = null;
     }
+    if (this.mallaLetrero) {
+      this.grupo.remove(this.mallaLetrero);
+      this.mallaLetrero = null;
+    }
     this.activo = null;
     this.choques = [];
     this.modelo = null;
@@ -170,11 +192,14 @@ export class SistemaSitios {
       modelo.geometria.dispose();
       modelo.geometriaLadrillo?.dispose();
       modelo.geometriaMalla?.dispose();
+      modelo.geometriaLetrero?.dispose();
     }
     this.cache.clear();
     this.material?.dispose();
     this.materialCruce?.dispose();
     this.materialMalla?.dispose();
+    this.materialLetrero?.map?.dispose();
+    this.materialLetrero?.dispose();
     this.materialLadrillo?.map?.dispose();
     this.materialLadrillo?.dispose();
     this.escena.remove(this.grupo);

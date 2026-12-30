@@ -9,12 +9,15 @@ import { Colisiones, RADIO_AVATAR } from '../src/motor/colisiones.js';
 import { crearProyeccion, puntoEnAnillo } from '../src/motor/proyeccion.js';
 import {
   CANCHA_CUBIERTA,
+  CANCHA_FUTBOL,
   CERCA_COLEGIO,
   CRUCE_CALLE15,
+  ENTRADA_COLEGIO,
   ESQUINAS,
   construirCruceCalle15,
   edificioEnCruce,
   nombreEtiqueta,
+  ocupaCruce,
 } from '../src/motor/cruceCalle15.js';
 import { SistemaSitios } from '../src/motor/sitios.js';
 import * as THREE from 'three';
@@ -85,19 +88,48 @@ test('la malla, la cubierta y las colisiones cierran el colegio sin cruzar la v�
   assert.ok(modelo.piezas.columna >= 8);
   assert.ok(modelo.piezas.posteMalla >= 20);
   assert.ok(modelo.geometriaMalla);
-  assert.ok(modelo.triangulos < 16000, `${modelo.triangulos}`);
+  assert.ok(modelo.triangulos < 28000, `${modelo.triangulos}`);
   assert.ok(modelo.piezas.poste >= 6);
   assert.ok(modelo.piezas.arbol >= 6);
-  for (const p of CERCA_COLEGIO) {
-    assert.equal(puntoEnAnillo(p[0], p[1], MANZANA.norte), true);
-    assert.ok(distVia(p[0], p[1]) > 5.5, 'la malla cruza la vía');
+  assert.equal(modelo.piezas.entrada, 1);
+  assert.equal(modelo.piezas.canchaFutbol, 1);
+  assert.ok(modelo.geometriaLetrero);
+  assert.equal(ocupaCruce(454.2, -635.0), true);
+  assert.ok(Math.hypot(ENTRADA_COLEGIO.x - 334, ENTRADA_COLEGIO.z + 452) < 8);
+  const viasColegio = [];
+  for (const clave of ['1_-2', '1_-3', '2_-3', '0_-3']) {
+    const celdaVia = JSON.parse(gunzipSync(readFileSync(new URL(`celdas/${clave}.json.gz`, dir))));
+    viasColegio.push(...celdaVia.v);
+  }
+  const distViaColegio = (px, pz) => {
+    let best = Infinity;
+    for (const via of viasColegio) {
+      const pts = via[2];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1];
+        const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+        const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+        best = Math.min(best, Math.hypot(px - (ax + t * dx), pz - (az + t * dz)));
+      }
+    }
+    return best;
+  };
+  for (let i = 0; i < CERCA_COLEGIO.length; i++) {
+    const a = CERCA_COLEGIO[i], b = CERCA_COLEGIO[(i + 1) % CERCA_COLEGIO.length];
+    for (const t of [0, 0.5, 1]) {
+      const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+      assert.ok(distViaColegio(x, z) > 7.4, `la malla invade la vía o el andén en ${x.toFixed(1)},${z.toFixed(1)}`);
+    }
+  }
+  for (const p of CANCHA_FUTBOL) {
+    assert.equal(puntoEnAnillo(p[0], p[1], CERCA_COLEGIO), true);
   }
   for (const p of CANCHA_CUBIERTA) {
     assert.equal(puntoEnAnillo(p[0], p[1], MANZANA.norte), true);
     assert.ok(distVia(p[0], p[1]) > 8);
   }
   const claves = new Set(modelo.choques.map((c) => c.clave));
-  for (const clave of ['institucional', 'drogueria', 'bodega', 'casa', 'malla', 'columnaCancha']) {
+  for (const clave of ['institucional', 'drogueria', 'bodega', 'casa', 'malla', 'columnaCancha', 'porton', 'muroEntrada']) {
     assert.equal(claves.has(clave), true, clave);
   }
 
