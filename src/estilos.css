@@ -354,7 +354,11 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   line-height: 1;
-  text-shadow: 0 2px 8px rgba(10, 4, 20, 0.8);
+  padding: 6px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--borde);
+  background: rgba(18, 10, 32, 0.62);
+  text-shadow: 0 2px 8px rgba(10, 4, 20, 0.85);
   min-width: 0;
 }
 
@@ -372,7 +376,7 @@ a:focus-visible {
   font-style: italic;
   font-weight: 900;
   text-transform: uppercase;
-  font-size: 1.5rem;
+  font-size: 1.4rem;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -909,7 +913,7 @@ body:not(.es-movil) .solo-movil {
   width: min(400px, 100%);
   height: 100%;
   overflow-y: auto;
-  padding: calc(22px + var(--seguro-arr)) 22px calc(22px + var(--seguro-abj)) calc(22px + var(--seguro-izq));
+  padding: calc(22px + var(--seguro-arr)) 22px calc(36px + var(--seguro-abj)) calc(22px + var(--seguro-izq));
   background: linear-gradient(180deg, #2a1648, var(--noche) 40%);
   border-right: 3px solid var(--rosa);
   box-shadow: var(--sombra);
@@ -948,6 +952,13 @@ body:not(.es-movil) .solo-movil {
   color: var(--oro);
 }
 
+.menu-subtitulo {
+  margin: 0 0 7px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--texto-suave);
+}
+
 .lista-puntos,
 .menu-fila {
   display: grid;
@@ -956,6 +967,10 @@ body:not(.es-movil) .solo-movil {
 
 .menu-fila {
   grid-template-columns: 1fr 1fr;
+}
+
+.menu-fila-sep {
+  margin-top: 10px;
 }
 
 .menu-fila .opcion {
@@ -1081,6 +1096,110 @@ kbd {
   .radar-aro {
     width: 150px;
     height: 150px;
+  }
+}
+
+/* Ventanas estrechas (incluye móviles y navegadores angostos sin puntero táctil) */
+@media (max-width: 640px) {
+  .hud-superior {
+    top: calc(10px + var(--seguro-arr));
+    left: calc(10px + var(--seguro-izq));
+    right: calc(10px + var(--seguro-der));
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hud-marca {
+    gap: 8px;
+  }
+  .hud-ciudad {
+    padding: 5px 10px;
+  }
+  .hud-nombre {
+    font-size: 1.12rem;
+  }
+  .hud-accesos {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .chip-hud {
+    height: 36px;
+    padding: 0 10px;
+    font-size: 0.76rem;
+    gap: 5px;
+  }
+  .popover {
+    top: calc(104px + var(--seguro-arr));
+    right: calc(10px + var(--seguro-der));
+  }
+  .radar {
+    left: calc(10px + var(--seguro-izq));
+    top: calc(106px + var(--seguro-arr));
+    bottom: auto;
+  }
+  .radar-aro {
+    width: 96px;
+    height: 96px;
+    padding: 3px;
+  }
+  .radar-info {
+    display: none;
+  }
+  .rueda {
+    left: calc(8px + var(--seguro-izq));
+    right: calc(8px + var(--seguro-der));
+    bottom: calc(8px + var(--seguro-abj));
+    transform: none;
+    max-width: calc(100vw - 16px);
+    gap: 2px;
+    padding: 4px;
+  }
+  .btn-veh {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 46px;
+    padding: 4px 2px;
+    font-size: 0.64rem;
+  }
+  .barra-aerea .btn-veh {
+    font-size: 0.68rem;
+  }
+  #btn-aereo-zoom-mas,
+  #btn-aereo-zoom-menos {
+    flex: 0 0 34px;
+    font-size: 1.1rem;
+  }
+  .conduccion {
+    left: calc(10px + var(--seguro-izq));
+    right: calc(10px + var(--seguro-der));
+    bottom: calc(74px + var(--seguro-abj));
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .timon {
+    width: 100px;
+    height: 100px;
+    flex: none;
+  }
+  .velocimetro {
+    width: 104px;
+    padding: 6px;
+    flex: none;
+  }
+  .vel-numero {
+    font-size: 1.3rem;
+  }
+  .pedal {
+    width: 58px;
+    height: 72px;
+    font-size: 0.6rem;
+    padding: 0;
+  }
+  .btn-mini {
+    padding: 0 4px;
+    font-size: 0.68rem;
   }
 }
 

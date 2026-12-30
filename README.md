@@ -31,8 +31,8 @@ El proyecto es completamente independiente y estático: no utiliza Google Maps, 
   - **Avioneta**: vuelo entre `16` y `220 m` sobre el terreno (`36 m/s`), con hélice giratoria, sonido de motor aéreo e inclinación al virar.
 - **Visor aéreo** con `OrbitControls`, arrastre natural del mapa, órbita, zoom, recentrado al norte geográfico (`-Z`), inspección de edificios y descenso suave a la calle con doble clic o doble toque.
 - **Inspección de edificios** con resaltado sobre el techo y ficha con nombre (si OpenStreetMap lo trae), uso, altura (indicando si es estimada), pisos estimados, área aproximada en m², municipio, coordenadas, fuente y botón **Explorar aquí**.
-- **HUD estilo videojuego de mundo abierto** con radar circular giratorio (vías, zonas verdes, agua, lugares, tráfico y auto estacionado), selectores rápidos de **hora del día** y **calidad gráfica** (`Automática`, `Bajo`, `Medio`, `Alto`) en escritorio y celular, y un **menú de pausa** con lugares, sonido, cambio de municipio, controles y telemetría. En escritorio se muestran velocidad, rumbo, coordenadas, altura y celda sobre el radar; en celular ese recuadro se omite para liberar pantalla.
-- **Rendimiento adaptable**: la calidad automática elige un perfil según la GPU, ajusta la resolución dinámica y baja de perfil si el rendimiento sigue siendo bajo. La geometría estática se fusiona por bloques con un nivel de detalle lejano, el mobiliario y los árboles se dibujan por lotes instanciados y las alturas del suelo se consultan con un índice espacial.
+- **HUD estilo videojuego de mundo abierto** con radar circular giratorio (vías, zonas verdes, agua, lugares, tráfico y auto estacionado), selectores rápidos de **hora del día** y **calidad gráfica** (**`Media`** y **`Alta`**, por defecto **`Alta`**) en escritorio y celular, y un **menú de pausa** con lugares destacados (incluidos *Cruce Calle 15 · Colegio Camilo Torres*, *Parque de Skate* e *Intercambiador Vial* en Aguazul), calidad gráfica, sonido, cambio de municipio, controles y telemetría. En escritorio se muestran velocidad, rumbo, coordenadas, altura y celda sobre el radar; en celular ese recuadro se omite para liberar pantalla.
+- **Colisiones físicas sólidas y rendimiento adaptable**: las interacciones vehículo-vehículo (tráfico, estacionados y jugador) usan cajas orientadas 2D (OBB SAT) para impedir que los vehículos se atraviesen o se embeban, y el sistema de estacionados evita postes y farolas. La geometría estática se fusiona por bloques con nivel de detalle lejano, el mobiliario y la flota de 15 arquetipos se dibujan por lotes instanciados, y el monitor de rendimiento ajusta la resolución dinámica (DRS) cuando hace falta.
 
 ## Cobertura actual pregenerada (`public/datos/`)
 
@@ -94,7 +94,7 @@ Consulta [source/LEEME.md](source/LEEME.md) para ver el detalle completo del pip
 - `1` Tauramena, `2` Aguazul, `3` Yopal · `M` alterna Explorador / Visor aéreo · `Escape` cierra paneles o abre el menú.
 
 ### Celular
-- Calidad inicial automática en **Bajo** (puntero grueso o ancho menor a `820 px`).
+- Selector de calidad gráfica **`Media`** y **`Alta`** (por defecto **`Alta`**, con perfil móvil optimizado para mantener fluidez).
 - Joystick virtual y arrastre sobre el lienzo para mirar a pie, en bicicleta o avioneta.
 - En modo auto: tablero táctil con timón arrastrable, velocímetro, pedales **`FRENO`** y **`ACELERAR`**, **`Bocina`** y **`Salir`**, además del botón contextual para tomar cualquier vehículo cercano.
 - Selector de desplazamiento (`A pie`, `Bicicleta`, `Auto`, `Avioneta`), botón **Correr**, selectores de hora y calidad en la parte superior, menú con lugares y sonido, y botones `Subir` / `Bajar` visibles únicamente en avioneta.

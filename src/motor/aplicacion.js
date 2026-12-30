@@ -3,9 +3,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import gsap from 'gsap';
 import {
   calidadInicial,
+  calidadPreferida,
   esDispositivoMovil,
   escalaTexturas,
   guardarCalidad,
+  normalizarCalidadSelector,
   obtenerCalidad,
   resolverCalidad,
   obtenerNiebla,
@@ -95,9 +97,8 @@ export class AplicacionCasanare {
     this.manifest = null;
     this.ciudadActual = null;
     this.esMovil = esDispositivoMovil();
-    this.calidad = resolverCalidad(calidadInicial(), this.esMovil);
+    this.calidad = resolverCalidad(calidadPreferida(), this.esMovil);
     this.calidadAuto = false;
-    guardarCalidad('alto');
     this.ambiente = AMBIENTES.dia;
 
     this.modo = 'portada'; // 'portada' | 'explorador' | 'aereo'
@@ -179,7 +180,7 @@ export class AplicacionCasanare {
     }
 
     this._actualizarClaseDispositivo();
-    this.calidad = resolverCalidad('alto', this.esMovil);
+    this.calidad = resolverCalidad(calidadPreferida(), this.esMovil);
     this.calidadAuto = false;
     glPrueba.getExtension('WEBGL_lose_context')?.loseContext();
     // Mostrar la portada antes de preparar la escena 3D
@@ -349,6 +350,7 @@ export class AplicacionCasanare {
       this.calidad,
       this.entornoRT?.texture || null
     );
+    this.trafico.estacionados = this.estacionados;
     this.trafico.alDibujarFlota = (flota, x, z) => this.estacionados.dibujarEn(flota, x, z);
     this.fauna = new SistemaFauna(
       this.escena,
@@ -809,23 +811,33 @@ export class AplicacionCasanare {
   }
 
   _actualizarBotonesCalidad() {
-    if (!this.dom.lblCalidad) return;
-    this.dom.lblCalidad.textContent = this.calidad.nombre;
+    const idActivo = this.calidad.id === 'medio' ? 'medio' : 'alto';
+    if (this.dom.lblCalidad) {
+      this.dom.lblCalidad.textContent = idActivo === 'medio' ? 'Media' : 'Alta';
+    }
+    for (const btn of this.dom.botonesCalidad || []) {
+      const activo = btn.dataset.calidad === idActivo;
+      btn.classList.toggle('activo', activo);
+      btn.setAttribute('aria-pressed', String(activo));
+    }
   }
 
-  elegirCalidad() {
+  elegirCalidad(id) {
+    const objetivo = normalizarCalidadSelector(id);
     this.calidadAuto = false;
-    guardarCalidad('alto');
-    this.cambiarCalidad('alto');
+    guardarCalidad(objetivo);
+    this.cambiarCalidad(objetivo);
     this._actualizarBotonesCalidad();
+    this._mostrarToast(`Calidad gráfica: ${objetivo === 'medio' ? 'Media' : 'Alta'}`);
   }
 
   _bajarCalidadAutomatica() {
-    // La calidad no baja de Alto. Si hace falta, el monitor ya reduce la resolución.
+    // La calidad elegida por el usuario (Media o Alta) no baja sola; el monitor ajusta DRS si hace falta.
   }
 
   cambiarCalidad(id, { automatico = false } = {}) {
-    const nueva = resolverCalidad('alto', this.esMovil);
+    const objetivo = normalizarCalidadSelector(id);
+    const nueva = resolverCalidad(objetivo, this.esMovil);
     if (!automatico) this.calidadAuto = false;
     if (nueva.id === this.calidad.id) {
       this._actualizarBotonesCalidad();
@@ -834,12 +846,16 @@ export class AplicacionCasanare {
     const cambioSombras = nueva.sombras !== this.calidad.sombras;
     this.calidad = nueva;
     if (this.post) this.post._construir(this.calidad, this.ambiente);
-    if (this.esMovil && this.texturas) {
-      const escala = escalaTexturas(this.calidad, true);
-      ajustarBancoTexturas(this.texturas, this.calidad.anisotropia || 2, escala, this._escalaTexturas, this.renderizador.capabilities.getMaxAnisotropy());
-      this._escalaTexturas = escala;
+    if (this.texturas) {
+      if (this.esMovil) {
+        const escala = escalaTexturas(this.calidad, true);
+        ajustarBancoTexturas(this.texturas, this.calidad.anisotropia || 2, escala, this._escalaTexturas, this.renderizador.capabilities.getMaxAnisotropy());
+        this._escalaTexturas = escala;
+      } else if (this.renderizador) {
+        ajustarBancoTexturas(this.texturas, this.calidad.anisotropia || 4, 1, this._escalaTexturas, this.renderizador.capabilities.getMaxAnisotropy());
+      }
       this._aspectoTexturas = aplicarTexturasReales(this.texturas, {
-        movil: true,
+        movil: this.esMovil,
         alto: this.calidad.id === 'alto',
       });
     }
@@ -884,9 +900,12 @@ export class AplicacionCasanare {
     this.dom.menuJuego.addEventListener('click', (e) => {
       if (e.target === this.dom.menuJuego) this.cerrarMenu();
     });
+    if (this.dom.btnCalidadRapido) {
+      this.dom.btnCalidadRapido.addEventListener('click', () => this._alternarPopover('calidad'));
+    }
     this.dom.btnAmbienteRapido.addEventListener('click', () => this._alternarPopover('ambiente'));
     document.addEventListener('pointerdown', (e) => {
-      if (!e.target.closest?.('.popover, #btn-ambiente-rapido')) this._cerrarPopovers();
+      if (!e.target.closest?.('.popover, #btn-ambiente-rapido, #btn-calidad-rapido')) this._cerrarPopovers();
     }, true);
     this.dom.btnCorrer.addEventListener('click', () => {
       this.entrada.correrTactil = !this.entrada.correrTactil;
@@ -911,6 +930,13 @@ export class AplicacionCasanare {
       this.dom.btnAccionVehiculo.addEventListener('click', (e) => {
         e.stopPropagation();
         this._manejarAccionVehiculo();
+      });
+    }
+
+    for (const btn of this.dom.botonesCalidad || []) {
+      btn.addEventListener('click', () => {
+        this._cerrarPopovers();
+        this.elegirCalidad(btn.dataset.calidad);
       });
     }
 
@@ -965,21 +991,31 @@ export class AplicacionCasanare {
   }
 
   _alternarPopover(cual) {
-    if (cual !== 'ambiente') return;
-    const pop = this.dom.popAmbiente;
-    const btn = this.dom.btnAmbienteRapido;
-    const abrir = pop.hidden;
+    const mapa = {
+      ambiente: { pop: this.dom.popAmbiente, btn: this.dom.btnAmbienteRapido },
+      calidad: { pop: this.dom.popCalidad, btn: this.dom.btnCalidadRapido },
+    };
+    const item = mapa[cual];
+    if (!item?.pop || !item?.btn) return;
+    const abrir = item.pop.hidden;
     this._cerrarPopovers();
     if (abrir) {
-      pop.hidden = false;
-      btn.setAttribute('aria-expanded', 'true');
+      item.pop.hidden = false;
+      item.btn.setAttribute('aria-expanded', 'true');
     }
   }
 
   _cerrarPopovers() {
-    const habia = !this.dom.popAmbiente.hidden;
-    this.dom.popAmbiente.hidden = true;
-    this.dom.btnAmbienteRapido.setAttribute('aria-expanded', 'false');
+    let habia = false;
+    for (const [pop, btn] of [
+      [this.dom.popAmbiente, this.dom.btnAmbienteRapido],
+      [this.dom.popCalidad, this.dom.btnCalidadRapido],
+    ]) {
+      if (!pop) continue;
+      if (!pop.hidden) habia = true;
+      pop.hidden = true;
+      btn?.setAttribute('aria-expanded', 'false');
+    }
     return habia;
   }
 
@@ -2569,6 +2605,9 @@ export class AplicacionCasanare {
       const fx = frente.x;
       const fz = frente.z;
       const radio = esAuto ? (this.estiloAutoActual?.perfil === 'moto' || this.estiloAutoActual?.flota === 'moto' ? 0.72 : 1.35) : 0.85;
+      const cajaVeh = esAuto
+        ? (CAJA_FLOTA[formaVehiculoJugador(this.estiloAutoActual)] || CAJA_FLOTA.sedan)
+        : CAJA_FLOTA.bici;
       const paso = avanzarVehiculo(
         this.jugador.x,
         this.jugador.z,
@@ -2578,16 +2617,32 @@ export class AplicacionCasanare {
       );
       let nuevo = this.mundo.resolverColision2D(paso.x, paso.z, radio);
       if (this.trafico) {
-        const ev = this.trafico.resolverColisionJugador(nuevo.x, nuevo.z, radio, this.jugador.y);
-        if (Math.hypot(ev.x - nuevo.x, ev.z - nuevo.z) > 0.02) {
-          this.jugador.velocidadActual *= 0.65;
+        const ev = this.trafico.resolverColisionJugador(
+          nuevo.x,
+          nuevo.z,
+          radio,
+          this.jugador.y,
+          this.jugador.yaw,
+          cajaVeh
+        );
+        if (ev.choco || Math.hypot(ev.x - nuevo.x, ev.z - nuevo.z) > 0.02) {
+          // Amortiguación proporcional al ángulo de impacto: choque frontal frena fuerte, roce desliza suave
+          const impFrontal = Math.abs(fx * (ev.nx || 0) + fz * (ev.nz || 0));
+          const factorVel = impFrontal > 0.65 ? 0.22 : 0.58;
+          this.jugador.velocidadActual *= factorVel;
           nuevo = this.mundo.resolverColision2D(ev.x, ev.z, radio);
         }
       }
       if (this.estacionados) {
-        const ep = this.estacionados.resolverColisionJugador(nuevo.x, nuevo.z, radio);
-        if (Math.hypot(ep.x - nuevo.x, ep.z - nuevo.z) > 0.02) {
-          this.jugador.velocidadActual *= 0.55;
+        const ep = this.estacionados.resolverColisionJugador(
+          nuevo.x,
+          nuevo.z,
+          radio,
+          this.jugador.yaw,
+          cajaVeh
+        );
+        if (ep.choco || Math.hypot(ep.x - nuevo.x, ep.z - nuevo.z) > 0.02) {
+          this.jugador.velocidadActual *= 0.28;
           nuevo = this.mundo.resolverColision2D(ep.x, ep.z, radio);
         }
       }
@@ -2990,8 +3045,22 @@ export class AplicacionCasanare {
 
     if (this.manifest && this.modo !== 'portada') {
       const foco = this._obtenerFoco();
+      const cajaJugador =
+        this.vehiculo === 'auto'
+          ? (CAJA_FLOTA[formaVehiculoJugador(this.estiloAutoActual)] || CAJA_FLOTA.sedan)
+          : this.vehiculo === 'bicicleta'
+            ? CAJA_FLOTA.bici
+            : null;
       const jugadorSuelo =
-        this.modo === 'explorador' && this.vehiculo !== 'avioneta' ? this.jugador : null;
+        this.modo === 'explorador' && this.vehiculo !== 'avioneta'
+          ? {
+              x: this.jugador.x,
+              y: this.jugador.y,
+              z: this.jugador.z,
+              yaw: this.jugador.yaw,
+              caja: cajaJugador,
+            }
+          : null;
       const altCam =
         this.modo === 'aereo' && this.controls
           ? Math.max(0, this.camara.position.y - this.controls.target.y)

@@ -72,14 +72,8 @@ export class SistemaSitios {
     escena.add(this.grupo);
     this.ciudad = null;
     this.calidad = null;
-    this.activo = null;
+    this.activos = new Map();
     this.choques = [];
-    this.malla = null;
-    this.mallaLadrillo = null;
-    this.mallaCerca = null;
-    this.cercaInst = null;
-    this.geometriaCercaFusion = null;
-    this.mallaLetrero = null;
     this.materialCercaInst = null;
     this.material = null;
     this.materialLadrillo = null;
@@ -87,6 +81,41 @@ export class SistemaSitios {
     this.materialCruce = null;
     this.materialLetrero = null;
     this.cache = new Map();
+  }
+
+  get activo() {
+    const it = this.activos.keys().next();
+    return it.done ? null : it.value;
+  }
+
+  get modelo() {
+    const it = this.activos.values().next();
+    return it.done ? null : it.value.modelo;
+  }
+
+  get malla() {
+    const it = this.activos.values().next();
+    return it.done ? null : it.value.malla;
+  }
+
+  get mallaLadrillo() {
+    const it = this.activos.values().next();
+    return it.done ? null : it.value.mallaLadrillo;
+  }
+
+  get mallaCerca() {
+    const it = this.activos.values().next();
+    return it.done ? null : it.value.mallaCerca;
+  }
+
+  get cercaInst() {
+    const it = this.activos.values().next();
+    return it.done ? null : it.value.cercaInst;
+  }
+
+  get mallaLetrero() {
+    const it = this.activos.values().next();
+    return it.done ? null : it.value.mallaLetrero;
   }
 
   configurar(ciudadId, calidad) {
@@ -113,20 +142,29 @@ export class SistemaSitios {
     this.materialLetrero = null;
   }
 
-  actualizar(mundo, x, z) {
-    if (!this.ciudad || !mundo) return;
-    const sitio = sitiosDeCiudad(this.ciudad).find((s) => Math.hypot(s.x - x, s.z - z) < s.radioCarga);
-    if (!sitio) {
-      this.descargar();
-      return;
+  _reconstruirChoques() {
+    const lista = [];
+    for (const reg of this.activos.values()) {
+      if (reg.modelo?.choques?.length) {
+        for (const c of reg.modelo.choques) lista.push(c);
+      }
     }
-    if (this.activo === sitio.id) return;
-    this.descargar();
+    this.choques = lista;
+  }
+
+  _montarSitio(sitio, mundo) {
     let modelo = this.cache.get(sitio.id);
     if (!modelo) {
       modelo = sitio.construir((px, pz) => mundo.alturaTerreno(px, pz));
       this.cache.set(sitio.id, modelo);
     }
+    const objetos = [];
+    const descartables = [];
+    let mallaLadrillo = null;
+    let mallaCerca = null;
+    let cercaInst = null;
+    let mallaLetrero = null;
+
     const material = sitio.crearMaterial === crearMaterialCruce
       ? (this.materialCruce || (this.materialCruce = crearMaterialCruce()))
       : this.material;
@@ -135,14 +173,16 @@ export class SistemaSitios {
     malla.castShadow = Boolean(this.calidad?.sombras) && !this.calidad?.esMovil;
     malla.receiveShadow = Boolean(this.calidad?.sombras);
     this.grupo.add(malla);
-    this.malla = malla;
+    objetos.push(malla);
+
     if (modelo.geometriaLadrillo) {
       const ladrillo = new THREE.Mesh(modelo.geometriaLadrillo, this.materialLadrillo);
       ladrillo.name = `${sitio.id}-ladrillo`;
       ladrillo.castShadow = malla.castShadow;
       ladrillo.receiveShadow = malla.receiveShadow;
       this.grupo.add(ladrillo);
-      this.mallaLadrillo = ladrillo;
+      objetos.push(ladrillo);
+      mallaLadrillo = ladrillo;
     }
     if (modelo.geometriaMalla) {
       if (!this.materialMalla) {
@@ -154,14 +194,16 @@ export class SistemaSitios {
       cerca.castShadow = false;
       cerca.receiveShadow = Boolean(this.calidad?.sombras);
       this.grupo.add(cerca);
-      this.mallaCerca = cerca;
+      objetos.push(cerca);
+      mallaCerca = cerca;
     }
     if (modelo.cercaInstancias) {
       const lote = modelo.cercaInstancias;
       if (this.calidad?.esMovil) {
         // En el teléfono la cerca entra en la malla del cruce: misma silueta y una llamada menos.
-        this.geometriaCercaFusion = fusionarCercaEnMalla(modelo.geometria, lote);
-        malla.geometry = this.geometriaCercaFusion;
+        const geoFusion = fusionarCercaEnMalla(modelo.geometria, lote);
+        malla.geometry = geoFusion;
+        descartables.push(geoFusion);
       } else {
         if (!this.materialCercaInst) {
           this.materialCercaInst = new THREE.MeshStandardMaterial({
@@ -178,7 +220,9 @@ export class SistemaSitios {
         inst.receiveShadow = Boolean(this.calidad?.sombras);
         inst.computeBoundingSphere();
         this.grupo.add(inst);
-        this.cercaInst = inst;
+        objetos.push(inst);
+        descartables.push(inst);
+        cercaInst = inst;
       }
     }
     if (modelo.geometriaLetrero && sitio.crearMaterialLetrero) {
@@ -188,42 +232,60 @@ export class SistemaSitios {
       letrero.castShadow = false;
       letrero.receiveShadow = Boolean(this.calidad?.sombras);
       this.grupo.add(letrero);
-      this.mallaLetrero = letrero;
+      objetos.push(letrero);
+      mallaLetrero = letrero;
     }
-    this.activo = sitio.id;
-    this.choques = modelo.choques;
-    this.modelo = modelo;
+    this.activos.set(sitio.id, {
+      sitio,
+      modelo,
+      malla,
+      mallaLadrillo,
+      mallaCerca,
+      cercaInst,
+      mallaLetrero,
+      objetos,
+      descartables,
+    });
   }
 
-  descargar() {
-    if (this.malla) {
-      this.grupo.remove(this.malla);
-      this.malla = null;
+  _desmontarSitio(sitioId) {
+    const reg = this.activos.get(sitioId);
+    if (!reg) return false;
+    for (const obj of reg.objetos) this.grupo.remove(obj);
+    for (const d of reg.descartables) d.dispose?.();
+    this.activos.delete(sitioId);
+    return true;
+  }
+
+  actualizar(mundo, x, z) {
+    if (!this.ciudad || !mundo) return;
+    const candidatos = sitiosDeCiudad(this.ciudad);
+    let cambio = false;
+
+    for (const sitio of candidatos) {
+      const dist = Math.hypot(sitio.x - x, sitio.z - z);
+      const activo = this.activos.has(sitio.id);
+      if (!activo && dist < sitio.radioCarga) {
+        this._montarSitio(sitio, mundo);
+        cambio = true;
+      } else if (activo && dist > sitio.radioCarga + 25) {
+        this._desmontarSitio(sitio.id);
+        cambio = true;
+      }
     }
-    if (this.mallaLadrillo) {
-      this.grupo.remove(this.mallaLadrillo);
-      this.mallaLadrillo = null;
+
+    if (cambio) this._reconstruirChoques();
+  }
+
+  descargar(sitioId = null) {
+    if (sitioId) {
+      if (this._desmontarSitio(sitioId)) this._reconstruirChoques();
+      return;
     }
-    if (this.mallaCerca) {
-      this.grupo.remove(this.mallaCerca);
-      this.mallaCerca = null;
+    for (const id of [...this.activos.keys()]) {
+      this._desmontarSitio(id);
     }
-    if (this.cercaInst) {
-      this.grupo.remove(this.cercaInst);
-      this.cercaInst.dispose();
-      this.cercaInst = null;
-    }
-    if (this.geometriaCercaFusion) {
-      this.geometriaCercaFusion.dispose();
-      this.geometriaCercaFusion = null;
-    }
-    if (this.mallaLetrero) {
-      this.grupo.remove(this.mallaLetrero);
-      this.mallaLetrero = null;
-    }
-    this.activo = null;
     this.choques = [];
-    this.modelo = null;
   }
 
   disponer() {

@@ -1,5 +1,6 @@
 import { enZonaIntercambiador, INTERCAMBIADOR } from './intercambiador.js';
 import * as THREE from 'three';
+import { CAJA_FLOTA, resolverOBB2D } from './colisiones.js';
 import { ANCHO_VIA_3D } from './mallas.js';
 import { construirSegmentosViales } from './redVial.js';
 
@@ -86,24 +87,44 @@ export class SistemaEstacionados {
     this._version = -1;
   }
 
-  resolverColisionJugador(x, z, radioJugador = 0.85) {
+  resolverColisionJugador(x, z, radioJugador = 0.85, yawJugador = null, cajaJugador = null) {
     let rx = x;
     let rz = z;
-    for (const lista of [this.autos, this.motos]) {
-      for (const a of lista) {
-        const rMin = radioJugador + (a.clave === 'moto' ? 0.72 : 1.55);
-        const dx = rx - a.x;
-        const dz = rz - a.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < rMin * rMin) {
-          const d = Math.sqrt(d2) || 0.01;
-          const empuje = rMin - d + 0.03;
-          rx += (dx / d) * empuje;
-          rz += (dz / d) * empuje;
+    let choco = false;
+    const usarOBB = Array.isArray(cajaJugador) && yawJugador !== null;
+    for (let paso = 0; paso < 2; paso++) {
+      let toco = false;
+      for (const lista of [this.autos, this.motos]) {
+        for (const a of lista) {
+          if (usarOBB) {
+            const cA = CAJA_FLOTA[a.clave] || CAJA_FLOTA.sedan;
+            const hit = resolverOBB2D(rx, rz, cajaJugador[0], cajaJugador[1], yawJugador, a.x, a.z, cA[0], cA[1], a.yaw || 0);
+            if (hit) {
+              const empuje = hit.pen + 0.04;
+              rx += hit.nx * empuje;
+              rz += hit.nz * empuje;
+              toco = true;
+              choco = true;
+            }
+          } else {
+            const rMin = radioJugador + (a.clave === 'moto' ? 0.78 : 1.72);
+            const dx = rx - a.x;
+            const dz = rz - a.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < rMin * rMin) {
+              const d = Math.sqrt(d2) || 0.01;
+              const empuje = rMin - d + 0.03;
+              rx += (dx / d) * empuje;
+              rz += (dz / d) * empuje;
+              toco = true;
+              choco = true;
+            }
+          }
         }
       }
+      if (!toco) break;
     }
-    return { x: rx, z: rz };
+    return { x: rx, z: rz, choco };
   }
 
   buscarCercano(x, z, radioMax = 8.5) {
@@ -180,7 +201,38 @@ export class SistemaEstacionados {
     const focoZ = this._focoZ || 0;
     candidatos.sort((a, b) => ((a.x - focoX) ** 2 + (a.z - focoZ) ** 2) - ((b.x - focoX) ** 2 + (b.z - focoZ) ** 2));
     const tope = Math.min(this.capacidad, Math.max(6, this.calidad.maxEstacionados ?? 8));
-    this.motos = this._estabilizar(this.motos, candidatos, tope, focoX, focoZ);
+    this.motos = this._estabilizar(this.motos, candidatos, tope, focoX, focoZ, 1.5);
+  }
+
+  /** Verifica que el puesto de parqueo no quede encima de postes, faroles, árboles o mobiliario. */
+  _chocaConObstaculoFijo(x, z, yaw, clave, celdas) {
+    const caja = CAJA_FLOTA[clave] || CAJA_FLOTA.sedan;
+    const r = Math.max(caja[0] + 0.55, 1.55);
+    if (this.mundo.puntoDentroDeEdificio(x, z, r)) return true;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const col = this.mundo.colisiones;
+    if (col) {
+      // Revisar centro, frente y parte trasera de la caja del vehículo contra postes, árboles y mobiliario.
+      const paso = Math.max(0.8, caja[1] * 0.65);
+      for (const s of [-paso, 0, paso]) {
+        const px = x + fx * s;
+        const pz = z + fz * s;
+        if (col.ocupa(px, pz, caja[0] + 0.35, undefined, false)) return true;
+      }
+    }
+    // Comprobación directa contra faroles y semáforos aunque la rejilla de colisiones no esté poblada.
+    const rPoste2 = (caja[1] + 0.75) ** 2;
+    for (const celda of celdas) {
+      for (const f of celda.faroles || []) {
+        const dx = x - f.x, dz = z - f.z;
+        if (dx * dx + dz * dz < rPoste2) return true;
+      }
+      for (const sm of celda.semaforos || []) {
+        const dx = x - sm.x, dz = z - sm.z;
+        if (dx * dx + dz * dz < rPoste2) return true;
+      }
+    }
+    return false;
   }
 
   _repartir(focoX, focoZ) {
@@ -206,28 +258,31 @@ export class SistemaEstacionados {
       for (let d = 8; d < s.largo - 8; d += 22) {
         const x = s.ax + ux * d - uz * off * lado;
         const z = s.az + uz * d + ux * off * lado;
-        if (this.mundo.puntoDentroDeEdificio(x, z, 1.2)) continue;
         if (this.mundo.manifest?.id === INTERCAMBIADOR.ciudad && enZonaIntercambiador(x, z)) continue;
+        const yaw = Math.atan2(-ux * lado, -uz * lado);
+        const clave = CLAVES[Math.floor(hash(x, z, 1) * CLAVES.length)];
+        if (this._chocaConObstaculoFijo(x, z, yaw, clave, celdas)) continue;
         candidatos.push({
           x,
           z,
-          yaw: Math.atan2(-ux * lado, -uz * lado),
-          clave: CLAVES[Math.floor(hash(x, z, 1) * CLAVES.length)],
+          yaw,
+          clave,
           color: COLORES[Math.floor(hash(x, z, 2) * COLORES.length)],
         });
       }
     }
     candidatos.sort((a, b) => ((a.x - focoX) ** 2 + (a.z - focoZ) ** 2) - ((b.x - focoX) ** 2 + (b.z - focoZ) ** 2));
-    this.autos = this._estabilizar(this.autos, candidatos, tope, focoX, focoZ);
+    this.autos = this._estabilizar(this.autos, candidatos, tope, focoX, focoZ, 6.2);
   }
 
   /** Conserva los vehículos ya visibles para que una celda nueva no los mueva. */
-  _estabilizar(previos, candidatos, tope, focoX, focoZ) {
+  _estabilizar(previos, candidatos, tope, focoX, focoZ, sepMin = 6.2) {
+    const sep2 = sepMin * sepMin;
     const salida = previos.filter((o) => (o.x - focoX) ** 2 + (o.z - focoZ) ** 2 < 220 * 220).slice(0, tope);
     for (const c of candidatos) {
       if (salida.length >= tope) break;
       if (this.tomados.has(claveToma(c.x, c.z))) continue;
-      if (salida.some((o) => (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < 0.8)) continue;
+      if (salida.some((o) => (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < sep2)) continue;
       salida.push(matrizDe(c, this.mundo.alturaSuperficie(c.x, c.z, true)));
     }
     return salida;

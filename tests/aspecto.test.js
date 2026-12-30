@@ -41,12 +41,15 @@ test('las copas cercanas y lejanas usan hojas con UV, y la lejana es más livian
   flora.copaArbol.dispose();
 });
 
-test('el arranque queda fijo en Alto aunque hubiera otra preferencia', async () => {
+test('el selector de calidad ofrece únicamente Media y Alta con Alta por defecto', async () => {
   const { calidadInicial } = await import('../src/motor/calidad.js');
   assert.equal(calidadInicial(), 'alto');
   const html = readFileSync(new URL('index.html', raiz), 'utf8');
-  assert.equal(html.includes('data-calidad'), false);
-  assert.equal(html.includes('pop-calidad'), false);
+  assert.equal(html.includes('data-calidad="medio"'), true);
+  assert.equal(html.includes('data-calidad="alto"'), true);
+  assert.equal(html.includes('data-calidad="bajo"'), false);
+  assert.equal(html.includes('data-calidad="auto"'), false);
+  assert.equal(html.includes('id="pop-calidad"'), true);
 });
 
 test('el día tiene cielo azul con contraste y la noche sigue oscura', () => {

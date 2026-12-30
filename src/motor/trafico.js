@@ -3,6 +3,7 @@ import { ANCHO_VIA_3D } from './mallas.js';
 import { frenteVehiculo } from './conduccion.js';
 import { FLOTA_POR_TIPO, FLOTA_PRINCIPAL, FlotaInstanciada } from './flota.js';
 import { construirSegmentosViales } from './redVial.js';
+import { cajaDeTipoTrafico, resolverOBB2D } from './colisiones.js';
 
 // Paletas automotrices tropicales y urbanas inspiradas en GTA VI / Casanare
 const COLORES_SEDAN = [
@@ -774,6 +775,8 @@ export class SistemaTrafico {
     this._cooldownRed = 0;
     this._semilla = 1337;
     this._cuadroTrafico = 0;
+    this.estacionados = null;
+    this._ultimoTiempoBocina = 0;
   }
 
   _cargarFlotaGLB() {
@@ -973,7 +976,7 @@ export class SistemaTrafico {
       let ocupado = false;
       for (let j = 0; j < this.vehiculos.length; j++) {
         const o = this.vehiculos[j];
-        if ((o.x - x) ** 2 + (o.z - z) ** 2 < 9.0 * 9.0) {
+        if ((o.x - x) ** 2 + (o.z - z) ** 2 < 13.5 * 13.5) {
           ocupado = true;
           break;
         }
@@ -1038,6 +1041,23 @@ export class SistemaTrafico {
 
       const color = paleta[Math.floor(this._rand() * paleta.length)];
       const yaw = Math.atan2(-carril.ux, -carril.uz);
+
+      // Comprobar que no aparezca encima de un vehículo estacionado
+      if (this.estacionados?.autos?.length) {
+        const [hxN, hzN] = cajaDeTipoTrafico(tipo);
+        let chocaEst = false;
+        for (let k = 0; k < this.estacionados.autos.length; k++) {
+          const e = this.estacionados.autos[k];
+          if ((e.x - x) ** 2 + (e.z - z) ** 2 > 144) continue;
+          const [hxE, hzE] = e.caja || [0.95, 2.25];
+          if (resolverOBB2D(x, z, hxN + 0.25, hzN + 0.35, yaw, e.x, e.z, hxE, hzE, e.yaw)) {
+            chocaEst = true;
+            break;
+          }
+        }
+        if (chocaEst) continue;
+      }
+
       const y = this.cotaCarril(carril, x, z);
       const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo >= 5 && tipo <= 11 ? 0.76 : tipo === 4 ? 0.86 : 1.0;
 
@@ -1054,6 +1074,7 @@ export class SistemaTrafico {
         vel: carril.velMax * boostTipo * (0.76 + this._rand() * 0.22),
         factorVel: boostTipo * (0.86 + this._rand() * 0.24),
         radio,
+        _pausaChoque: 0,
       };
     }
     return null;
@@ -1133,25 +1154,53 @@ export class SistemaTrafico {
     return info;
   }
 
-  resolverColisionJugador(x, z, radioJugador = 0.85, y = null) {
+  _sonarBocinaSuave() {
+    if (typeof this.onBocinaTrafico !== 'function') return;
+    const ahora = performance.now();
+    if (ahora - this._ultimoTiempoBocina < 1600) return;
+    this._ultimoTiempoBocina = ahora;
+    this.onBocinaTrafico();
+  }
+
+  resolverColisionJugador(x, z, radioJugador = 0.85, y = null, yawJugador = null, cajaJugador = null) {
     let rx = x;
     let rz = z;
+    let choco = false;
+    let nx = 0;
+    let nz = 0;
+    const usarOBB = Array.isArray(cajaJugador) && yawJugador !== null && yawJugador !== undefined;
     const capas = y !== null && Boolean(this.mundo.pasoElevado?.(x, z));
-    for (let i = 0; i < this.vehiculos.length; i++) {
-      const v = this.vehiculos[i];
-      if (capas && Math.abs(v.y - y) > 3) continue;
-      const rMin = radioJugador + v.radio * 0.78;
-      const dx = rx - v.x;
-      const dz = rz - v.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < rMin * rMin) {
-        const d = Math.sqrt(d2) || 0.01;
-        const empuje = rMin - d + 0.03;
-        rx += (dx / d) * empuje;
-        rz += (dz / d) * empuje;
+
+    for (let paso = 0; paso < 2; paso++) {
+      let impactoPaso = false;
+      for (let i = 0; i < this.vehiculos.length; i++) {
+        const v = this.vehiculos[i];
+        if (capas && Math.abs(v.y - y) > 3) continue;
+        const dx = rx - v.x;
+        const dz = rz - v.z;
+        if (dx * dx + dz * dz > 196) continue;
+        const [hxV, hzV] = cajaDeTipoTrafico(v.tipo);
+        const col = usarOBB
+          ? resolverOBB2D(rx, rz, cajaJugador[0], cajaJugador[1], yawJugador, v.x, v.z, hxV, hzV, v.yaw)
+          : resolverOBB2D(rx, rz, radioJugador, radioJugador, v.yaw, v.x, v.z, hxV, hzV, v.yaw);
+        if (col) {
+          const empuje = col.pen + 0.03;
+          rx += col.nx * empuje;
+          rz += col.nz * empuje;
+          nx = col.nx;
+          nz = col.nz;
+          choco = true;
+          impactoPaso = true;
+          // El vehículo golpeado frena de inmediato y suena bocina en lugar de atravesar al jugador
+          if (v.vel > 1.8) this._sonarBocinaSuave();
+          v.vel = Math.min(v.vel, 0.2);
+          v.frenando = true;
+          v._pausaChoque = Math.max(v._pausaChoque || 0, 0.95);
+        }
       }
+      if (!impactoPaso) break;
     }
-    return { x: rx, z: rz };
+    return { x: rx, z: rz, choco, nx, nz };
   }
 
   actualizar(dt, focoX, focoZ, jugador = null) {
@@ -1216,6 +1265,7 @@ export class SistemaTrafico {
     }
 
     const maxDespawn2 = 305 * 305;
+    const estacionados = this.estacionados?.autos || null;
 
     for (let i = this.vehiculos.length - 1; i >= 0; i--) {
       const v = this.vehiculos[i];
@@ -1225,10 +1275,16 @@ export class SistemaTrafico {
         continue;
       }
 
+      const [hxV, hzV] = cajaDeTipoTrafico(v.tipo);
       const frente = frenteVehiculo(v.yaw);
       const fx = frente.x;
       const fz = frente.z;
       let velDeseada = v.carril.velMax * v.factorVel;
+
+      if (v._pausaChoque > 0) {
+        v._pausaChoque = Math.max(0, v._pausaChoque - dt);
+        velDeseada = 0;
+      }
 
       const restante = v.carril.largo - v.s;
       if (restante < 6.5 && v.carril.largo > 12) {
@@ -1244,23 +1300,71 @@ export class SistemaTrafico {
         velDeseada = 0;
       }
 
-      for (let j = 0; j < this.vehiculos.length; j++) {
-        if (i === j) continue;
-        const o = this.vehiculos[j];
-        const dx = o.x - v.x;
-        const dz = o.z - v.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 > 14 * 14) continue;
-        if (v.carril.paso && Math.abs(o.y - v.y) > 3) continue;
-        const avance = dx * fx + dz * fz;
-        if (avance <= 0.5) continue;
-        const lat = Math.abs(-dx * fz + dz * fx);
-        if (lat < 2.05) {
-          if (avance < 6.0) {
+      if (velDeseada > 0) {
+        for (let j = 0; j < this.vehiculos.length; j++) {
+          if (i === j) continue;
+          const o = this.vehiculos[j];
+          const dx = o.x - v.x;
+          const dz = o.z - v.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 > 22 * 22) continue;
+          if ((v.carril.paso || o.carril.paso) && Math.abs(o.y - v.y) > 3) continue;
+          const avance = dx * fx + dz * fz;
+          if (avance <= -0.25) continue;
+          const lat = Math.abs(-dx * fz + dz * fx);
+
+          const [hxO, hzO] = cajaDeTipoTrafico(o.tipo);
+          const fo = frenteVehiculo(o.yaw);
+          const alin = fx * fo.x + fz * fo.z;
+
+          if (alin > 0.45) {
+            // Mismo carril / dirección similar: respetar largos reales (buses, camiones, motos)
+            const latMax = hxV + hxO + 0.48;
+            const distParada = hzV + hzO + 1.9;
+            if (lat < latMax) {
+              if (avance < distParada) {
+                velDeseada = 0;
+                break;
+              }
+              if (avance < distParada + 8.5) {
+                velDeseada = Math.min(velDeseada, Math.max(0, o.vel * ((avance - distParada) / 8.5)));
+              }
+            }
+          } else if (alin > -0.65) {
+            // Cruce / intersección perpendicular: ceder el paso al vehículo que ya ocupa el cruce
+            const extAdel = Math.abs(fo.x * fx + fo.z * fz) * hzO + Math.abs(-fo.z * fx + fo.x * fz) * hxO;
+            const extLat = Math.abs(-fo.x * fz + fo.z * fx) * hzO + Math.abs(fo.z * fz + fo.x * fx) * hxO;
+            const distCruce = hzV + extAdel + 2.3;
+            if (avance < distCruce + 3.2 && lat < hxV + extLat + 0.85) {
+              const avO = -(dx * fo.x + dz * fo.z);
+              const oTienePrioridad = avO < avance - 0.35 || (Math.abs(avO - avance) <= 0.35 && j < i);
+              if (oTienePrioridad) {
+                if (avance < distCruce) {
+                  velDeseada = 0;
+                  break;
+                }
+                velDeseada = Math.min(velDeseada, velDeseada * ((avance - distCruce) / 3.2));
+              }
+            }
+          }
+        }
+      }
+
+      // Evitar atravesar vehículos estacionados si alguno invade el carril
+      if (estacionados && velDeseada > 0) {
+        for (let k = 0; k < estacionados.length; k++) {
+          const e = estacionados[k];
+          const dx = e.x - v.x;
+          const dz = e.z - v.z;
+          if (dx * dx + dz * dz > 14 * 14) continue;
+          const avance = dx * fx + dz * fz;
+          if (avance <= 0.2 || avance > hzV + 4.8) continue;
+          const lat = Math.abs(-dx * fz + dz * fx);
+          const [hxE, hzE] = e.caja || [0.95, 2.25];
+          if (lat < hxV + hxE + 0.22 && avance < hzV + hzE + 1.4) {
             velDeseada = 0;
             break;
           }
-          velDeseada = Math.min(velDeseada, o.vel * ((avance - 5.5) / 8.0));
         }
       }
 
@@ -1268,23 +1372,24 @@ export class SistemaTrafico {
         const dxJ = jugador.x - v.x;
         const dzJ = jugador.z - v.z;
         const dJ2 = dxJ * dxJ + dzJ * dzJ;
-        if (dJ2 < 15 * 15 && !(v.carril.paso && Math.abs(jugador.y - v.y) > 3)) {
+        if (dJ2 < 18 * 18 && !(v.carril.paso && Math.abs(jugador.y - v.y) > 3)) {
           const avJ = dxJ * fx + dzJ * fz;
           const latJ = Math.abs(-dxJ * fz + dzJ * fx);
-          if (avJ > 0.4 && latJ < 2.85) {
-            if (avJ < 6.4) {
-              if (v.vel > 3.2 && typeof this.onBocinaTrafico === 'function') {
-                this.onBocinaTrafico();
-              }
+          const [hxJ, hzJ] = jugador.caja || [0.85, 0.85];
+          const rDiagJ = Math.hypot(hxJ, hzJ);
+          const distParadaJ = hzV + rDiagJ + 2.1;
+          if (avJ > 0.2 && latJ < hxV + rDiagJ + 0.55) {
+            if (avJ < distParadaJ) {
+              if (v.vel > 3.2) this._sonarBocinaSuave();
               velDeseada = 0;
-            } else {
-              velDeseada = Math.min(velDeseada, velDeseada * ((avJ - 6.0) / 8.5));
+            } else if (avJ < distParadaJ + 8.5) {
+              velDeseada = Math.min(velDeseada, velDeseada * ((avJ - distParadaJ) / 8.5));
             }
           }
         }
       }
 
-      const tasa = velDeseada < v.vel ? 7.5 : 3.4;
+      const tasa = velDeseada < v.vel ? 8.5 : 3.4;
       v.frenando = velDeseada < v.vel - 0.12 || (velDeseada === 0 && v.vel < 2.4);
       v.vel = THREE.MathUtils.lerp(v.vel, velDeseada, Math.min(1, dt * tasa));
       if (v.vel < 0.04 && velDeseada === 0) v.vel = 0;
@@ -1314,7 +1419,7 @@ export class SistemaTrafico {
       const yawObj = Math.atan2(-v.carril.ux, -v.carril.uz);
       v.yaw = interpolarAngulo(v.yaw, yawObj, Math.min(1, dt * 7.5));
 
-      // Planimetría exacta sobre la calzada renderizada (refresco escalonado cada 3 cuadros por vehículo)
+      // Planimetría exacta sobre la calzada renderizada (refresco escalonado cada 4 cuadros por vehículo)
       if (v._yObj === undefined || ((i + this._cuadroTrafico) % 4 === 0 && v.vel > 0.05)) {
         const yCentro = this.cotaCarril(v.carril, v.x, v.z);
         const frenteAdel = frenteVehiculo(v.yaw);
@@ -1330,6 +1435,70 @@ export class SistemaTrafico {
       v.y = THREE.MathUtils.lerp(v.y, v._yObj, Math.min(1, dt * 16));
       v.pitch = THREE.MathUtils.lerp(v.pitch, v._pitchObj, Math.min(1, dt * 10));
     }
+
+    // Pase sólido de no penetración OBB entre vehículos del tráfico y contra el vehículo del jugador
+    for (let i = 0; i < this.vehiculos.length; i++) {
+      const v = this.vehiculos[i];
+      const [hxV, hzV] = cajaDeTipoTrafico(v.tipo);
+      const fV = frenteVehiculo(v.yaw);
+      for (let j = i + 1; j < this.vehiculos.length; j++) {
+        const o = this.vehiculos[j];
+        const dx = o.x - v.x;
+        const dz = o.z - v.z;
+        if (dx * dx + dz * dz > 196) continue;
+        if ((v.carril.paso || o.carril.paso) && Math.abs(o.y - v.y) > 3) continue;
+        const [hxO, hzO] = cajaDeTipoTrafico(o.tipo);
+        const col = resolverOBB2D(v.x, v.z, hxV, hzV, v.yaw, o.x, o.z, hxO, hzO, o.yaw);
+        if (!col) continue;
+        const empuje = col.pen + 0.04;
+        const fO = frenteVehiculo(o.yaw);
+        const vDetras = dx * fV.x + dz * fV.z > 0.35;
+        const oDetras = -(dx * fO.x + dz * fO.z) > 0.35;
+        if (vDetras && !oDetras) {
+          v.x += col.nx * empuje;
+          v.z += col.nz * empuje;
+          v.s = Math.max(0, v.s - empuje);
+          v.vel = 0;
+          v.frenando = true;
+        } else if (oDetras && !vDetras) {
+          o.x -= col.nx * empuje;
+          o.z -= col.nz * empuje;
+          o.s = Math.max(0, o.s - empuje);
+          o.vel = 0;
+          o.frenando = true;
+        } else {
+          v.x += col.nx * empuje * 0.5;
+          v.z += col.nz * empuje * 0.5;
+          o.x -= col.nx * empuje * 0.5;
+          o.z -= col.nz * empuje * 0.5;
+          if (v.vel <= o.vel) {
+            v.vel = 0;
+            v.frenando = true;
+          } else {
+            o.vel = 0;
+            o.frenando = true;
+          }
+        }
+      }
+
+      if (jugador && Array.isArray(jugador.caja) && !(v.carril.paso && Math.abs(jugador.y - v.y) > 3)) {
+        const dxJ = v.x - jugador.x;
+        const dzJ = v.z - jugador.z;
+        if (dxJ * dxJ + dzJ * dzJ < 196) {
+          const colJ = resolverOBB2D(v.x, v.z, hxV, hzV, v.yaw, jugador.x, jugador.z, jugador.caja[0], jugador.caja[1], jugador.yaw);
+          if (colJ) {
+            const empuje = colJ.pen + 0.04;
+            v.x += colJ.nx * empuje;
+            v.z += colJ.nz * empuje;
+            v.s = Math.max(0, v.s - empuje);
+            v.vel = 0;
+            v.frenando = true;
+            v._pausaChoque = Math.max(v._pausaChoque || 0, 0.7);
+          }
+        }
+      }
+    }
+
     this._cuadroTrafico = (this._cuadroTrafico || 0) + 1;
     const flota = this.flota;
     flota.iniciar();

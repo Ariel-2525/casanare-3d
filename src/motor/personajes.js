@@ -441,7 +441,7 @@ function crearSparkGT(texSombra, calidad = null) {
         sombras: Boolean(calidad?.sombras),
       });
       piloto.establecerEstado('moto', ['SitDown', 'Idle'], 0.08, 1.0);
-      piloto.raiz.position.set(0, 0.34, 0.06);
+      piloto.raiz.position.set(0, 0.14, 0.18);
       pilotoGrupo.add(piloto.raiz);
     })
     .catch(() => {});

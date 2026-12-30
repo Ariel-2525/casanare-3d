@@ -39,6 +39,54 @@ export function formaVehiculoJugador(estilo) {
   }
 }
 
+export function cajaDeTipoTrafico(tipo) {
+  return CAJA_FLOTA[FLOTA_POR_TIPO[tipo]] || CAJA_FLOTA.sedan;
+}
+
+/**
+ * Resuelve colisión exacta 2D entre dos cajas orientadas (OBB) mediante SAT.
+ * Devuelve null si no hay solape, o { nx, nz, pen } con el vector mínimo para
+ * sacar la caja A fuera de la caja B.
+ */
+export function resolverOBB2D(ax, az, ahx, ahz, ayaw, bx, bz, bhx, bhz, byaw) {
+  const dx = ax - bx;
+  const dz = az - bz;
+  const rMax = Math.hypot(ahx, ahz) + Math.hypot(bhx, bhz);
+  if (dx * dx + dz * dz >= rMax * rMax) return null;
+
+  // Ejes locales de cada vehículo (misma convención Three.js Y-up: right=(cos,-sin), back=(sin,cos))
+  const ac = Math.cos(ayaw), as = Math.sin(ayaw);
+  const bc = Math.cos(byaw), bs = Math.sin(byaw);
+  const a0x = ac, a0z = -as, a1x = as, a1z = ac;
+  const b0x = bc, b0z = -bs, b1x = bs, b1z = bc;
+
+  let minPen = Infinity;
+  let bestNx = 1;
+  let bestNz = 0;
+
+  const probarEje = (ex, ez) => {
+    const dist = dx * ex + dz * ez;
+    const projA = Math.abs(a0x * ex + a0z * ez) * ahx + Math.abs(a1x * ex + a1z * ez) * ahz;
+    const projB = Math.abs(b0x * ex + b0z * ez) * bhx + Math.abs(b1x * ex + b1z * ez) * bhz;
+    const pen = projA + projB - Math.abs(dist);
+    if (pen <= 0) return false;
+    if (pen < minPen) {
+      minPen = pen;
+      const signo = dist >= 0 ? 1 : -1;
+      bestNx = ex * signo;
+      bestNz = ez * signo;
+    }
+    return true;
+  };
+
+  if (!probarEje(a0x, a0z)) return null;
+  if (!probarEje(a1x, a1z)) return null;
+  if (!probarEje(b0x, b0z)) return null;
+  if (!probarEje(b1x, b1z)) return null;
+
+  return { nx: bestNx, nz: bestNz, pen: minPen };
+}
+
 // Huellas locales: ['c', x, z, r] o ['b', x0, z0, x1, z1].
 const c = (x, z, r) => ['c', x, z, r];
 const b = (x0, z0, x1, z1) => ['b', x0, z0, x1, z1];

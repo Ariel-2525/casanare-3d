@@ -118,6 +118,12 @@ export function esDispositivoMovil() {
 
 const CLAVE_CALIDAD = 'casanare3d.calidad';
 
+export const CALIDADES_SELECTOR = ['medio', 'alto'];
+
+export function normalizarCalidadSelector(id) {
+  return id === 'medio' ? 'medio' : 'alto';
+}
+
 export function calidadGuardada() {
   try {
     const v = window.localStorage.getItem(CLAVE_CALIDAD);
@@ -137,8 +143,11 @@ export function guardarCalidad(id) {
 }
 
 export function calidadInicial() {
-  // Una sola calidad: siempre Alto. Una preferencia guardada anterior se ignora.
   return 'alto';
+}
+
+export function calidadPreferida() {
+  return normalizarCalidadSelector(calidadGuardada() || calidadInicial());
 }
 
 export function obtenerCalidad(id) {

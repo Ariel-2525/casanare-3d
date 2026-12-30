@@ -105,6 +105,21 @@
             "concha custica",
             "concha"
           ]
+        },
+        {
+          "nombre": "Cruce Calle 15 · Colegio Camilo Torres",
+          "lat": 5.174497,
+          "lon": -72.547657
+        },
+        {
+          "nombre": "Parque de Skate",
+          "lat": 5.183615,
+          "lon": -72.542751
+        },
+        {
+          "nombre": "Intercambiador Vial",
+          "lat": 5.185185,
+          "lon": -72.541176
         }
       ]
     },

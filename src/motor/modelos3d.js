@@ -602,7 +602,7 @@ function crearAnimadorEsqueletoHumano(clon) {
       0.27 * pesoRun +
       0.52 * pesoSit +
       0.16 * pesoDrive +
-      0.38 * pesoMoto +
+      0.56 * pesoMoto +
       0.03 * idleW;
 
     const yawPelvis = -c * (0.1 * pesoWalk + 0.16 * pesoRun) + vaivenIdle * 0.04 * idleW;
@@ -614,7 +614,7 @@ function crearAnimadorEsqueletoHumano(clon) {
     if (rig.Hips) {
       aplicar(
         'Hips',
-        0.05 * mov - 0.08 * pesoSit - 0.14 * pesoDrive - 0.1 * pesoMoto,
+        0.05 * mov - 0.08 * pesoSit - 0.14 * pesoDrive - 0.06 * pesoMoto,
         yawPelvis,
         tiltPelvis
       );
@@ -662,13 +662,14 @@ function crearAnimadorEsqueletoHumano(clon) {
 
     // 4. Piernas: bicicleta sincronizada 1:1 con bielas/pedales o caminata/carrera biomecánica real
     if (pesoMoto > 0.45) {
-      // Muslos abiertos sobre el tanque, rodillas flexionadas y pies en los estribos.
-      aplicar('UpperLegL', -0.62, 0, -0.34);
-      aplicar('UpperLegR', -0.62, 0, 0.34);
-      aplicar('LowerLegL', 1.18, 0, 0.04);
-      aplicar('LowerLegR', 1.18, 0, -0.04);
-      aplicar('FootL', 0.22, 0, 0);
-      aplicar('FootR', 0.22, 0, 0);
+      // Muslos abiertos abrazando el tanque (signo Z positivo en L / negativo en R por rotación Y=PI del rig),
+      // rodillas flexionadas hacia atrás y botas apoyadas sobre los estribos.
+      aplicar('UpperLegL', -0.88, -0.14, 0.24);
+      aplicar('UpperLegR', -0.88, 0.14, -0.24);
+      aplicar('LowerLegL', 1.36, 0, -0.06);
+      aplicar('LowerLegR', 1.36, 0, 0.06);
+      aplicar('FootL', -0.26, 0, 0);
+      aplicar('FootR', -0.26, 0, 0);
     } else if (pesoSit > 0.45 || pesoDrive > 0.45) {
       const phP = fasePedalExt !== null ? fasePedalExt : fase * 1.15;
       const pedL = pesoSit > 0.45 ? Math.sin(phP) : 0;
@@ -702,17 +703,17 @@ function crearAnimadorEsqueletoHumano(clon) {
       aplicar('FootR', pR.pie, 0, 0);
     }
 
-    // 5. Brazos: agarre real al manubrio en bicicleta / volante en auto, o balanceo con desfase natural en caminata
+    // 5. Brazos: agarre real al manubrio en bicicleta / moto / volante en auto, o balanceo en caminata
     if (pesoMoto > 0.45) {
       const giroB = THREE.MathUtils.clamp(giroExt, -0.6, 0.6);
-      aplicar('ShoulderL', 0.06, -0.18 - giroB * 0.2, -0.08);
-      aplicar('ShoulderR', 0.06, 0.18 - giroB * 0.2, 0.08);
-      aplicar('UpperArmL', 0.42 + giroB * 0.18, -1.18 - giroB * 0.22, -0.3);
-      aplicar('UpperArmR', 0.42 - giroB * 0.18, 1.18 - giroB * 0.22, 0.3);
-      aplicar('LowerArmL', -0.38 - giroB * 0.2, -0.1, 0);
-      aplicar('LowerArmR', -0.38 + giroB * 0.2, 0.1, 0);
-      aplicar('HandL', 0.38, giroB * 0.28, 0);
-      aplicar('HandR', 0.38, giroB * 0.28, 0);
+      aplicar('ShoulderL', 0.06, -0.14 - giroB * 0.15, -0.04);
+      aplicar('ShoulderR', 0.06, 0.14 - giroB * 0.15, 0.04);
+      aplicar('UpperArmL', 0.05 + giroB * 0.12, -0.80 - giroB * 0.18, -0.20);
+      aplicar('UpperArmR', 0.05 - giroB * 0.12, 0.80 - giroB * 0.18, 0.20);
+      aplicar('LowerArmL', 0, -0.20 - giroB * 0.18, 0);
+      aplicar('LowerArmR', 0, 0.20 - giroB * 0.18, 0);
+      aplicar('HandL', 0.12, giroB * 0.22, 0);
+      aplicar('HandR', 0.12, giroB * 0.22, 0);
     } else if (pesoSit > 0.45 || pesoDrive > 0.45) {
       const esBici = pesoSit >= pesoDrive;
       const giroB = THREE.MathUtils.clamp(giroExt, -0.6, 0.6);
