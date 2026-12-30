@@ -88,7 +88,8 @@ test('la malla, la cubierta y las colisiones cierran el colegio sin cruzar la vÃ
   assert.ok(modelo.piezas.columna >= 8);
   assert.ok(modelo.piezas.posteMalla >= 20);
   assert.ok(modelo.geometriaMalla);
-  assert.ok(modelo.triangulos < 28000, `${modelo.triangulos}`);
+  assert.ok(modelo.triangulos < 48000, `${modelo.triangulos}`);
+  assert.ok(modelo.geometriaMalla.attributes.position.count > 1200);
   assert.ok(modelo.piezas.poste >= 6);
   assert.ok(modelo.piezas.arbol >= 6);
   assert.equal(modelo.piezas.entrada, 1);

@@ -185,6 +185,36 @@ class Acum {
       }
     }
   }
+  esferaSuave(cx, cy, cz, rx, ry, rz, col, segs = 14, anillos = 8) {
+    const color = new THREE.Color(col);
+    const punto = (i, j) => {
+      const v = (j / anillos) * Math.PI;
+      const u = (i / segs) * Math.PI * 2;
+      const sx = Math.sin(v) * Math.cos(u);
+      const sy = Math.cos(v);
+      const sz = Math.sin(v) * Math.sin(u);
+      let nx = sx / rx, ny = sy / ry, nz = sz / rz;
+      const l = Math.hypot(nx, ny, nz) || 1;
+      return {
+        p: [cx + sx * rx, cy + sy * ry, cz + sz * rz],
+        n: [nx / l, ny / l, nz / l],
+      };
+    };
+    const empujar = (q) => {
+      this.p.push(q.p[0], q.p[1], q.p[2]);
+      this.n.push(q.n[0], q.n[1], q.n[2]);
+      this.c.push(color.r, color.g, color.b);
+    };
+    const tri = (a, b, c) => { empujar(a); empujar(b); empujar(c); };
+    for (let j = 0; j < anillos; j++) {
+      for (let i = 0; i < segs; i++) {
+        const a = punto(i, j), b = punto(i + 1, j), c = punto(i + 1, j + 1), d = punto(i, j + 1);
+        if (j === 0) tri(a, c, d);
+        else if (j === anillos - 1) tri(a, b, c);
+        else { tri(a, b, c); tri(a, c, d); }
+      }
+    }
+  }
   cilindro(cx, cy, cz, radio, alto, col, lados = 8) {
     const y0 = cy - alto / 2, y1 = cy + alto / 2;
     for (let i = 0; i < lados; i++) {
@@ -358,15 +388,16 @@ function posteSolar(acc, choques, suelo, x, z) {
 
 function arbolPodado(acc, suelo, x, z, detalle = 0) {
   const y = sueloEn(suelo, x, z);
-  const segs = detalle ? 10 : 7;
-  const anillos = detalle ? 5 : 3;
-  acc.cilindro(x, y + 1.45, z, 0.11, 2.9, C.tronco, detalle ? 8 : 6);
+  const segs = detalle ? 14 : 7;
+  const anillos = detalle ? 8 : 3;
+  const copa = detalle ? acc.esferaSuave.bind(acc) : acc.esfera.bind(acc);
+  acc.cilindro(x, y + 1.45, z, 0.11, 2.9, C.tronco, detalle ? 10 : 6);
   acc.cilindro(x + 0.18, y + 2.55, z - 0.08, 0.05, 1.1, C.tronco, 5);
   // Copa podada: lóbulos redondos, no un bloque.
-  acc.esfera(x, y + 3.35, z, 1.18, 0.92, 1.12, C.verde, segs, anillos);
-  acc.esfera(x + 0.62, y + 3.18, z - 0.22, 0.7, 0.58, 0.66, C.verdeClaro, segs, anillos);
-  acc.esfera(x - 0.58, y + 3.22, z + 0.28, 0.66, 0.54, 0.62, 0x27632c, detalle ? 9 : 6, anillos);
-  acc.esfera(x + 0.12, y + 3.82, z + 0.08, 0.58, 0.42, 0.54, C.verdeClaro, detalle ? 9 : 6, anillos);
+  copa(x, y + 3.35, z, 1.18, 0.92, 1.12, C.verde, segs, anillos);
+  copa(x + 0.62, y + 3.18, z - 0.22, 0.7, 0.58, 0.66, C.verdeClaro, segs, anillos);
+  copa(x - 0.58, y + 3.22, z + 0.28, 0.66, 0.54, 0.62, 0x27632c, detalle ? 12 : 6, anillos);
+  copa(x + 0.12, y + 3.82, z + 0.08, 0.58, 0.42, 0.54, C.verdeClaro, detalle ? 12 : 6, anillos);
 }
 
 function muralBodega(acc, x, y, z, yaw, lado = 1) {
@@ -470,14 +501,56 @@ function empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, a, b, c, nx, nz, u0
   for (const [q, u, v] of tri) {
     mallaPos.push(q[0], q[1], q[2]);
     mallaNor.push(nx, 0, nz);
-    mallaCol.push(0.78, 0.82, 0.84);
+    mallaCol.push(0.62, 0.66, 0.68);
     mallaUv.push(u, v);
+  }
+}
+
+function rielCerca(acc, x0, y0, z0, x1, y1, z1, alto, grosor, col) {
+  const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
+  const nx = (-dz / len) * grosor, nz = (dx / len) * grosor;
+  const a = [x0 + nx, y0 + alto, z0 + nz], b = [x1 + nx, y1 + alto, z1 + nz];
+  const c = [x1 - nx, y1 + alto, z1 - nz], d = [x0 - nx, y0 + alto, z0 - nz];
+  const e = [x0 + nx, y0 + alto + grosor * 1.6, z0 + nz], f = [x1 + nx, y1 + alto + grosor * 1.6, z1 + nz];
+  const g = [x1 - nx, y1 + alto + grosor * 1.6, z1 - nz], h = [x0 - nx, y0 + alto + grosor * 1.6, z0 - nz];
+  acc.quad(a, b, c, d, col);
+  acc.quad(d, c, b, a, col);
+  acc.quad(e, f, g, h, col);
+  acc.quad(h, g, f, e, col);
+  acc.quad(a, e, f, b, col);
+  acc.quad(d, c, g, h, col);
+}
+
+function zocaloCerca(acc, x0, y0, z0, x1, y1, z1) {
+  const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
+  const yaw = Math.atan2(-dz, dx);
+  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+  const y = Math.min(y0, y1);
+  acc.caja(mx, y + 0.2, mz, len / 2, 0.2, 0.13, yaw, 0x2a3134);
+}
+
+function hilosMalla(acc, x0, y0, z0, x1, y1, z1, alto) {
+  const dx = x1 - x0, dz = z1 - z0, L = Math.hypot(dx, dz) || 1;
+  const ux = dx / L, uz = dz / L;
+  const paso = 1.15, w = 0.055;
+  const base = (u) => y0 + (y1 - y0) * (u / L);
+  for (const dir of [1, -1]) {
+    const largo = Math.SQRT2;
+    for (let b = -alto - paso; b <= L + paso; b += paso) {
+      let u0 = Math.max(0, dir > 0 ? b : b - alto);
+      let u1 = Math.min(L, dir > 0 ? b + alto : b);
+      if (u1 - u0 < 0.08) continue;
+      const v = (u) => (dir > 0 ? u - b : b - u);
+      const pu = -dir / largo, pv = 1 / largo;
+      const P = (u, o) => [x0 + ux * (u + pu * o), base(u) + v(u) + pv * o, z0 + uz * (u + pu * o)];
+      acc.quad(P(u0, -w), P(u1, -w), P(u1, w), P(u0, w), 0x2f383c);
+    }
   }
 }
 
 function construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo) {
   const P = CERCA_COLEGIO;
-  const alto = 2.55;
+  const alto = 2.85;
   const acceso = ENTRADA_COLEGIO;
   let postes = 0;
   for (let i = 0; i < P.length; i++) {
@@ -489,22 +562,27 @@ function construirCerca(acc, mallaPos, mallaNor, mallaCol, mallaUv, choques, sue
       const x0 = a[0] + (b[0] - a[0]) * t0, z0 = a[1] + (b[1] - a[1]) * t0;
       const x1 = a[0] + (b[0] - a[0]) * t1, z1 = a[1] + (b[1] - a[1]) * t1;
       const y0 = sueloEn(suelo, x0, z0);
-      acc.caja(x0, y0 + alto / 2, z0, 0.07, alto / 2, 0.07, 0, 0x4a5458);
-      choques.push({ clave: 'posteMalla', x: x0, z: z0, r: 0.12, y: y0, y0: y0 - 0.3, y1: y0 + alto });
+      acc.caja(x0, y0 + alto / 2, z0, 0.15, alto / 2, 0.15, 0, 0x1c2226);
+      acc.caja(x0, y0 + alto + 0.08, z0, 0.17, 0.08, 0.17, 0, 0x2a3134);
+      choques.push({ clave: 'posteMalla', x: x0, z: z0, r: 0.16, y: y0, y0: y0 - 0.3, y1: y0 + alto });
       postes++;
       const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
       if (Math.hypot(mx - acceso.x, mz - acceso.z) < 4.6) continue;
       const y1 = sueloEn(suelo, x1, z1);
       const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz) || 1;
       const yaw = Math.atan2(-dz, dx);
-      acc.caja(mx, (y0 + y1) / 2 + alto, mz, len / 2, 0.035, 0.035, yaw, 0x6a7478);
-      choques.push({ clave: 'malla', x: mx, z: mz, hx: len / 2, hz: 0.08, yaw, y: Math.min(y0, y1), y0: Math.min(y0, y1) - 0.3, y1: Math.max(y0, y1) + alto });
+      // Zócalo y rieles oscuros: el perímetro se lee en toda la manzana desde el aire.
+      zocaloCerca(acc, x0, y0, z0, x1, y1, z1);
+      rielCerca(acc, x0, y0, z0, x1, y1, z1, alto, 0.12, 0x1c2226);
+      rielCerca(acc, x0, y0, z0, x1, y1, z1, alto * 0.5, 0.07, 0x2a3134);
+      choques.push({ clave: 'malla', x: mx, z: mz, hx: len / 2, hz: 0.1, yaw, y: Math.min(y0, y1), y0: Math.min(y0, y1) - 0.3, y1: Math.max(y0, y1) + alto });
       const nx = -dz / len, nz = dx / len;
-      const A = [x0, y0 + 0.08, z0], B = [x1, y1 + 0.08, z1];
+      const A = [x0, y0 + 0.1, z0], B = [x1, y1 + 0.1, z1];
       const Cq = [x1, y1 + alto, z1], D = [x0, y0 + alto, z0];
-      const u = len * 0.55, v = alto * 0.55;
+      const u = len * 0.72, v = alto * 0.72;
       empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, A, B, Cq, nx, nz, 0, 0, u, 0, u, v);
       empujarMalla(mallaPos, mallaNor, mallaCol, mallaUv, A, Cq, D, nx, nz, 0, 0, u, v, 0, v);
+      hilosMalla(acc, x0, y0, z0, x1, y1, z1, alto);
     }
   }
   return postes;
@@ -574,8 +652,8 @@ function construirEntrada(acc, choques, suelo) {
   for (const s of [-6.4, -4.5, 4.5, 6.4]) {
     const [ax, az] = punto(s, 1.7);
     const ya = sueloEn(suelo, ax, az);
-    acc.cilindro(ax, ya + 0.28, az, 0.72, 0.46, 0x2f7a38, 8);
-    acc.cilindro(ax, ya + 0.52, az, 0.62, 0.08, 0x3d8f42, 8);
+    acc.cilindro(ax, ya + 0.28, az, 0.72, 0.46, 0x2f7a38, 10);
+    acc.cilindro(ax, ya + 0.52, az, 0.62, 0.08, 0x3d8f42, 10);
     arbolPodado(acc, suelo, ax, az, 1);
     arboles++;
   }
@@ -675,16 +753,29 @@ function construirCanchaFutbol(acc, suelo) {
     tramo(lado * (largo - 4.5), 4.2, lado * largo, 4.2);
   }
 
-  // Arcos en los extremos del eje largo.
+  // Arcos blancos, gruesos y con red para que se lean en la captura de la cancha.
+  const yawArco = Math.atan2(-uz, ux);
   for (const lado of [-1, 1]) {
-    const su = lado * (largo + 0.4);
-    for (const sn of [-3.4, 3.4]) {
+    const su = lado * (largo + 0.15);
+    for (const sn of [-3.66, 3.66]) {
       const [px, py, pz] = punto(su, sn, NIVEL_CESPED);
-      acc.caja(px, py + 1.2, pz, 0.11, 1.2, 0.11, 0, 0xf7faf4);
+      acc.caja(px, py + 1.45, pz, 0.22, 1.45, 0.22, yawArco, 0xffffff);
+      const [qx, qy, qz] = punto(su + lado * 1.55, sn, NIVEL_CESPED);
+      acc.caja(qx, qy + 1.12, qz, 0.12, 1.12, 0.12, yawArco, 0xf4f7f2);
     }
     const [bx, by, bz] = punto(su, 0, NIVEL_CESPED);
-    const yaw = Math.atan2(-uz, ux);
-    acc.caja(bx, by + 2.38, bz, 0.11, 0.11, 3.55, yaw, 0xf7faf4);
+    acc.caja(bx, by + 2.88, bz, 0.18, 0.18, 3.88, yawArco, 0xffffff);
+    const [tx, ty, tz] = punto(su + lado * 1.55, 0, NIVEL_CESPED);
+    acc.caja(tx, ty + 2.22, tz, 0.1, 0.1, 3.88, yawArco, 0xf4f7f2);
+    for (const sn of [-2.4, -1.2, 0, 1.2, 2.4]) {
+      const [nx0, ny0, nz0] = punto(su + lado * 0.08, sn, NIVEL_CESPED);
+      const [nx1, ny1, nz1] = punto(su + lado * 1.5, sn, NIVEL_CESPED);
+      acc.quad(
+        [nx0, ny0 + 0.12, nz0], [nx1, ny1 + 0.12, nz1],
+        [nx1, ny1 + 2.18, nz1], [nx0, ny0 + 2.82, nz0],
+        0xe8eee6,
+      );
+    }
   }
   return { cx, cz };
 }
@@ -941,8 +1032,38 @@ export function crearMaterialCruce() {
   return m;
 }
 
+let texturaMallaColegio = null;
+function obtenerTexturaMallaColegio() {
+  if (texturaMallaColegio) return texturaMallaColegio;
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2c3438';
+  g.fillRect(0, 0, 128, 128);
+  g.strokeStyle = '#d5dee3';
+  g.lineWidth = 6;
+  for (let k = -128; k <= 256; k += 18) {
+    g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 128, 128); g.stroke();
+    g.beginPath(); g.moveTo(k, 128); g.lineTo(k + 128, 0); g.stroke();
+  }
+  texturaMallaColegio = new THREE.CanvasTexture(c);
+  texturaMallaColegio.wrapS = texturaMallaColegio.wrapT = THREE.RepeatWrapping;
+  texturaMallaColegio.anisotropy = 4;
+  texturaMallaColegio.colorSpace = THREE.SRGBColorSpace;
+  return texturaMallaColegio;
+}
+
 export function crearMaterialMallaCruce(calidad) {
-  return crearMaterialMalla(calidad);
+  const m = crearMaterialMalla(calidad);
+  const mapa = obtenerTexturaMallaColegio();
+  if (mapa) {
+    m.map = mapa;
+    m.needsUpdate = true;
+  }
+  m.transparent = false;
+  m.depthWrite = true;
+  return m;
 }
 
 export function crearMaterialLetreroCruce() {
