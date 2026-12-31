@@ -1,4 +1,6 @@
 import { AplicacionCasanare } from './motor/aplicacion.js';
+import { iniciarInstalacionPwa } from './ui/pwa.js';
+import { iniciarInterfazJuego } from './ui/interfaz.js';
 
 const dom = {
   escenario: document.getElementById('escenario'),
@@ -135,6 +137,11 @@ async function prepararCacheLocal() {
 }
 
 const app = new AplicacionCasanare(dom);
+iniciarInterfazJuego();
+iniciarInstalacionPwa([
+  document.getElementById('btn-instalar-pwa'),
+  document.getElementById('btn-instalar-pwa-menu'),
+]);
 prepararCacheLocal().then((seguir) => {
   if (seguir) app.iniciar();
 });

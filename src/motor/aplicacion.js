@@ -174,7 +174,7 @@ export class AplicacionCasanare {
     if (!glPrueba) {
       this._mostrarErrorFatal(
         'WebGL 2 no está disponible',
-        'Casanare 3D requiere WebGL 2 para renderizar el relieve y la cartografía 3D. Activa la aceleración por hardware o prueba con un navegador actualizado.'
+        'LlanoCity requiere WebGL 2 para renderizar el relieve y la cartografía 3D. Activa la aceleración por hardware o prueba con un navegador actualizado.'
       );
       return;
     }

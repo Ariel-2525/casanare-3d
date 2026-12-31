@@ -1,5 +1,5 @@
 /**
- * Service Worker de Casanare 3D.
+ * Service Worker de LlanoCity.
  *
  * 1. App shell y recursos compilados: se precargan al instalar. La navegación usa
  *    Network-First y los recursos con hash Cache-First.
@@ -20,7 +20,19 @@ const CACHE_MODELOS = `casanare-3d-modelos-${VERSION_MODELOS}-${REVISION_MODELOS
 const CACHE_CELDAS = `casanare-3d-celdas-${VERSION_DATOS}-${REVISION_CELDAS}`;
 const MAX_CELDAS_CACHE = 240;
 
-const SHELL_URLS = ['./', './index.html', './favicon.svg', './manifest.webmanifest', './icono-192.png', ...RECURSOS];
+const SHELL_URLS = [
+  './',
+  './index.html',
+  './favicon.ico',
+  './favicon.svg',
+  './favicon-32x32.png',
+  './manifest.webmanifest',
+  './icono-192.png',
+  './icono-512.png',
+  './icono-maskable-192.png',
+  './apple-touch-icon.png',
+  ...RECURSOS,
+];
 const MODELOS_BASE = [
   './modelos/llanero.glb',
   './modelos/auto_deportivo.glb',

@@ -1,14 +1,19 @@
 {
-  "name": "Casanare 3D — Tauramena, Aguazul y Yopal",
-  "short_name": "Casanare 3D",
-  "description": "Visor cartográfico 3D y juego de exploración urbana de mundo abierto para Tauramena, Aguazul y Yopal (Casanare, Colombia) con datos abiertos.",
+  "id": "./",
+  "name": "LlanoCity — Tauramena, Aguazul y Yopal",
+  "short_name": "LlanoCity",
+  "description": "LlanoCity: juego 3D de exploración urbana de mundo abierto para Tauramena, Aguazul y Yopal (Casanare, Colombia).",
   "lang": "es-CO",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "any",
-  "background_color": "#1a0f2e",
-  "theme_color": "#1a0f2e",
+  "background_color": "#140c24",
+  "theme_color": "#140c24",
   "categories": [
     "games",
     "navigation",
@@ -25,7 +30,19 @@
       "src": "./icono-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icono-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icono-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "./favicon.svg",

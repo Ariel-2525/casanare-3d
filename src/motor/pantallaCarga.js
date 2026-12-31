@@ -104,7 +104,7 @@ export class PantallaCarga {
       ${ilustracion()}
       <div class="carga-velo" aria-hidden="true"></div>
       <header class="carga-cabecera">
-        <p class="carga-marca">Casanare <span>3D</span></p>
+        <p class="carga-marca"><img src="./icono-192.png" alt="" class="carga-marca-icono" width="28" height="28" aria-hidden="true" />Llano<span>City</span></p>
         <h1 class="carga-titulo"></h1>
         <p class="carga-lema"></p>
       </header>
