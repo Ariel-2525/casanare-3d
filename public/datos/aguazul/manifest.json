@@ -74,23 +74,30 @@
       "lon": -72.541176,
       "x": 1073.6,
       "z": -1605.8
+    },
+    {
+      "nombre": "Estación de Policía · Calle 18 Cra 18",
+      "lat": 5.176251,
+      "lon": -72.54554,
+      "x": 589.8,
+      "z": -611.3
     }
   ],
   "estadisticas": {
     "celdas": 361,
-    "edificios": 10501,
+    "edificios": 11378,
     "manzanas": 624,
-    "aceras": 4442,
+    "aceras": 4423,
     "vias": 660,
     "fuentes": {
       "osm": 8465,
       "microsoft": 411,
       "open-buildings": 741,
-      "relleno": 884
+      "relleno": 1761
     },
-    "edificiosAlineados": 1551
+    "edificiosAlineados": 1589
   },
-  "generado": "2026-12-28T22:40:22.902681+00:00",
+  "generado": "2026-12-31T05:59:40.463764+00:00",
   "ajuste": 1,
   "naturaleza": 1
 }

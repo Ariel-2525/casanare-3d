@@ -19,7 +19,7 @@ import { crearSpriteEtiqueta, liberarSpriteEtiqueta } from './texturas.js';
 import { IndiceSuperficie } from './superficie.js';
 import { azarEn, crearGeometriasMoriche, elegirMoriches } from './naturaleza.js';
 import { crearMaterialMalla, edificioRetirado, esCeldaZonaCancha, obtenerZonaCancha } from './zonaCancha.js';
-import { anilloEnZona, enZonaIntercambiador, esCeldaIntercambiador, esViaElevada, obtenerIntercambiador } from './intercambiador.js';
+import { anilloEnZona, enCorredorIntercambiador, enZonaIntercambiador, esCeldaIntercambiador, esViaElevada, obtenerIntercambiador, sentidoUnicoIntercambiador } from './intercambiador.js';
 import { obtenerSkatepark, crearMaterialSkatepark, crearMaterialGrafiti, prepararGrafiti, dentroDeSkatepark, esCeldaSkatepark } from './skatepark.js';
 import { edificioEnSitio, puntoEnInteriorSitio } from './sitios.js';
 import { nombreEtiqueta } from './cruceCalle15.js';
@@ -243,6 +243,27 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
       : new THREE.MeshLambertMaterial({
           color: 0xffffff,
           map: texturas.asfaltoPrincipal,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        }),
+    viaUnidireccional: conRelieve
+      ? mkStd({
+          color: 0xffffff,
+          map: texturas.asfaltoUnidireccional || texturas.asfaltoPrincipal,
+          bumpMap: texturas.asfaltoRelieve,
+          bumpScale: 0.048,
+          roughness: 0.74,
+          metalness: 0.05,
+          envMap,
+          envMapIntensity: 0.26,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        })
+      : new THREE.MeshLambertMaterial({
+          color: 0xffffff,
+          map: texturas.asfaltoUnidireccional || texturas.asfaltoPrincipal,
           polygonOffset: true,
           polygonOffsetFactor: -2,
           polygonOffsetUnits: -2,
@@ -639,7 +660,7 @@ export function crearMaterialesMundo(texturas, calidad, envMap = null) {
   // Orden de dibujo de las capas coplanares: cada capa superior se dibuja después
   const orden = {
     terreno: 0, agua: 1, manzana: 2, verde: 3, parque: 3, plaza: 4, cancha: 4,
-    viaPeatonal: 4, viaJunta: 5, viaLocal: 6, viaPrincipal: 6, pastoCancha: 6, viaParche: 7, pasoCebra: 8,
+    viaPeatonal: 4, viaJunta: 5, viaLocal: 6, viaPrincipal: 6, viaUnidireccional: 6, pastoCancha: 6, viaParche: 7, pasoCebra: 8,
     canchaMicrofutbol: 10, canchaBaloncesto: 10, bordeCancha: 10, acera: 9, sardinel: 9,
   };
   for (const [k, o] of Object.entries(orden)) if (mats[k]) mats[k].userData.orden = o;
@@ -1336,16 +1357,16 @@ export function crearGeometriasFloraYMobiliario() {
       color: 0xbac3cb,
     },
     {
-      geo: new THREE.BoxGeometry(0.62, 0.62, 0.035),
-      matriz: new THREE.Matrix4().makeTranslation(0, 2.46, 0.015),
-      color: 0x3b434b,
+      geo: new THREE.BoxGeometry(0.76, 0.76, 0.035),
+      matriz: new THREE.Matrix4().makeTranslation(0, 2.52, 0.015),
+      color: 0xcfd6dc,
     },
   ];
   const posteSenal = combinarGeometriasSimples(senalPostePartes, true);
   senalPostePartes.forEach((p) => p.geo.dispose());
 
-  const placaSenal = new THREE.PlaneGeometry(0.76, 0.76);
-  placaSenal.translate(0, 2.46, 0.048);
+  const placaSenal = new THREE.PlaneGeometry(0.86, 0.86);
+  placaSenal.translate(0, 2.52, 0.048);
 
   // 8. Paradero de transporte urbano moderno (cubierta + panel trasero + banca)
   const parPartes = [
@@ -2678,8 +2699,8 @@ export function muestrearAlturaCelda(datos, celdaM, muestras, x, z) {
   const vCl = Math.max(0, Math.min(muestras - 1, vRaw));
   const ix = Math.min(muestras - 2, Math.floor(uCl));
   const iz = Math.min(muestras - 2, Math.floor(vCl));
-  const fx = Math.max(-2.2, Math.min(3.2, uRaw - ix));
-  const fz = Math.max(-2.2, Math.min(3.2, vRaw - iz));
+  const fx = Math.max(-0.25, Math.min(1.25, uRaw - ix));
+  const fz = Math.max(-0.25, Math.min(1.25, vRaw - iz));
   const i00 = iz * muestras + ix;
   const h00 = h[i00];
   const h10 = h[i00 + 1];
@@ -3459,67 +3480,123 @@ function agregarCintaVia(acc, accJunta, pts, ancho, alturaFn, offsetY, op = {}) 
   }
 }
 
-/** Parche circular de asfalto sin demarcación que cubre una intersección nivelada. */
-function agregarParcheCruce(acc, cx, cz, radio, y) {
-  const lados = 24;
+/** Parche circular de asfalto sin demarcación que acompaña la pendiente suave de una intersección. */
+function agregarParcheCruce(acc, cx, cz, radio, alturaFn, offsetY) {
+  const lados = 20;
+  const rMid = radio * 0.52;
+  const yc = typeof alturaFn === 'function' ? alturaFn(cx, cz) + offsetY : alturaFn;
+  const yEn = (x, z) => (typeof alturaFn === 'function' ? alturaFn(x, z) + offsetY : alturaFn);
   for (let i = 0; i < lados; i++) {
     const a0 = (i / lados) * Math.PI * 2;
     const a1 = ((i + 1) / lados) * Math.PI * 2;
+    const c0 = Math.cos(a0), s0 = Math.sin(a0);
+    const c1 = Math.cos(a1), s1 = Math.sin(a1);
+    const mx0 = cx + c0 * rMid, mz0 = cz + s0 * rMid;
+    const mx1 = cx + c1 * rMid, mz1 = cz + s1 * rMid;
+    const ox0 = cx + c0 * radio, oz0 = cz + s0 * radio;
+    const ox1 = cx + c1 * radio, oz1 = cz + s1 * radio;
+    const ym0 = yEn(mx0, mz0), ym1 = yEn(mx1, mz1);
+    const yo0 = yEn(ox0, oz0), yo1 = yEn(ox1, oz1);
     acc.trianguloArriba(
-      cx, y, cz,
-      cx + Math.cos(a0) * radio, y, cz + Math.sin(a0) * radio,
-      cx + Math.cos(a1) * radio, y, cz + Math.sin(a1) * radio,
-      cx / 8, cz / 8, (cx + Math.cos(a0) * radio) / 8, (cz + Math.sin(a0) * radio) / 8, (cx + Math.cos(a1) * radio) / 8, (cz + Math.sin(a1) * radio) / 8
+      cx, yc, cz,
+      mx0, ym0, mz0,
+      mx1, ym1, mz1,
+      cx / 8, cz / 8, mx0 / 8, mz0 / 8, mx1 / 8, mz1 / 8
+    );
+    acc.trianguloArriba(
+      mx0, ym0, mz0,
+      ox0, yo0, oz0,
+      ox1, yo1, oz1,
+      mx0 / 8, mz0 / 8, ox0 / 8, oz0 / 8, ox1 / 8, oz1 / 8
+    );
+    acc.trianguloArriba(
+      mx0, ym0, mz0,
+      ox1, yo1, oz1,
+      mx1, ym1, mz1,
+      mx0 / 8, mz0 / 8, ox1 / 8, oz1 / 8, mx1 / 8, mz1 / 8
     );
   }
 }
 
 /**
- * Detecta los cruces donde se encuentran extremos de vía y calcula para cada uno
- * una altura compartida. Devuelve una función de altura que aplana el terreno de
- * cada cruce en un mismo plano, de modo que ninguna calzada sube sobre la otra.
+ * Detecta los cruces donde se encuentran vías vehiculares (extremos o vértices interiores T/X/Y)
+ * y ajusta en cada cruce un plano inclinado que sigue la pendiente real del terreno.
+ * Cuando dos cruces quedan cerca se mezclan suavemente (partición de la unidad), eliminando
+ * escalones invisibles, repisas horizontales en pendientes y quiebres entre calzadas.
  */
 function nivelarCruces(datos, alturaFn) {
-  const extremos = [];
-  for (const [tipo, , pts] of datos.v || []) {
+  const nodos = [];
+  const vias = datos.v || [];
+  for (let vi = 0; vi < vias.length; vi++) {
+    const [tipo, , pts] = vias[vi];
     if (tipo === 'peatonal' || !pts || pts.length < 2) continue;
     const ancho = ANCHO_VIA_3D[tipo] || 6.2;
-    extremos.push({ x: pts[0][0], z: pts[0][1], ancho });
-    extremos.push({ x: pts[pts.length - 1][0], z: pts[pts.length - 1][1], ancho });
-  }
-  const padre = extremos.map((_, i) => i);
-  const raiz = (i) => { while (padre[i] !== i) { padre[i] = padre[padre[i]]; i = padre[i]; } return i; };
-  for (let i = 0; i < extremos.length; i++) {
-    for (let j = i + 1; j < extremos.length; j++) {
-      const dx = extremos[i].x - extremos[j].x;
-      const dz = extremos[i].z - extremos[j].z;
-      if (dx * dx + dz * dz < 16) padre[raiz(i)] = raiz(j);
+    for (let k = 0; k < pts.length; k++) {
+      const esExtremo = k === 0 || k === pts.length - 1;
+      nodos.push({ x: pts[k][0], z: pts[k][1], ancho, vi, esExtremo });
     }
   }
+  const padre = nodos.map((_, i) => i);
+  const raiz = (i) => { while (padre[i] !== i) { padre[i] = padre[padre[i]]; i = padre[i]; } return i; };
+  // Agrupar nodos en un radio de 3.2 m usando rejilla espacial para evitar O(N^2)
+  const celdaNodo = new Map();
+  for (let i = 0; i < nodos.length; i++) {
+    const gx = Math.floor(nodos[i].x / 4);
+    const gz = Math.floor(nodos[i].z / 4);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const lista = celdaNodo.get((gx + dx) * 65536 + (gz + dz));
+        if (!lista) continue;
+        for (const j of lista) {
+          const ddx = nodos[i].x - nodos[j].x;
+          const ddz = nodos[i].z - nodos[j].z;
+          if (ddx * ddx + ddz * ddz < 10.24) padre[raiz(i)] = raiz(j);
+        }
+      }
+    }
+    const k = gx * 65536 + gz;
+    const l = celdaNodo.get(k);
+    if (l) l.push(i);
+    else celdaNodo.set(k, [i]);
+  }
   const grupos = new Map();
-  extremos.forEach((e, i) => {
+  nodos.forEach((e, i) => {
     const r = raiz(i);
     if (!grupos.has(r)) grupos.set(r, []);
     grupos.get(r).push(e);
   });
   const cruces = [];
   for (const g of grupos.values()) {
-    if (g.length < 3) continue;
+    // Un cruce real tiene al menos 3 ramas (extremos o un vértice interior compartido por >= 2 vías)
+    let ramas = 0;
+    const viasUnicas = new Set();
+    for (const e of g) {
+      viasUnicas.add(e.vi);
+      ramas += e.esExtremo ? 1 : 2;
+    }
+    if (ramas < 3 || viasUnicas.size < 2) continue;
     const x = g.reduce((s, e) => s + e.x, 0) / g.length;
     const z = g.reduce((s, e) => s + e.z, 0) / g.length;
     const anchoMax = Math.max(...g.map((e) => e.ancho));
     const radio = anchoMax * 0.5 + 2.4;
-    // El plano queda sobre el punto más alto del terreno para que el pasto no lo atraviese.
-    let y = alturaFn(x, z);
+    const pasoG = Math.max(2.5, radio * 0.55);
+    const gx = (alturaFn(x + pasoG, z) - alturaFn(x - pasoG, z)) / (2 * pasoG);
+    const gz = (alturaFn(x, z + pasoG) - alturaFn(x, z - pasoG)) / (2 * pasoG);
+    let y0 = alturaFn(x, z);
+    let excesoMax = 0;
     for (let k = 0; k < 12; k++) {
       const a = (k / 12) * Math.PI * 2;
-      y = Math.max(y, alturaFn(x + Math.cos(a) * radio * 0.85, z + Math.sin(a) * radio * 0.85));
+      const px = x + Math.cos(a) * radio * 0.85;
+      const pz = z + Math.sin(a) * radio * 0.85;
+      const yPlano = y0 + gx * (px - x) + gz * (pz - z);
+      excesoMax = Math.max(excesoMax, alturaFn(px, pz) - yPlano);
     }
-    cruces.push({ x, z, radio, plano: radio * 0.82, y, anchoMax, ramas: g.length });
+    y0 += Math.min(0.08, Math.max(0, excesoMax));
+    cruces.push({ x, z, radio, plano: radio * 0.82, y: y0, gx, gz, anchoMax, ramas });
   }
   const rejilla = new Map();
   for (const c of cruces) {
-    const r = c.radio + 6;
+    const r = c.radio + 7;
     for (let i = Math.floor((c.x - r) / 16); i <= Math.floor((c.x + r) / 16); i++) {
       for (let j = Math.floor((c.z - r) / 16); j <= Math.floor((c.z + r) / 16); j++) {
         const k = i * 65536 + j;
@@ -3533,18 +3610,28 @@ function nivelarCruces(datos, alturaFn) {
     const base = alturaFn(x, z);
     const cerca = rejilla.get(Math.floor(x / 16) * 65536 + Math.floor(z / 16));
     if (!cerca) return base;
-    let mejor = null;
-    let mejorD = Infinity;
-    for (const c of cerca) {
+    let wSum = 0;
+    let ySum = 0;
+    for (let i = 0; i < cerca.length; i++) {
+      const c = cerca[i];
       const d = Math.hypot(x - c.x, z - c.z);
-      if (d < c.radio + 6 && d < mejorD) { mejorD = d; mejor = c; }
+      const rExt = c.radio + 7;
+      if (d >= rExt) continue;
+      let w;
+      if (d <= c.plano) {
+        w = 1;
+      } else {
+        const t = (d - c.plano) / (rExt - c.plano);
+        w = 1 - t * t * (3 - 2 * t);
+      }
+      const yc = c.y + c.gx * (x - c.x) + c.gz * (z - c.z);
+      wSum += w;
+      ySum += w * yc;
     }
-    if (!mejor) return base;
-    if (mejorD <= mejor.plano) return mejor.y;
-    if (mejorD >= mejor.radio + 6) return base;
-    const t = (mejorD - mejor.plano) / (mejor.radio + 6 - mejor.plano);
-    const s = t * t * (3 - 2 * t);
-    return mejor.y + (base - mejor.y) * s;
+    if (wSum <= 0) return base;
+    const yCruces = ySum / wSum;
+    const mezcla = wSum >= 1 ? 1 : wSum;
+    return base + (yCruces - base) * mezcla;
   };
   return { cruces, alturaVia };
 }
@@ -4208,6 +4295,7 @@ export function construirCelda3D(
   const accBaloncesto = new AcumuladorMalla(false, true);
   const accVerde = new AcumuladorMalla(false, true);
   const accViaPrincipal = new AcumuladorMalla(false, true);
+  const accViaUnidireccional = new AcumuladorMalla(false, true);
   const accViaLocal = new AcumuladorMalla(false, true);
   const accViaJunta = new AcumuladorMalla(false, true);
   const accViaPeatonal = new AcumuladorMalla(false, true);
@@ -4225,34 +4313,90 @@ export function construirCelda3D(
   const posPostesCancha = [];
   const exclusionesConcha = [];
 
-  // Cada cruce queda en un solo plano: todas las vías que llegan comparten la misma altura
+  // Cada cruce queda en un solo plano inclinado acorde al relieve, sin escalones ni repisas
   const enIntercambiador = esCeldaIntercambiador(manifest, datos);
-  const datosNiveles = enIntercambiador ? { ...datos, v: (datos.v || []).filter((v) => !esViaElevada(v[2])) } : datos;
+  const viasTerreno = [];
+  const viasNiveles = [];
+  for (let vi = 0; vi < (datos.v || []).length; vi++) {
+    const v = datos.v[vi];
+    const [tipo, , pts] = v;
+    if (tipo === 'peatonal' || !pts || pts.length < 2) continue;
+    if (enIntercambiador && esViaElevada(pts)) {
+      // Conservar solo el empalme a nivel de piso al pie de la rampa para nivelar la horquilla de acceso
+      if (pts[0][1] > -1456) viasNiveles.push([tipo, v[1], [pts[0], pts[1]]]);
+      continue;
+    }
+    viasTerreno.push({ vi, tipo, pts, ancho: ANCHO_VIA_3D[tipo] || 6.2 });
+    viasNiveles.push(v);
+  }
+  const datosNiveles = { ...datos, v: viasNiveles };
   const cebras = enIntercambiador ? (datos.x || []).filter(([px, pz]) => !enZonaIntercambiador(px, pz)) : datos.x || [];
   const { cruces, alturaVia } = nivelarCruces(datosNiveles, alturaFn);
   const N = NIVELES_URBANOS;
   const Y_VIA = N.calzada;
-  const Y_CEBRA = N.calzada + 0.03;
+  const Y_PARCHE = N.calzada + 0.015;
+  const Y_CEBRA = N.calzada + 0.028;
+  const xVia0 = datos.cx * celdaM - 0.4;
+  const xVia1 = (datos.cx + 1) * celdaM + 0.4;
+  const zVia0 = datos.cz * celdaM - 0.4;
+  const zVia1 = (datos.cz + 1) * celdaM + 0.4;
   const accParcheCruce = new AcumuladorMalla(false, true);
-  for (const c of cruces) agregarParcheCruce(accParcheCruce, c.x, c.z, c.plano + 0.3, c.y + Y_VIA + 0.012);
+  const parchesEmitidos = new Set();
+  const emitirParche = (px, pz, radio) => {
+    if (px < xVia0 - 1.2 || px > xVia1 + 1.2 || pz < zVia0 - 1.2 || pz > zVia1 + 1.2) return;
+    const claveP = `${Math.round(px / 2.2)},${Math.round(pz / 2.2)}`;
+    if (parchesEmitidos.has(claveP)) return;
+    parchesEmitidos.add(claveP);
+    agregarParcheCruce(accParcheCruce, px, pz, radio, alturaVia, Y_PARCHE);
+  };
+  for (const c of cruces) {
+    if (c.x < xVia0 - 0.8 || c.x > xVia1 + 0.8 || c.z < zVia0 - 0.8 || c.z > zVia1 + 0.8) continue;
+    if (c.ramas <= 3 && c.anchoMax >= 9.0) continue;
+    emitirParche(c.x, c.z, Math.min(c.plano * 0.72, c.anchoMax * 0.42));
+  }
+
+  // Jerarquía vertical sutil entre clases viales (evita z-fighting en bifurcaciones y empalmes en Y)
+  const offsetClaseVia = (tipo) =>
+    tipo === 'primaria' ? Y_VIA + 0.008 : tipo === 'secundaria' ? Y_VIA + 0.004 : tipo === 'terciaria' ? Y_VIA : Y_VIA - 0.006;
 
   // Precalcular segmentos viales para ubicar fachadas y mobiliario
   const segVias = [];
   const segViasAncho = [];
   const opVia = { terreno: alturaFn };
-  for (const [tipo, , pts] of datos.v || []) {
-    const ancho = ANCHO_VIA_3D[tipo] || 6.2;
-    if (enIntercambiador && esViaElevada(pts)) {
+  for (let vi = 0; vi < (datos.v || []).length; vi++) {
+    const [tipo, , pts] = datos.v[vi];
+    let ancho = ANCHO_VIA_3D[tipo] || 6.2;
+    const esElev = enIntercambiador && esViaElevada(pts);
+    const p0 = pts[0], pN = pts[pts.length - 1];
+    const sentido = !esElev && pts.length >= 2 && tipo !== 'peatonal'
+      ? sentidoUnicoIntercambiador(manifest.id, p0[0], p0[1], pN[0], pN[1])
+      : 0;
+    if (esElev) {
       // El paso elevado dibuja su propia calzada.
+    } else if (sentido !== 0) {
+      const ptsDir = sentido < 0 ? [...pts].reverse() : pts;
+      const esAcceso = (p0[1] < -1410 && pN[1] < -1410) && Math.hypot(pN[0] - p0[0], pN[1] - p0[1]) < 45;
+      if (!(enIntercambiador && esAcceso)) {
+        if (!esAcceso && ancho < 9.2) ancho = 9.2;
+        for (const trozo of recortarPolilinea(ptsDir, xVia0, zVia0, xVia1, zVia1)) {
+          agregarCintaVia(accViaUnidireccional, accViaJunta, trozo, ancho, alturaVia, Y_VIA + 0.008, opVia);
+        }
+      }
     } else if (tipo === 'primaria' || tipo === 'secundaria' || tipo === 'terciaria') {
-      agregarCintaVia(accViaPrincipal, accViaJunta, pts, ancho, alturaVia, Y_VIA, opVia);
+      const yOff = offsetClaseVia(tipo);
+      for (const trozo of recortarPolilinea(pts, xVia0, zVia0, xVia1, zVia1)) {
+        agregarCintaVia(accViaPrincipal, accViaJunta, trozo, ancho, alturaVia, yOff, opVia);
+      }
     } else if (tipo !== 'peatonal') {
-      agregarCintaVia(accViaLocal, accViaJunta, pts, ancho, alturaVia, Y_VIA - 0.006, opVia);
+      for (const trozo of recortarPolilinea(pts, xVia0, zVia0, xVia1, zVia1)) {
+        agregarCintaVia(accViaLocal, accViaJunta, trozo, ancho, alturaVia, Y_VIA - 0.006, opVia);
+      }
     }
     if (tipo !== 'peatonal') {
       for (let s = 0; s < pts.length - 1; s++) {
-        segVias.push(pts[s][0], pts[s][1], pts[s + 1][0], pts[s + 1][1]);
-        segViasAncho.push(pts[s][0], pts[s][1], pts[s + 1][0], pts[s + 1][1], ancho);
+        const ax = pts[s][0], az = pts[s][1], bx = pts[s + 1][0], bz = pts[s + 1][1];
+        segVias.push(ax, az, bx, bz);
+        segViasAncho.push(ax, az, bx, bz, ancho);
       }
     }
   }
@@ -4456,7 +4600,11 @@ export function construirCelda3D(
 
   // Andenes continuos sobre la calzada con sardinel de concreto y corona biselada
   for (const anillo of datos.k || []) {
-    if (enIntercambiador && anilloEnZona(anillo)) continue;
+    if (enIntercambiador) {
+      if (anilloEnZona(anillo)) continue;
+      const ca = centroideAnillo(anillo);
+      if (ca.x > 1072 && ca.x < 1106 && ca.z > -1492 && ca.z < -1445) continue;
+    }
     agregarCapaElevada(accAcera, accSardinel, anillo, alturaVia, marcar(anillo, N.acera), 0.21, 11, { corte: corteAcera, corona: 0.14 });
   }
 
@@ -4538,10 +4686,10 @@ export function construirCelda3D(
   };
 
   montarCapa(accAgua, materiales.agua, false);
-  montarCapa(accManzana, materiales.manzana, true, false, grupo, 'calzada');
+  montarCapa(accManzana, materiales.manzana, true, false, grupo, 'suelo');
   montarCapa(accVerde, materiales.verde, true, false, grupo, 'suelo');
   montarCapa(accParque, materiales.parque, true, false, grupo, 'suelo');
-  montarCapa(accPlaza, materiales.plaza, true, false, grupo, 'calzada');
+  montarCapa(accPlaza, materiales.plaza, true, false, grupo, 'suelo');
   montarCapa(accPastoCancha, materiales.pastoCancha, true, false, grupo, 'suelo');
   montarCapa(accBordeCancha, materiales.bordeCancha, true, true, grupo);
   montarCapa(accMicrofutbol, materiales.canchaMicrofutbol, true, false, grupo, 'suelo');
@@ -4550,6 +4698,7 @@ export function construirCelda3D(
   montarCapa(accViaJunta, materiales.viaJunta, true, false, grupo, 'calzada');
   montarCapa(accViaLocal, materiales.viaLocal, true, false, grupo, 'calzada');
   montarCapa(accViaPrincipal, materiales.viaPrincipal, true, false, grupo, 'calzada');
+  montarCapa(accViaUnidireccional, materiales.viaUnidireccional || materiales.viaPrincipal, true, false, grupo, 'calzada');
   // Orden de dibujo: asfalto base, parche de cruce sin demarcación, luego cebras
   montarCapa(accParcheCruce, materiales.viaParche, true, false, grupo, 'calzada');
   montarCapa(accPasoCebra, materiales.pasoCebra, true, false, grupo, 'calzada');
@@ -4581,7 +4730,12 @@ export function construirCelda3D(
     const c = obtenerIntercambiador().celdas.get(`${datos.cx}_${datos.cz}`);
     if (c) {
       intercambiador = { choques: c.choques, faroles: c.faroles, luces: c.luces, mallas: [] };
-      for (const [geo, mat, sombra] of [[c.pasto, materiales.verde, false], [c.asfalto, materiales.viaJunta, false], [c.obra, materiales.skatepark, true]]) {
+      for (const [geo, mat, sombra, esMarca] of [
+        [c.pasto, materiales.verde, false, false],
+        [c.asfalto, materiales.viaJunta, false, false],
+        [c.obra, materiales.skatepark, true, false],
+        [c.marcas, materiales.skatepark, false, true],
+      ]) {
         if (!geo) continue;
         const malla = new THREE.Mesh(geo.clone(), mat);
         malla.name = 'intercambiador';
@@ -4589,7 +4743,7 @@ export function construirCelda3D(
         malla.castShadow = sombra && Boolean(calidad.sombras) && !calidad.esMovil && !calidad.altoMovil;
         malla.renderOrder = mat.userData.orden ?? 0;
         capas.push(malla);
-        intercambiador.mallas.push(malla);
+        if (!esMarca) intercambiador.mallas.push(malla);
       }
     }
   }
@@ -5276,9 +5430,9 @@ export function construirCelda3D(
       }
     };
 
-    // Parasoles / toldos colombianos y antejardines típicos en fachadas residenciales y comerciales
-    const maxParasoles = densUrb > 0.6 ? 40 : 22;
-    const maxAntejardines = densUrb > 0.6 ? 32 : 18;
+    // Parasoles / toldos colombianos y antejardines típicos en fachadas residenciales, comerciales y completado urbano
+    const maxParasoles = densUrb > 0.6 ? 76 : 44;
+    const maxAntejardines = densUrb > 0.6 ? 68 : 38;
     for (let i = 0; i < edificiosMeta.length; i++) {
       if (
         posParasolesCasa.length + posParasolesComercio.length >= maxParasoles &&
@@ -5291,15 +5445,15 @@ export function construirCelda3D(
         continue;
       }
       const rh = hashCoordenada(ed.centroX * 1.13 + 7.3, ed.centroZ * 0.91 - 4.1);
+      const esRelleno = ed.u === 'Completado urbano';
       const quiereParasol =
         posParasolesCasa.length + posParasolesComercio.length < maxParasoles &&
-        (ed.u === 'Comercio' ? rh < 0.68 : rh < 0.42);
+        (ed.u === 'Comercio' ? rh < 0.72 : esRelleno ? rh < 0.68 : rh < 0.46);
       const quiereAntejardin =
         posAntejardines.length < maxAntejardines &&
         ed.u !== 'Industrial' &&
         ed.u !== 'Comercio' &&
-        rh > 0.24 &&
-        rh < 0.68;
+        (esRelleno ? rh > 0.16 && rh < 0.88 : rh > 0.22 && rh < 0.72);
       if (!quiereParasol && !quiereAntejardin) continue;
 
       let mejor = null;
@@ -5444,24 +5598,29 @@ export function construirCelda3D(
           continue;
         }
       }
+      // En cruces sin semáforo: colocar PARE en los accesos secundarios (o más angostos) mirando al tráfico que llega
+      const anchoMaxCruce = Math.max(...cruce.ramas.map((r) => r[3] || 6.2));
       for (const item of cruce.ramas) {
         if (posSenalesTodas.length >= maxSenales) break;
+        const anchoRama = item[3] || 6.2;
+        const esSecundaria = cruce.ramas.every((r) => Math.abs((r[3] || 6.2) - anchoMaxCruce) < 0.6)
+          ? true
+          : anchoRama < anchoMaxCruce - 0.4;
+        if (!esSecundaria) continue;
         const ang = item[2];
         const tx = Math.cos(ang), tz = Math.sin(ang);
         const [sx, sz] = colocar(item, -1, 1.45);
         if (
+          (enIntercambiador && enZonaIntercambiador(sx, sz)) ||
           sobreEdificio(sx, sz, 0.8) ||
-          muyCercaDeCalzada(sx, sz, 0.15) ||
+          muyCercaDeCalzada(sx, sz, 0.4) ||
           !estaLejosDeLista(posSenalesTodas, sx, sz, 16) ||
-          !estaLejosDeLista(posSemaforosTodos, sx, sz, 6)
+          !estaLejosDeLista(posSemaforosTodos, sx, sz, 7)
         ) continue;
         // La cara de la señal mira hacia los vehículos que se acercan al cruce
-        const rs = hashCoordenada(sx * 1.17 + 3.1, sz * 0.89 - 2.3);
         const senalObj = { x: sx, y: sueloEn(sx, sz), z: sz, rot: Math.atan2(tx, tz), esc: 1 };
         posSenalesTodas.push(senalObj);
-        if (rs < 0.52) posSenalPare.push(senalObj);
-        else if (rs < 0.76) posSenalGiroIzq.push(senalObj);
-        else posSenalGiroDer.push(senalObj);
+        posSenalPare.push(senalObj);
       }
     }
 
@@ -5492,23 +5651,20 @@ export function construirCelda3D(
         const nz = ux;
         const angBase = Math.atan2(-nz, nx);
 
-        // Sitios de repartidores a domicilio, paraderos, tótems neón, carretas ambulantes, señales NO PARQUEAR y vallas
-        if (largo >= 12 && edificiosMeta.length >= 2) {
+        // Señales verticales NO PARQUEAR en tramos rectos urbanos (incluso en avenidas sin edificios contiguos)
+        if (largo >= 12 && posSenalesTodas.length < maxSenales) {
           const midX = (x0 + x1) * 0.5;
           const midZ = (z0 + z1) * 0.5;
           const rTramo = hashCoordenada(midX, midZ);
-          const ladoInicial = rTramo > 0.5 ? 1 : -1;
-          const offHub = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 1.42;
-
-          // Señales verticales NO PARQUEAR y GIRO en tramos urbanos
-          if (posSenalesTodas.length < maxSenales && rTramo < 0.44) {
-            const offSen = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 0.92;
-            const snx = x0 + dx * 0.32 + nx * offSen * -ladoPosteVia;
-            const snz = z0 + dz * 0.32 + nz * offSen * -ladoPosteVia;
+          if ((esAvenida && rTramo < 0.34) || (edificiosMeta.length >= 2 && rTramo < 0.28)) {
+            const offSen = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 1.05;
+            const snx = x0 + dx * 0.35 + nx * offSen * -ladoPosteVia;
+            const snz = z0 + dz * 0.35 + nz * offSen * -ladoPosteVia;
             if (
+              !(enIntercambiador && enZonaIntercambiador(snx, snz)) &&
               !sobreEdificio(snx, snz, 0.75) &&
-              !muyCercaDeCalzada(snx, snz, 0.14) &&
-              estaLejosDeLista(posSenalesTodas, snx, snz, 22)
+              !muyCercaDeCalzada(snx, snz, 0.4) &&
+              estaLejosDeLista(posSenalesTodas, snx, snz, 26)
             ) {
               const sObj = {
                 x: snx,
@@ -5518,11 +5674,18 @@ export function construirCelda3D(
                 esc: 1,
               };
               posSenalesTodas.push(sObj);
-              if (rTramo < 0.24) posSenalNoParquear.push(sObj);
-              else if (rTramo < 0.34) posSenalGiroIzq.push(sObj);
-              else posSenalGiroDer.push(sObj);
+              posSenalNoParquear.push(sObj);
             }
           }
+        }
+
+        // Sitios de repartidores a domicilio, paraderos, tótems neón, carretas ambulantes y vallas
+        if (largo >= 12 && edificiosMeta.length >= 2) {
+          const midX = (x0 + x1) * 0.5;
+          const midZ = (z0 + z1) * 0.5;
+          const rTramo = hashCoordenada(midX, midZ);
+          const ladoInicial = rTramo > 0.5 ? 1 : -1;
+          const offHub = (ANCHO_VIA_3D[tipo] || 6.2) * 0.5 + 1.42;
 
           let hx = 0;
           let hz = 0;
@@ -5642,7 +5805,7 @@ export function construirCelda3D(
           if (
             posFarolas.length < maxFarolas &&
             !sobreEdificio(fx, fz, 0.82) &&
-            !muyCercaDeCalzada(fx, fz, 0.14) &&
+            !muyCercaDeCalzada(fx, fz, manifest.id === 'aguazul' && enCorredorIntercambiador(fx, fz) ? 0.65 : 0.14) &&
             estaLejosDeLista(posFarolas, fx, fz, 16)
           ) {
             const fy = sueloEn(fx, fz);

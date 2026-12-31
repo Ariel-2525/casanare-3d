@@ -13,14 +13,36 @@ const RECURSOS = [];
 const VERSION_DATOS = 'dev';
 const REVISION_CELDAS = 'r3';
 const VERSION_MODELOS = 'dev';
+const REVISION_MODELOS = 'r2';
 const CACHE_SHELL = `${VERSION}-shell`;
 const CACHE_DATOS = `${VERSION}-datos`;
-const CACHE_MODELOS = `casanare-3d-modelos-${VERSION_MODELOS}`;
+const CACHE_MODELOS = `casanare-3d-modelos-${VERSION_MODELOS}-${REVISION_MODELOS}`;
 const CACHE_CELDAS = `casanare-3d-celdas-${VERSION_DATOS}-${REVISION_CELDAS}`;
 const MAX_CELDAS_CACHE = 240;
 
 const SHELL_URLS = ['./', './index.html', './favicon.svg', './manifest.webmanifest', './icono-192.png', ...RECURSOS];
-const MODELOS_BASE = ['./modelos/llanero.glb', './modelos/auto_deportivo.glb'];
+const MODELOS_BASE = [
+  './modelos/llanero.glb',
+  './modelos/auto_deportivo.glb',
+  './modelos/flota_sedan.glb',
+  './modelos/flota_coupe.glb',
+  './modelos/flota_pickup.glb',
+  './modelos/flota_suv.glb',
+  './modelos/flota_moto.glb',
+  './modelos/flota_piloto.glb',
+];
+
+function esRespuestaValida(resp, req = null) {
+  if (!resp || !resp.ok || resp.status !== 200) return false;
+  if (req && req.mode === 'navigate') return true;
+  const ruta = req ? new URL(req.url).pathname : '';
+  if (!req || /\/(modelos|celdas|datos|recursos)\//.test(ruta)) {
+    const ct = (resp.headers.get('content-type') || '').toLowerCase();
+    // Evita guardar el fallback HTML de la SPA como si fuera un modelo GLB, celda o bundle JS/CSS.
+    if (ct.includes('text/html')) return false;
+  }
+  return true;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -43,7 +65,12 @@ self.addEventListener('install', (event) => {
         // Se completará en la siguiente visita con conexión
       }
       const modelos = await caches.open(CACHE_MODELOS);
-      await Promise.allSettled(MODELOS_BASE.map((u) => modelos.add(u)));
+      await Promise.allSettled(
+        MODELOS_BASE.map(async (u) => {
+          const resp = await fetch(u);
+          if (esRespuestaValida(resp)) await modelos.put(u, resp);
+        })
+      );
       await self.skipWaiting();
     })()
   );
@@ -68,7 +95,7 @@ async function primeroRed(event, nombre, limite = 0) {
   const cache = await caches.open(nombre);
   try {
     const resp = await fetch(event.request);
-    if (resp.ok) {
+    if (esRespuestaValida(resp, event.request)) {
       const copia = resp.clone();
       event.waitUntil(
         cache.put(event.request, copia).then(() => (limite ? recortarCache(cache, limite) : null)).catch(() => {})
@@ -77,7 +104,7 @@ async function primeroRed(event, nombre, limite = 0) {
     return resp;
   } catch (err) {
     const respaldo = await cache.match(event.request, { ignoreSearch: true, ignoreVary: true });
-    if (respaldo) return respaldo;
+    if (respaldo && esRespuestaValida(respaldo, event.request)) return respaldo;
     throw err;
   }
 }
@@ -86,9 +113,12 @@ async function primeroCache(event, nombre, limite = 0) {
   const cache = await caches.open(nombre);
   // Algunos servidores envían `Vary: Origin`; los recursos estáticos son los mismos para todos.
   const enCache = await cache.match(event.request, { ignoreVary: true });
-  if (enCache) return enCache;
+  if (enCache) {
+    if (esRespuestaValida(enCache, event.request)) return enCache;
+    await cache.delete(event.request, { ignoreVary: true });
+  }
   const resp = await fetch(event.request);
-  if (resp.ok) {
+  if (esRespuestaValida(resp, event.request)) {
     const copia = resp.clone();
     event.waitUntil(
       cache.put(event.request, copia).then(() => (limite ? recortarCache(cache, limite) : null)).catch(() => {})

@@ -2970,10 +2970,11 @@ export class AplicacionCasanare {
     );
   }
 
-  _actualizarAvisoCarga({ cargadas, pendientes }) {
-    if (pendientes > 0) {
+  _actualizarAvisoCarga({ cargadas, pendientes, centroListo = false }) {
+    // Durante la exploración normal el streaming de celdas periféricas ocurre en silencio sin molestar en pantalla.
+    if (pendientes > 0 && !centroListo && !this.cargando) {
       this.dom.avisoCarga.hidden = false;
-      this.dom.avisoCarga.textContent = `Cargando celdas (${cargadas} listas, ${pendientes} en curso)…`;
+      this.dom.avisoCarga.textContent = `Cargando zona (${cargadas} listas)…`;
     } else {
       this.dom.avisoCarga.hidden = true;
     }
@@ -3051,6 +3052,10 @@ export class AplicacionCasanare {
           : this.vehiculo === 'bicicleta'
             ? CAJA_FLOTA.bici
             : null;
+      this.camara.getWorldDirection(this._vDir);
+      const lenCam = Math.hypot(this._vDir.x, this._vDir.z) || 1;
+      const camUx = this._vDir.x / lenCam;
+      const camUz = this._vDir.z / lenCam;
       const jugadorSuelo =
         this.modo === 'explorador' && this.vehiculo !== 'avioneta'
           ? {
@@ -3059,6 +3064,8 @@ export class AplicacionCasanare {
               z: this.jugador.z,
               yaw: this.jugador.yaw,
               caja: cajaJugador,
+              camUx,
+              camUz,
             }
           : null;
       const altCam =

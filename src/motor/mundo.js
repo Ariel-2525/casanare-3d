@@ -302,9 +302,9 @@ export class Mundo3D {
         const d2 = dx * dx + dz * dz;
         if (d2 > 15 * 15) continue;
         const avance = dx * ux + dz * uz;
-        if (avance < 1.8 || avance > 13.5) continue;
+        if (avance < 3.4 || avance > 13.5) continue;
         const lat = Math.abs(-dx * uz + dz * ux);
-        if (lat < 6.4) {
+        if (lat < 5.6) {
           return sem.eje === 'NS' ? this.estadoSemaforoNS : this.estadoSemaforoEO;
         }
       }
@@ -391,9 +391,11 @@ export class Mundo3D {
     this._fachadasPendientes = false;
     let hechas = 0;
     for (const celda of [...this.celdas.values()]) {
-      const cerca = Math.max(Math.abs(celda.cx - cx), Math.abs(celda.cz - cz)) <= 1;
-      const quiere = Boolean(this.calidad.detalleFachada) && cerca;
-      if (Boolean(celda.detalleFachada) === quiere) continue;
+      const dist = Math.max(Math.abs(celda.cx - cx), Math.abs(celda.cz - cz));
+      const actual = Boolean(celda.detalleFachada);
+      // Histéresis (<= 2 activa detalle, > 3 lo retira) para evitar reconstruir celdas en el borde al caminar/conducir.
+      const quiere = Boolean(this.calidad.detalleFachada) && (actual ? dist <= 3 : dist <= 2);
+      if (actual === quiere) continue;
       if (hechas >= maximo) {
         this._fachadasPendientes = true;
         return;
@@ -486,7 +488,8 @@ export class Mundo3D {
 
     const lim = this.manifest.limites;
     const radio = this.calidad.radio;
-    const radioDescarga = radio;
+    // Histéresis de +1 celda al descargar en juego vivo para evitar tirones al cruzar bordes de celda.
+    const radioDescarga = forzar || this.modoCarga ? radio : radio + 1;
 
     // Descargar celdas fuera del radio
     let descargo = false;
@@ -504,11 +507,20 @@ export class Mundo3D {
     }
     if (descargo) {
       this.versionCeldas++;
-      const celdaM = this.manifest.proyeccion.celda || 256;
-      this.bloques.actualizar(x, z, celdaM, (this.calidad.distCerca || 300), Infinity);
-      this._bloquesPendientes = false;
+      if (forzar || this.modoCarga) {
+        const celdaM = this.manifest.proyeccion.celda || 256;
+        this.bloques.actualizar(x, z, celdaM, (this.calidad.distCerca || 300), Infinity);
+        this._bloquesPendientes = false;
+      } else {
+        // Reconstrucción escalonada en el bucle de render (máx. 1 bloque por cuadro) para no colgar el hilo.
+        this._bloquesPendientes = true;
+      }
     }
-    this._sincronizarDetalleFachada(cx, cz, forzar ? Infinity : 1);
+    if (forzar || this.modoCarga) {
+      this._sincronizarDetalleFachada(cx, cz, Infinity);
+    } else {
+      this._fachadasPendientes = true;
+    }
 
     // Planificar carga ordenada por distancia al foco
     const solicitadas = [];
@@ -581,9 +593,9 @@ export class Mundo3D {
       this._construccionProgramada = false;
       this._construirPendientes();
     };
-    if (this.modoCarga && typeof requestAnimationFrame === 'function') {
-      // Cede un cuadro a la animación de carga entre tandas.
-      requestAnimationFrame(() => setTimeout(turno, 0));
+    if (typeof requestAnimationFrame === 'function') {
+      // Cede al menos un cuadro de render entre celdas construidas para mantener fluidez.
+      requestAnimationFrame(() => setTimeout(turno, this.modoCarga ? 0 : 12));
       setTimeout(turno, 120);
     } else {
       setTimeout(turno, 0);
@@ -593,22 +605,25 @@ export class Mundo3D {
   /** Construye celdas con un presupuesto de tiempo por turno para no congelar la interfaz. */
   _construirPendientes() {
     const inicio = performance.now();
-    const presupuesto = this.modoCarga ? 40 : this.celdas.size < 9 ? 24 : 8;
+    const presupuesto = this.modoCarga ? 40 : this.celdas.size < 9 ? 20 : 4;
+    const maxPorTurno = this.modoCarga ? 8 : this.celdas.size < 9 ? 2 : 1;
+    let construidas = 0;
     this._colaConstruccion.sort((p, q) => p.item.d2 - q.item.d2);
     while (this._colaConstruccion.length > 0) {
       const { item, datos, signal } = this._colaConstruccion.shift();
       if (signal.aborted) continue;
       const dx = Math.abs(item.cx - (this.ultimoCentroCx ?? item.cx));
       const dz = Math.abs(item.cz - (this.ultimoCentroCz ?? item.cz));
-      if (dx <= this.calidad.radio && dz <= this.calidad.radio && !this.celdas.has(item.clave)) {
+      if (dx <= this.calidad.radio + 1 && dz <= this.calidad.radio + 1 && !this.celdas.has(item.clave)) {
         try {
-          const cerca = Math.max(Math.abs(item.cx - (this.ultimoCentroCx ?? item.cx)), Math.abs(item.cz - (this.ultimoCentroCz ?? item.cz))) <= 1;
+          const cerca = Math.max(dx, dz) <= 2;
           const calidadCelda = { ...this.calidad, detalleFachada: Boolean(this.calidad.detalleFachada) && cerca };
           const celdaObj = construirCelda3D(datos, this.manifest, calidadCelda, this.materiales, this.geoFlora);
           celdaObj.detalleFachada = calidadCelda.detalleFachada;
           this.grupoCeldas.add(celdaObj.grupo);
           this._registrarCelda(item.clave, celdaObj);
           this.versionCeldas++;
+          construidas++;
           if (!this._notificoPrimera && typeof this.onPrimeraCelda === 'function') {
             if (item.cx === this.ultimoCentroCx && item.cz === this.ultimoCentroCz) {
               this._notificoPrimera = true;
@@ -621,16 +636,21 @@ export class Mundo3D {
         }
       }
       this._terminarCarga(item);
-      if (performance.now() - inicio > presupuesto) break;
+      if (construidas >= maxPorTurno || performance.now() - inicio > presupuesto) break;
     }
     if (this._colaConstruccion.length > 0) this._programarConstruccion();
   }
 
   _emitirEstadoCarga() {
     if (typeof this.onEstadoCarga === 'function') {
+      const centroListo =
+        this.ultimoCentroCx !== null &&
+        this.ultimoCentroCz !== null &&
+        this.celdas.has(`${this.ultimoCentroCx}_${this.ultimoCentroCz}`);
       this.onEstadoCarga({
         cargadas: this.celdas.size,
         pendientes: this.enCarga + this.cola.length,
+        centroListo,
       });
     }
   }
@@ -705,7 +725,7 @@ export class Mundo3D {
     const cz = Math.floor(z / celdaM);
     const lx = x - cx * celdaM;
     const lz = z - cz * celdaM;
-    const margen = 30;
+    const margen = 2.5;
     const ox = lx < margen ? -1 : lx > celdaM - margen ? 1 : 0;
     const oz = lz < margen ? -1 : lz > celdaM - margen ? 1 : 0;
     const yMax = yBase + 4.5;
@@ -1091,21 +1111,30 @@ export class Mundo3D {
     const maxDistArbol = q.distArboles || 260;
     const maxDistArbolLejos = q.distArbolesLejos || 700;
 
-    if (this._fachadasPendientes && this.ultimoCentroCx !== null) {
-      this._sincronizarDetalleFachada(this.ultimoCentroCx, this.ultimoCentroCz, forzar ? Infinity : 1);
-    }
     camara.getWorldDirection(this._dirTmp);
-    const movido = this._lotesPos.distanceToSquared(cam) > 24 * 24;
-    const girado = this._lotesDir.dot(this._dirTmp) < 0.94;
+    const movido = this._lotesPos.distanceToSquared(cam) > 10 * 10;
+    const girado = this._lotesDir.dot(this._dirTmp) < 0.96;
     const ahora = performance.now();
     const cambio =
       this._lotesVersion === -1 ||
       this._lotesElevada !== vistaElevada ||
       (this._lotesVersion !== this.versionCeldas && (ahora - (this._lotesT || 0) > 250 || this.enCarga === 0));
     if (cambio) this._lotesT = ahora;
+    let construyoBloque = false;
     if (forzar || movido || girado || cambio || this._bloquesPendientes) {
       const distCerca = (q.distCerca || 300) + alturaCam * 0.6;
-      this._bloquesPendientes = this.bloques.actualizar(cam.x, cam.z, celdaM, distCerca, forzar ? Infinity : 8);
+      const antes = this._bloquesPendientes;
+      this._bloquesPendientes = this.bloques.actualizar(cam.x, cam.z, celdaM, distCerca, forzar ? Infinity : 4);
+      construyoBloque = antes || this._bloquesPendientes;
+    }
+    if (
+      this._fachadasPendientes &&
+      this.ultimoCentroCx !== null &&
+      !construyoBloque &&
+      (forzar || ahora - (this._ultimaFachadaMs || 0) > 380)
+    ) {
+      this._ultimaFachadaMs = ahora;
+      this._sincronizarDetalleFachada(this.ultimoCentroCx, this.ultimoCentroCz, forzar ? Infinity : 1);
     }
     if (forzar || movido || girado || cambio) {
       this._lotesVersion = this.versionCeldas;
@@ -1122,20 +1151,20 @@ export class Mundo3D {
         const dz = Math.max(z0 - cam.z, 0, cam.z - (z0 + celdaM));
         const d = Math.hypot(dx, dz, alturaCam * 0.5);
         const cx = x0 + celdaM / 2 - cam.x, cz = z0 + celdaM / 2 - cam.z;
-        // Descartar celdas claramente detrás de la cámara
-        const detras = !vistaElevada && d > 120 && (cx * ux + cz * uz) < -celdaM * 0.75;
-        const detalle = !detras && d <= maxDistDetalle * (celda.grupoDetalle.visible ? 1.1 : 1);
+        // Margen amplio detrás de la cámara para evitar aparición brusca al girar
+        const detras = !vistaElevada && d > 180 && (cx * ux + cz * uz) < -celdaM * 1.15;
+        const detalle = !detras && d <= maxDistDetalle * (celda.grupoDetalle.visible ? 1.15 : 1);
         celda.grupoDetalle.visible = detalle;
         if (detras) continue;
         if (d <= maxDistArbolLejos + alturaCam) {
           for (const i of celda.instancias) this.lotes.agregar(i);
-          celda._arbolCerca = d <= maxDistArbol * (celda._arbolCerca ? 1.12 : 1);
+          celda._arbolCerca = d <= maxDistArbol * (celda._arbolCerca ? 1.15 : 1);
           const arboles = celda._arbolCerca ? celda.instanciasArboles : celda.instanciasLejanas;
           for (const i of arboles) this.lotes.agregar(i);
         }
         if (detalle) {
           for (const i of celda.instanciasDetalle) {
-            if (i.menor && d > maxDistDetalle * 0.4) continue;
+            if (i.menor && d > maxDistDetalle * 0.72) continue;
             this.lotes.agregar(i);
           }
         }

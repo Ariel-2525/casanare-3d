@@ -78,6 +78,61 @@ export function esViaElevada(pts) {
   return ELEVADOS.some(([x0, z0, x1, z1]) => Math.abs(a[0] - x0) < 0.2 && Math.abs(a[1] - z0) < 0.2 && Math.abs(b[0] - x1) < 0.2 && Math.abs(b[1] - z1) < 0.2);
 }
 
+/** Corredor de doble calzada unidireccional + accesos del intercambiador de Aguazul. */
+export function enCorredorIntercambiador(x, z) {
+  return x >= 1020 && x <= 1220 && z >= -1690 && z <= -1120;
+}
+
+/**
+ * Devuelve +1 si el tramo [a -> b] pertenece a una calzada unidireccional en su propio sentido,
+ * -1 si está invertido respecto al flujo real, o 0 si es una vía bidireccional normal.
+ */
+export function sentidoUnicoIntercambiador(manifestId, ax, az, bx, bz) {
+  if (manifestId !== INTERCAMBIADOR.ciudad) return 0;
+  const mx = (ax + bx) * 0.5;
+  const mz = (az + bz) * 0.5;
+  if (!enCorredorIntercambiador(mx, mz)) return 0;
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len = Math.hypot(dx, dz);
+  if (len < 0.5) return 0;
+  const ux = dx / len;
+  const uz = dz / len;
+
+  // El puente elevado (EJE) es bidireccional; solo sus accesos a nivel y la doble calzada son unidireccionales.
+  if (
+    distanciaLinea(mx, mz, EJE) < 4.5 &&
+    distanciaLinea(ax, az, EJE) < 2.5 &&
+    distanciaLinea(bx, bz, EJE) < 2.5
+  ) {
+    return 0;
+  }
+
+  const xCentro = 1072.0 - 0.12 * (mz + 1413.3);
+
+  // Calzada oriental (sube hacia el norte/este: -Z / +X), RAMAL_SE y ACCESO_2
+  if (
+    (mz > -1415 && mx >= xCentro && mx < xCentro + 18) ||
+    distanciaSeg(mx, mz, [1076.8, -1413.9], [1081.9, -1450.7]) < 4.2 ||
+    distanciaLinea(mx, mz, RAMAL_SE) < 6.0 ||
+    (distanciaLinea(ax, az, RAMAL_SE) < 3.0 && distanciaLinea(bx, bz, RAMAL_SE) < 3.0)
+  ) {
+    return uz < -0.25 ? 1 : uz > 0.25 ? -1 : 0;
+  }
+
+  // Calzada occidental (baja hacia el sur: +Z), RAMAL_SO y ACCESO_1
+  if (
+    (mz > -1415 && mx < xCentro && mx > xCentro - 18) ||
+    distanciaLinea(mx, mz, RAMAL_SO) < 6.0 ||
+    (distanciaLinea(ax, az, RAMAL_SO) < 3.0 && distanciaLinea(bx, bz, RAMAL_SO) < 3.0) ||
+    distanciaSeg(mx, mz, [1081.9, -1450.7], [1067.3, -1412.7]) < 4.2
+  ) {
+    return uz > 0.25 ? 1 : uz < -0.25 ? -1 : 0;
+  }
+
+  return 0;
+}
+
 export function anilloEnZona(anillo) {
   let x = 0, z = 0, n = 0;
   for (const p of anillo) { x += p[0]; z += p[1]; if (enZonaIntercambiador(p[0], p[1])) n++; }
@@ -265,7 +320,7 @@ function construirIntercambiador() {
     const cz = cx === 3 ? -7 : z < -1536 ? -7 : -6;
     const k = `${cx}_${cz}`;
     let c = piezas.get(k);
-    if (!c) piezas.set(k, (c = { obra: new Malla(false), asfalto: new Malla(true), pasto: new Malla(true), choques: [], faroles: [], luces: [] }));
+    if (!c) piezas.set(k, (c = { obra: new Malla(false), marcas: new Malla(false), asfalto: new Malla(true), pasto: new Malla(true), choques: [], faroles: [], luces: [] }));
     return c;
   };
   const en = (p) => celdaDe(p[0], p[2]);
@@ -656,15 +711,15 @@ function construirIntercambiador() {
   }
 
   // Demarcación sobre las vías elevadas.
-  const marca = 0.08;
-  const trazo = (v, s0, s1, o, ancho, col, paso = 4) => {
+  const marca = 0.095;
+  const trazo = (v, s0, s1, o, ancho, col, paso = 1.5) => {
     const n = Math.max(1, Math.ceil((s1 - s0) / paso));
     let prev = null;
     for (let i = 0; i <= n; i++) {
       const s = s0 + ((s1 - s0) * i) / n;
       const q = estacion(v, s);
       const par = [lat(q, o - ancho / 2, marca), lat(q, o + ancho / 2, marca)];
-      if (prev) capa('obra', prev[0], prev[1], par[1], par[0], col);
+      if (prev) capa('marcas', prev[0], prev[1], par[1], par[0], col);
       prev = par;
     }
   };
@@ -678,7 +733,7 @@ function construirIntercambiador() {
     return { x: l('x'), z: l('z'), s, nx, nz, tx: nz, tz: -nx, m: l('m'), y: l('y'), alto: l('alto') };
   }
   for (const v of vias) {
-    const ini = v.id === 'eje' ? 14 : 16, fin = v.id === 'eje' ? v.largo - 12 : (v.id === 'oeste' ? finA : finB) + 2;
+    const ini = v.id === 'eje' ? 0 : 16, fin = v.id === 'eje' ? v.largo - 12 : (v.id === 'oeste' ? finA : finB) + 2;
     for (const o of [-0.2, 0.2]) trazo(v, ini, fin, o, 0.17, C.amarillo);
     contar('dobleAmarilla', fin - ini);
     for (const l of [-1, 1]) trazo(v, ini, fin, l * (v.hw - 0.4), 0.2, C.blanco);
@@ -694,7 +749,7 @@ function construirIntercambiador() {
     }
   }
   function flecha(q, yFn) {
-    const M = celdaDe(q.x, q.z).obra;
+    const M = celdaDe(q.x, q.z).marcas;
     const P = (u, w) => { const x = q.x + q.tx * u + q.nx * w, z = q.z + q.tz * u + q.nz * w; return [x, yFn(x, z), z]; };
     M.piso(P(-2.4, -0.14), P(-2.4, 0.14), P(0.8, 0.14), P(0.8, -0.14), C.blanco);
     M.cara(P(0.8, -0.6), P(0.8, 0.6), P(2.6, 0), ARRIBA, C.blanco);
@@ -771,7 +826,7 @@ function construirIntercambiador() {
   function linea(a, b, ancho, col) {
     const [tx, tz] = norm(b[0] - a[0], b[2] - a[2]);
     const nx = -tz * ancho / 2, nz = tx * ancho / 2;
-    capa('obra', [a[0] + nx, a[1] + 0.01, a[2] + nz], [a[0] - nx, a[1] + 0.01, a[2] - nz], [b[0] - nx, b[1] + 0.01, b[2] - nz], [b[0] + nx, b[1] + 0.01, b[2] + nz], col);
+    capa('marcas', [a[0] + nx, a[1] + 0.01, a[2] + nz], [a[0] - nx, a[1] + 0.01, a[2] - nz], [b[0] - nx, b[1] + 0.01, b[2] - nz], [b[0] + nx, b[1] + 0.01, b[2] + nz], col);
   }
   bifurcacion(BAJAS[0].pts, RAMAL_SO, 4, 70, 5.3, yBajo);
   bifurcacion(BAJAS[0].pts, RAMAL_SE, 4, 70, 5.3, yBajo);
@@ -779,6 +834,85 @@ function construirIntercambiador() {
     const inv = [...v.pts].reverse();
     const alt = (x, z) => Math.max(yBajo(x, z), v.yEn(abscisa(v.pts, x, z)) + marca);
     bifurcacion(BAJAS[1].pts, inv, 4, 70, v.hw, alt);
+  }
+  // Triangulación limpia del empalme sur (ACCESO_1, ACCESO_2 y cuña central) sin solapamientos.
+  {
+    const q0 = estacion(eje, 0);
+    const yAsf = (x, z) => relieve(x, z) + Y_VIA + 0.008;
+    const yMar = (x, z) => relieve(x, z) + Y_VIA + 0.022;
+    const pt = (x, z, fn = yAsf) => [x, fn(x, z), z];
+    const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const bordeSO = (z) => {
+      const t = Math.max(0, Math.min(1, (z + 1458.9) / (-1412.7 + 1458.9)));
+      return [1077.17 + (1071.87 - 1077.17) * t, -1459.42 + (-1412.18 + 1459.42) * t];
+    };
+    const bordeSE = (z) => {
+      const t = Math.max(0, Math.min(1, (z + 1413.9) / (-1431.6 + 1413.9)));
+      return [1072.54 + (1079.74 - 1072.54) * t, -1415.63 + (-1433.33 + 1415.63) * t];
+    };
+    const eIzq = [q0.x - q0.nx * eje.hw, q0.z - q0.nz * eje.hw];
+    const eCen = [q0.x, q0.z];
+    const eDer = [q0.x + q0.nx * eje.hw, q0.z + q0.nz * eje.hw];
+    const soEmpalme = bordeSO(-1427.0);
+    const soFin = bordeSO(-1414.5);
+    const seIni = bordeSE(-1414.5);
+    const seEmpalme = bordeSE(-1425.0);
+
+    const N = 10;
+    const L1 = [], R1 = [], L2 = [], R2 = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const pL1 = t <= 0.65 ? mix(eIzq, soEmpalme, t / 0.65) : mix(soEmpalme, soFin, (t - 0.65) / 0.35);
+      const pR1 = mix(eCen, soFin, t);
+      L1.push(pL1);
+      R1.push(pR1);
+
+      const pL2 = mix(seIni, eCen, t);
+      const pR2 = t <= 0.35 ? mix(seIni, seEmpalme, t / 0.35) : mix(seEmpalme, eDer, (t - 0.35) / 0.65);
+      L2.push(pL2);
+      R2.push(pR2);
+    }
+
+    for (let i = 0; i < N; i++) {
+      const a0 = pt(...L1[i]), a1 = pt(...R1[i]), b0 = pt(...L1[i + 1]), b1 = pt(...R1[i + 1]);
+      capa('asfalto', a0, a1, b1, b0, ASF_UV);
+      superficie(a0, a1, b1, b0);
+      if (i / N < 0.65) {
+        linea(pt(...L1[i], yMar), pt(...L1[i + 1], yMar), 0.16, C.blanco);
+      } else if (i % 2 === 0) {
+        linea(pt(...L1[i], yMar), pt(...L1[i + 1], yMar), 0.14, C.blanco);
+      }
+      linea(pt(...R1[i], yMar), pt(...R1[i + 1], yMar), 0.16, C.blanco);
+
+      const c0 = pt(...L2[i]), c1 = pt(...R2[i]), d0 = pt(...L2[i + 1]), d1 = pt(...R2[i + 1]);
+      capa('asfalto', c0, c1, d1, d0, ASF_UV);
+      superficie(c0, c1, d1, d0);
+      linea(pt(...L2[i], yMar), pt(...L2[i + 1], yMar), 0.16, C.blanco);
+      if (i / N >= 0.35) {
+        linea(pt(...R2[i], yMar), pt(...R2[i + 1], yMar), 0.16, C.blanco);
+      } else if (i % 2 === 0) {
+        linea(pt(...R2[i], yMar), pt(...R2[i + 1], yMar), 0.14, C.blanco);
+      }
+
+      // Cuña central limpia entre ACCESO_1 (R1[i..i+1]) y ACCESO_2 (L2[N-i..N-i-1]).
+      const gA = pt(...R1[i]), gB = pt(...L2[N - i]), gC = pt(...L2[N - i - 1]), gD = pt(...R1[i + 1]);
+      capa('asfalto', gA, gB, gC, gD, ASF_UV);
+      superficie(gA, gB, gC, gD);
+      if (i >= 1 && i <= N - 2 && i % 2 === 1) {
+        const vm = mix(R1[i - 1], L2[N - i + 1], 0.5);
+        linea(pt(...vm, yMar), pt(...R1[i + 1], yMar), 0.24, C.blanco);
+        linea(pt(...vm, yMar), pt(...L2[N - i - 1], yMar), 0.24, C.blanco);
+      }
+    }
+
+    // Flechas direccionales en ambos accesos.
+    const f1 = mix(mix(L1[3], R1[3], 0.5), mix(L1[4], R1[4], 0.5), 0.5);
+    const d1 = norm(R1[4][0] - R1[2][0], R1[4][1] - R1[2][1]);
+    flecha({ x: f1[0], z: f1[1], tx: d1[0], tz: d1[1], nx: -d1[1], nz: d1[0] }, yMar);
+
+    const f2 = mix(mix(L2[5], R2[5], 0.5), mix(L2[6], R2[6], 0.5), 0.5);
+    const d2 = norm(R2[7][0] - R2[5][0], R2[7][1] - R2[5][1]);
+    flecha({ x: f2[0], z: f2[1], tx: d2[0], tz: d2[1], nx: -d2[1], nz: d2[0] }, yMar);
   }
   // Cuña de chevrones en la horquilla elevada.
   {
@@ -916,9 +1050,9 @@ function construirIntercambiador() {
 
   const celdas = new Map();
   for (const [k, c] of piezas) {
-    celdas.set(k, { obra: c.obra.geometria(), asfalto: c.asfalto.geometria(), pasto: c.pasto.geometria(), choques: c.choques, faroles: c.faroles, luces: c.luces });
+    celdas.set(k, { obra: c.obra.geometria(), marcas: c.marcas.geometria(), asfalto: c.asfalto.geometria(), pasto: c.pasto.geometria(), choques: c.choques, faroles: c.faroles, luces: c.luces });
   }
-  const triangulos = [...piezas.values()].reduce((n, c) => n + (c.obra.p.length + c.asfalto.p.length + c.pasto.p.length) / 9, 0);
+  const triangulos = [...piezas.values()].reduce((n, c) => n + (c.obra.p.length + c.marcas.p.length + c.asfalto.p.length + c.pasto.p.length) / 9, 0);
 
   return {
     celdas, choques, faroles, elementos, triangulos, vias, yPuente, yLosa, span, enPuente,

@@ -67,9 +67,9 @@ export const CATALOGO_TRAFICO_GLB = {
 };
 
 const _loader = new GLTFLoader();
-_loader.setMeshoptDecoder(MeshoptDecoder);
+if (MeshoptDecoder?.supported) _loader.setMeshoptDecoder(MeshoptDecoder);
 
-const _meshoptListo = MeshoptDecoder.ready || Promise.resolve();
+const _meshoptListo = Promise.resolve(MeshoptDecoder?.ready).catch(() => {});
 const _cache = new Map();
 const _promesas = new Map();
 const _cacheVehiculos = new Map();

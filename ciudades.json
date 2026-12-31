@@ -120,6 +120,11 @@
           "nombre": "Intercambiador Vial",
           "lat": 5.185185,
           "lon": -72.541176
+        },
+        {
+          "nombre": "Estación de Policía · Calle 18 Cra 18",
+          "lat": 5.176251,
+          "lon": -72.54554
         }
       ]
     },

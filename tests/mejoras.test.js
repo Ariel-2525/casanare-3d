@@ -159,3 +159,40 @@ test('SistemaSitios soporta múltiples sitios activos y Aguazul incluye los nuev
   assert.ok(nombres.some((n) => /Parque de Skate/i.test(n)), 'Falta Parque de Skate en manifest de Aguazul');
   assert.ok(nombres.some((n) => /Intercambiador Vial/i.test(n)), 'Falta Intercambiador Vial en manifest de Aguazul');
 });
+
+test('CANCHA_CUBIERTA queda centrada sobre la cancha real de 1_-2 y las vías de Yopal no sobresalen de su celda', async () => {
+  const { gunzipSync } = await import('node:zlib');
+  const { CANCHA_CUBIERTA } = await import('../src/motor/cruceCalle15.js');
+  const { construirCelda3D, crearGeometriasFloraYMobiliario, crearMaterialesMundo } = await import('../src/motor/mallas.js');
+
+  const dAg = JSON.parse(gunzipSync(fs.readFileSync(path.join(RAIZ, 'public', 'datos', 'aguazul', 'celdas', '1_-2.json.gz'))));
+  const canchaReal = dAg.a.find(([tipo, pts]) => {
+    if (tipo !== 'cancha') return false;
+    const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+    const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+    return Math.hypot(cx - 361.4, cz + 464.3) < 10;
+  });
+  assert.ok(canchaReal, 'Debe existir la cancha real en 1_-2');
+  const cxReal = canchaReal[1].reduce((s, p) => s + p[0], 0) / canchaReal[1].length;
+  const czReal = canchaReal[1].reduce((s, p) => s + p[1], 0) / canchaReal[1].length;
+  const cxCub = CANCHA_CUBIERTA.reduce((s, p) => s + p[0], 0) / CANCHA_CUBIERTA.length;
+  const czCub = CANCHA_CUBIERTA.reduce((s, p) => s + p[1], 0) / CANCHA_CUBIERTA.length;
+  assert.ok(Math.hypot(cxCub - cxReal, czCub - czReal) < 0.25, `Cubierta desfasada ${Math.hypot(cxCub - cxReal, czCub - czReal).toFixed(2)} m`);
+
+  // En Yopal celda 1_0 (x >= 256), las calzadas construidas no deben invadir x = 250.5 dentro de la celda 0_0
+  const manYo = JSON.parse(fs.readFileSync(path.join(RAIZ, 'public', 'datos', 'yopal', 'manifest.json'), 'utf8'));
+  const dYo10 = JSON.parse(gunzipSync(fs.readFileSync(path.join(RAIZ, 'public', 'datos', 'yopal', 'celdas', '1_0.json.gz'))));
+  const q = { ...NIVELES_CALIDAD.medio, etiquetas: false };
+  const mats = crearMaterialesMundo(new Proxy({}, { get: () => null }), q);
+  const c10 = construirCelda3D(dYo10, manYo, q, mats, crearGeometriasFloraYMobiliario());
+  const viaMallas = c10.capas.filter((m) => m.material === mats.viaPrincipal || m.material === mats.viaLocal);
+  let minX = Infinity;
+  for (const m of viaMallas) {
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      if (x < minX) minX = x;
+    }
+  }
+  assert.ok(minX >= 251.5, `Calzada de celda 1_0 invade celda 0_0 hasta x=${minX.toFixed(2)}`);
+});

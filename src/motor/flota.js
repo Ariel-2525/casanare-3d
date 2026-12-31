@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { resolverCalidad } from './calidad.js';
 import { cargarGLBConReintento } from './carga.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 /**
- * Flota optimizada: un GLB Meshopt por arquetipo y nivel de detalle, con un solo material.
- * Cada vértice lleva su color y una clase de superficie en `_mascara`:
+ * Flota optimizada: un GLB glTF 2.0 estándar (sin WASM/Meshopt) por arquetipo y nivel de detalle,
+ * con un solo material. Cada vértice lleva su color y una clase de superficie en `_mascara`:
  * 0 mate, 1 pintura, 2 faro, 3 freno, 4 vidrio, 5 cromo, 6 llanta.
  * Frente y faros en -Z.
  */
@@ -40,7 +39,6 @@ export const FLOTA_POR_TIPO = [
 export const FLOTA_PRINCIPAL = ['sedan', 'pickup', 'coupe', 'moto', 'piloto', 'furgon', 'buseta', 'suv'];
 
 const loader = new GLTFLoader();
-loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 const listas = new Map();
 
@@ -66,7 +64,6 @@ export function leerGeometriaFlota(gltf) {
   geo.setAttribute('color', aplanar(src.attributes.color, 3));
   geo.setAttribute('_mascara', aplanar(src.attributes._mascara || src.attributes._MASCARA, 1));
   geo.setIndex(src.index.clone());
-  // Meshopt deja escala y traslado en el nodo: se hornean en metros.
   geo.applyMatrix4(mesh.matrixWorld);
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
@@ -79,14 +76,18 @@ export function cargarNivelFlota(clave, nivel = 'cerca') {
   if (!info) return Promise.reject(new Error(`Flota desconocida: ${clave}`));
   const url = info[nivel] || info.cerca;
   if (cache.has(url)) return cache.get(url);
-  const promesa = cargarGLBConReintento(loader, url).then(leerGeometriaFlota).then((geo) => {
-    listas.set(url, geo);
-    return geo;
-  }).catch((err) => {
-    cache.delete(url);
-    listas.delete(url);
-    throw err;
-  });
+  const promesa = cargarGLBConReintento(loader, url)
+    .then(leerGeometriaFlota)
+    .then((geo) => {
+      listas.set(url, geo);
+      return geo;
+    })
+    .catch((err) => {
+      console.warn(`No se pudo cargar ${url}:`, err);
+      cache.delete(url);
+      listas.delete(url);
+      throw err;
+    });
   cache.set(url, promesa);
   return promesa;
 }
@@ -107,21 +108,21 @@ export function crearMaterialFlota(envMap = null, ligero = false) {
   const comunes = {
     color: 0xffffff,
     vertexColors: true,
-    roughness: 0.4,
-    metalness: 0.3,
+    roughness: 0.35,
+    metalness: 0.35,
     envMap,
-    envMapIntensity: 1.0,
+    envMapIntensity: ligero ? 1.0 : 1.25,
   };
   const mat = ligero
     ? new THREE.MeshStandardMaterial(comunes)
-    : new THREE.MeshPhysicalMaterial({ ...comunes, clearcoat: 0.85, clearcoatRoughness: 0.12 });
+    : new THREE.MeshPhysicalMaterial({ ...comunes, clearcoat: 0.94, clearcoatRoughness: 0.07 });
   const uNoche = { value: 0 };
   const uPintura = { value: new THREE.Color(0xffffff) };
   const uFreno = { value: 0 };
   mat.userData.uNoche = uNoche;
   mat.userData.uPintura = uPintura;
   mat.userData.uFreno = uFreno;
-  mat.customProgramCacheKey = () => `casanare_flota_v3_${ligero ? 'l' : 'p'}`;
+  mat.customProgramCacheKey = () => `casanare_flota_v5_${ligero ? 'l' : 'p'}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uNocheFlota = uNoche;
     shader.uniforms.uPinturaFlota = uPintura;
@@ -129,14 +130,18 @@ export function crearMaterialFlota(envMap = null, ligero = false) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute float _mascara;
-        attribute float aFreno;
+        #ifdef USE_INSTANCING_COLOR
+          attribute float aFreno;
+        #endif
         uniform vec3 uPinturaFlota;
         uniform float uFrenoFlota;
         varying float vMascara;
         varying float vFreno;
         varying vec3 vPintura;`)
       .replace('#include <color_vertex>', `
-        vColor.xyz = color.rgb;
+        #ifdef USE_COLOR
+          vColor.xyz = color.rgb;
+        #endif
         vMascara = _mascara;
         #ifdef USE_INSTANCING_COLOR
           vPintura = instanceColor.rgb;
@@ -153,11 +158,11 @@ export function crearMaterialFlota(envMap = null, ligero = false) {
         varying vec3 vPintura;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float clase = floor(vMascara + 0.5);
-        if (clase == 1.0) diffuseColor.rgb = vPintura * 0.92;`)
+        if (clase == 1.0) diffuseColor.rgb = vPintura * 0.95;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clase == 1.0 ? 0.28 : clase == 4.0 ? 0.08 : clase == 5.0 ? 0.24 : clase == 6.0 ? 0.9 : 0.55;`)
+        roughnessFactor = clase == 1.0 ? 0.22 : clase == 4.0 ? 0.05 : clase == 5.0 ? 0.16 : clase == 6.0 ? 0.92 : 0.52;`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = clase == 1.0 ? 0.35 : clase == 4.0 ? 0.2 : clase == 5.0 ? 0.75 : 0.0;`)
+        metalnessFactor = clase == 1.0 ? 0.46 : clase == 4.0 ? 0.24 : clase == 5.0 ? 0.88 : 0.02;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (clase == 3.0) {
           float rojo = mix(0.45 + uNocheFlota * 0.45, 1.8, vFreno);
@@ -231,13 +236,41 @@ export class FlotaInstanciada {
 
   lote(clave) {
     let l = this.lotes.get(clave);
-    if (l) return l;
-    l = { clave, cerca: null, lejos: null, nCerca: 0, nLejos: 0, error: false };
+    if (l) {
+      if (l.error && (!l.cerca || !l.lejos) && !l.cargando && performance.now() >= (l.reintentoEn || 0)) {
+        l.error = false;
+        l.cargando = true;
+        const tareas = [];
+        if (!l.lejos) {
+          tareas.push(
+            cargarNivelFlota(clave, 'lejos')
+              .then((g) => { if (this._vivo && !l.lejos) l.lejos = this._malla(g, false); })
+              .catch(() => { l.error = true; })
+          );
+        }
+        if (!l.cerca) {
+          tareas.push(
+            cargarNivelFlota(clave, 'cerca')
+              .then((g) => { if (this._vivo && !l.cerca) l.cerca = this._malla(g, true); })
+              .catch(() => { l.error = true; })
+          );
+        }
+        l.promesa = Promise.all(tareas).finally(() => {
+          l.cargando = false;
+          if (l.error && (!l.cerca || !l.lejos)) l.reintentoEn = performance.now() + 3000;
+        });
+      }
+      return l;
+    }
+    l = { clave, cerca: null, lejos: null, nCerca: 0, nLejos: 0, error: false, cargando: true, reintentoEn: 0 };
     this.lotes.set(clave, l);
     l.promesa = Promise.all([
       cargarNivelFlota(clave, 'lejos').then((g) => { if (this._vivo) l.lejos = this._malla(g, false); }).catch(() => { l.error = true; }),
       cargarNivelFlota(clave, 'cerca').then((g) => { if (this._vivo) l.cerca = this._malla(g, true); }).catch(() => { l.error = true; }),
-    ]);
+    ]).finally(() => {
+      l.cargando = false;
+      if (l.error && (!l.cerca || !l.lejos)) l.reintentoEn = performance.now() + 3000;
+    });
     return l;
   }
 

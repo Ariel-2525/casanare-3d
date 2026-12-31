@@ -80,13 +80,72 @@ const dom = {
   modalExplorarAqui: document.getElementById('modal-explorar-aqui'),
 };
 
-const app = new AplicacionCasanare(dom);
-app.iniciar();
+async function limpiarCacheModelosDanados() {
+  if (typeof caches === 'undefined') return;
+  try {
+    const nombres = await caches.keys();
+    await Promise.all(
+      nombres
+        .filter((n) => n.startsWith('casanare-3d-modelos-'))
+        .map(async (nombre) => {
+          const cache = await caches.open(nombre);
+          const reqs = await cache.keys();
+          await Promise.all(
+            reqs.map(async (req) => {
+              const resp = await cache.match(req);
+              const ct = (resp?.headers?.get('content-type') || '').toLowerCase();
+              if (!resp || !resp.ok || resp.status !== 200 || ct.includes('text/html')) {
+                await cache.delete(req);
+              }
+            })
+          );
+        })
+    );
+  } catch {
+    // Sin acceso a CacheStorage
+  }
+}
 
-if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+const esLocal =
+  typeof location !== 'undefined' &&
+  (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+
+async function prepararCacheLocal() {
+  if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && esLocal) {
+    try {
+      const teniaControlador = Boolean(navigator.serviceWorker.controller);
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+      if (typeof caches !== 'undefined') {
+        const nombres = await caches.keys();
+        await Promise.all(nombres.map((n) => caches.delete(n)));
+      }
+      if (teniaControlador && typeof sessionStorage !== 'undefined' && !sessionStorage.getItem('casanare_sw_limpio')) {
+        sessionStorage.setItem('casanare_sw_limpio', '1');
+        location.reload();
+        return false;
+      }
+    } catch {
+      // Continuar sin bloquear el arranque
+    }
+    return true;
+  }
+  await limpiarCacheModelosDanados();
+  return true;
+}
+
+const app = new AplicacionCasanare(dom);
+prepararCacheLocal().then((seguir) => {
+  if (seguir) app.iniciar();
+});
+
+if (import.meta.env.PROD && !esLocal && 'serviceWorker' in navigator && window.isSecureContext) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('No se pudo registrar el Service Worker:', err);
-    });
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => reg.update().catch(() => {}))
+      .catch((err) => {
+        console.warn('No se pudo registrar el Service Worker:', err);
+      });
   });
 }

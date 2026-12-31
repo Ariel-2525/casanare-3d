@@ -4,6 +4,8 @@ import { frenteVehiculo } from './conduccion.js';
 import { FLOTA_POR_TIPO, FLOTA_PRINCIPAL, FlotaInstanciada } from './flota.js';
 import { construirSegmentosViales } from './redVial.js';
 import { cajaDeTipoTrafico, resolverOBB2D } from './colisiones.js';
+import { sentidoUnicoIntercambiador } from './intercambiador.js';
+import { ESPEC_POLICIA, SistemaKitsPolicia } from './policia.js';
 
 // Paletas automotrices tropicales y urbanas inspiradas en GTA VI / Casanare
 const COLORES_SEDAN = [
@@ -520,26 +522,8 @@ function crearGeometriaMotoDelivery() {
       geo: new THREE.BoxGeometry(0.72, 0.06, 0.08),
       matriz: new THREE.Matrix4().makeTranslation(0, 1.04, -0.48),
       color: 0x363d45,
-    },
-    // Casco integral moderno con visera oscura
-    {
-      geo: new THREE.SphereGeometry(0.175, 12, 10),
-      matriz: new THREE.Matrix4().makeTranslation(0, 1.56, -0.05),
-      color: 0x1d2229,
-    },
-    {
-      geo: new THREE.BoxGeometry(0.24, 0.10, 0.12),
-      matriz: new THREE.Matrix4().makeTranslation(0, 1.55, -0.18),
-      color: 0x0d1720,
     }
   );
-  for (const sx of [-0.18, 0.18]) {
-    det.push({
-      geo: new THREE.CapsuleGeometry(0.072, 0.36, 5, 8),
-      matriz: new THREE.Matrix4().makeTranslation(sx, 0.72, 0.04),
-      color: 0x24364a,
-    });
-  }
   const detalle = fusionarPartes(det, true);
 
   const luz = [
@@ -777,6 +761,8 @@ export class SistemaTrafico {
     this._cuadroTrafico = 0;
     this.estacionados = null;
     this._ultimoTiempoBocina = 0;
+    this.kitsPolicia = new SistemaKitsPolicia(this.grupo);
+    this._tiempoPolicia = 0;
   }
 
   _cargarFlotaGLB() {
@@ -864,31 +850,56 @@ export class SistemaTrafico {
     }
     const segmentos = construirSegmentosViales(celdas, this.mundo.proyeccion.celda, (t) => Boolean(VEL_VIA[t]));
     const porClave = new Map();
+    const ciudadId = this.mundo.manifest?.id;
     for (const s of segmentos) {
       const off = OFFSET_CARRIL[s.tipo] || 1.45;
       const velBase = VEL_VIA[s.tipo];
-      const { ax, az, bx, bz, na, nb, largo } = s;
+      let { ax, az, bx, bz, na, nb, largo } = s;
+      const sentido = sentidoUnicoIntercambiador(ciudadId, ax, az, bx, bz);
+      if (sentido < 0) {
+        [ax, bx] = [bx, ax];
+        [az, bz] = [bz, az];
+        [na, nb] = [nb, na];
+      }
       const ux = (bx - ax) / largo;
       const uz = (bz - az) / largo;
       const rx = -uz * off;
       const rz = ux * off;
       const ancho = ANCHO_VIA_3D[s.tipo] || 6.2;
-      const cIda = {
-        id: this.carriles.length, nodoIni: na, nodoFin: nb,
-        x0: ax + rx, z0: az + rz, x1: bx + rx, z1: bz + rz,
-        ux, uz, largo, velMax: velBase, ancho, tipo: s.tipo,
-      };
-      const cVuelta = {
-        id: this.carriles.length + 1, nodoIni: nb, nodoFin: na,
-        x0: bx - rx, z0: bz - rz, x1: ax - rx, z1: az - rz,
-        ux: -ux, uz: -uz, largo, velMax: velBase, ancho, tipo: s.tipo,
-      };
+      const carrilesTramo = sentido !== 0
+        ? [
+            {
+              id: this.carriles.length, nodoIni: na, nodoFin: nb,
+              x0: ax + rx, z0: az + rz, x1: bx + rx, z1: bz + rz,
+              ux, uz, largo, velMax: velBase, ancho, tipo: s.tipo,
+            },
+            {
+              id: this.carriles.length + 1, nodoIni: na, nodoFin: nb,
+              x0: ax - rx, z0: az - rz, x1: bx - rx, z1: bz - rz,
+              ux, uz, largo, velMax: velBase, ancho, tipo: s.tipo,
+            },
+          ]
+        : [
+            {
+              id: this.carriles.length, nodoIni: na, nodoFin: nb,
+              x0: ax + rx, z0: az + rz, x1: bx + rx, z1: bz + rz,
+              ux, uz, largo, velMax: velBase, ancho, tipo: s.tipo,
+            },
+            {
+              id: this.carriles.length + 1, nodoIni: nb, nodoFin: na,
+              x0: bx - rx, z0: bz - rz, x1: ax - rx, z1: az - rz,
+              ux: -ux, uz: -uz, largo, velMax: velBase, ancho, tipo: s.tipo,
+            },
+          ];
       const paso = this.mundo.pasoElevado?.((ax + bx) / 2, (az + bz) / 2);
       if (paso) {
-        cIda.paso = cVuelta.paso = paso;
-        cIda.via = cVuelta.via = paso.viaDe(ax, az, bx, bz);
+        const viaPaso = paso.viaDe(ax, az, bx, bz);
+        for (const c of carrilesTramo) {
+          c.paso = paso;
+          c.via = viaPaso;
+        }
       }
-      for (const c of [cIda, cVuelta]) {
+      for (const c of carrilesTramo) {
         this.carriles.push(c);
         porClave.set(`${c.nodoIni}>${c.nodoFin}`, c);
         let sal = this.salidasNodo.get(c.nodoIni);
@@ -911,27 +922,34 @@ export class SistemaTrafico {
 
     const pool = this._pool || (this._pool = []);
     pool.length = 0;
+    const poolSuave = [];
     for (let i = 0; i < salidas.length; i++) {
-      if (salidas[i].nodoFin !== actual.nodoIni) pool.push(salidas[i]);
+      const s = salidas[i];
+      if (s.nodoFin === actual.nodoIni) continue;
+      pool.push(s);
+      const dot = actual.ux * s.ux + actual.uz * s.uz;
+      // Evitar giros en horquilla (>110°) hacia ramales opuestos en bifurcaciones en Y
+      if (dot > -0.35) poolSuave.push(s);
     }
-    if (pool.length === 0) return salidas[0];
+    const candidatos = poolSuave.length > 0 ? poolSuave : pool;
+    if (candidatos.length === 0) return salidas[0];
 
     let mejorRecto = null;
     let mejorDot = -2;
-    for (let i = 0; i < pool.length; i++) {
-      const dot = actual.ux * pool[i].ux + actual.uz * pool[i].uz;
+    for (let i = 0; i < candidatos.length; i++) {
+      const dot = actual.ux * candidatos[i].ux + actual.uz * candidatos[i].uz;
       if (dot > mejorDot) {
         mejorDot = dot;
-        mejorRecto = pool[i];
+        mejorRecto = candidatos[i];
       }
     }
-    if (mejorRecto && mejorDot > 0.72 && this._rand() < 0.68) {
+    if (mejorRecto && mejorDot > 0.72 && this._rand() < 0.72) {
       return mejorRecto;
     }
-    return pool[Math.floor(this._rand() * pool.length)];
+    return candidatos[Math.floor(this._rand() * candidatos.length)];
   }
 
-  _crearVehiculoEnRed(focoX, focoZ, inicial = false) {
+  _crearVehiculoEnRed(focoX, focoZ, inicial = false, camDir = null) {
     if (this.carriles.length === 0) return null;
 
     if (!this._carrilesCercanos || Math.hypot(focoX - this._cxCerc, focoZ - this._czCerc) > 40) {
@@ -956,22 +974,30 @@ export class SistemaTrafico {
 
     // Primero intenta una vía de buseta. Si esa vía no deja un hueco libre,
     // el resto de la flota sigue saliendo por cualquier carril cercano.
-    const elegido = this._intentarVehiculoEnCarriles(viasBus && viasBus.length ? viasBus : candidatos, focoX, focoZ, inicial, buses);
+    const elegido = this._intentarVehiculoEnCarriles(viasBus && viasBus.length ? viasBus : candidatos, focoX, focoZ, inicial, buses, camDir);
     if (elegido || !viasBus || viasBus.length === 0) return elegido;
-    return this._intentarVehiculoEnCarriles(candidatos, focoX, focoZ, inicial, buses);
+    return this._intentarVehiculoEnCarriles(candidatos, focoX, focoZ, inicial, buses, camDir);
   }
 
-  _intentarVehiculoEnCarriles(candidatos, focoX, focoZ, inicial, buses) {
-    const minD2 = inicial ? 14 * 14 : 44 * 44;
-    const maxD2 = 260 * 260;
-    for (let intento = 0; intento < 18; intento++) {
+  _intentarVehiculoEnCarriles(candidatos, focoX, focoZ, inicial, buses, camDir = null) {
+    const minD2 = inicial ? 15 * 15 : 75 * 75;
+    const minFrente2 = 125 * 125;
+    const maxD2 = inicial && this.vehiculos.length < 12 ? 120 * 120 : 260 * 260;
+    for (let intento = 0; intento < 22; intento++) {
       const carril = candidatos[Math.floor(this._rand() * candidatos.length)];
       if (carril.largo < 7) continue;
       const s = 1.5 + this._rand() * Math.max(1, carril.largo - 3.0);
       const x = carril.x0 + carril.ux * s;
       const z = carril.z0 + carril.uz * s;
-      const d2 = (x - focoX) ** 2 + (z - focoZ) ** 2;
+      const dxF = x - focoX;
+      const dzF = z - focoZ;
+      const d2 = dxF * dxF + dzF * dzF;
       if (d2 < minD2 || d2 > maxD2) continue;
+      // En juego vivo nunca crear vehículos dentro del campo frontal cercano de la cámara
+      if (!inicial && camDir && d2 < minFrente2) {
+        const inv = 1 / (Math.sqrt(d2) || 1);
+        if (dxF * inv * camDir.x + dzF * inv * camDir.z > 0.22) continue;
+      }
 
       let ocupado = false;
       for (let j = 0; j < this.vehiculos.length; j++) {
@@ -1039,7 +1065,25 @@ export class SistemaTrafico {
         tipo = 3; paleta = COLORES_DELIVERY; radio = 0.92;
       }
 
-      const color = paleta[Math.floor(this._rand() * paleta.length)];
+      let color = paleta[Math.floor(this._rand() * paleta.length)];
+      let policia = null;
+      const policias = this.vehiculos.reduce((n, v) => n + (v.policia ? 1 : 0), 0);
+      if (policias < 3 || this._rand() < 0.15) {
+        const rPol = this._rand();
+        let clavePol = 'patrulla';
+        if (rPol < 0.46) clavePol = 'patrulla';
+        else if (rPol < 0.72) clavePol = 'moto_policia';
+        else if (rPol < 0.88) clavePol = 'swat';
+        else if (viaBus && this.flota.estaLista('bus')) clavePol = 'bus_policia';
+
+        const esp = ESPEC_POLICIA[clavePol];
+        if (esp && this.flota.estaLista(esp.flota)) {
+          policia = clavePol;
+          tipo = esp.tipo;
+          color = esp.color;
+          radio = clavePol === 'bus_policia' ? 2.85 : clavePol === 'moto_policia' ? 0.92 : clavePol === 'swat' ? 2.05 : 1.92;
+        }
+      }
       const yaw = Math.atan2(-carril.ux, -carril.uz);
 
       // Comprobar que no aparezca encima de un vehículo estacionado
@@ -1059,11 +1103,12 @@ export class SistemaTrafico {
       }
 
       const y = this.cotaCarril(carril, x, z);
-      const boostTipo = tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo >= 5 && tipo <= 11 ? 0.76 : tipo === 4 ? 0.86 : 1.0;
+      const boostTipo = policia ? 1.12 : tipo === 2 ? 1.18 : tipo === 3 ? 1.08 : tipo >= 5 && tipo <= 11 ? 0.76 : tipo === 4 ? 0.86 : 1.0;
 
       return {
         tipo,
         color,
+        policia,
         carril,
         s,
         x,
@@ -1231,9 +1276,9 @@ export class SistemaTrafico {
     }
 
     let creados = 0;
-    const inicial = this.vehiculos.length < Math.min(10, this.objetivoActivos);
-    while (this.vehiculos.length < this.objetivoActivos && creados < (inicial ? 14 : 3)) {
-      const nv = this._crearVehiculoEnRed(focoX, focoZ, inicial);
+    const camDir = jugador && jugador.camUx !== undefined ? { x: jugador.camUx, z: jugador.camUz } : null;
+    while (this.vehiculos.length < this.objetivoActivos && creados < 2) {
+      const nv = this._crearVehiculoEnRed(focoX, focoZ, false, camDir);
       if (!nv) break;
       this.vehiculos.push(nv);
       creados++;
@@ -1300,6 +1345,14 @@ export class SistemaTrafico {
         velDeseada = 0;
       }
 
+      // Seguimiento de atasco fuera de semáforo en rojo para destrabar cruces congestionados
+      if (v.vel < 0.45 && luzSem !== 'rojo' && !(v._pausaChoque > 0)) {
+        v._tiempoAtascado = (v._tiempoAtascado || 0) + dt;
+      } else if (v.vel > 1.0 || luzSem === 'rojo') {
+        v._tiempoAtascado = 0;
+      }
+      const rompiendoAtasco = (v._tiempoAtascado || 0) > 2.2;
+
       if (velDeseada > 0) {
         for (let j = 0; j < this.vehiculos.length; j++) {
           if (i === j) continue;
@@ -1310,58 +1363,63 @@ export class SistemaTrafico {
           if (d2 > 22 * 22) continue;
           if ((v.carril.paso || o.carril.paso) && Math.abs(o.y - v.y) > 3) continue;
           const avance = dx * fx + dz * fz;
-          if (avance <= -0.25) continue;
+          if (avance <= 0.15) continue;
           const lat = Math.abs(-dx * fz + dz * fx);
 
           const [hxO, hzO] = cajaDeTipoTrafico(o.tipo);
           const fo = frenteVehiculo(o.yaw);
           const alin = fx * fo.x + fz * fo.z;
+          const avO = -(dx * fo.x + dz * fo.z);
 
           if (alin > 0.45) {
-            // Mismo carril / dirección similar: respetar largos reales (buses, camiones, motos)
-            const latMax = hxV + hxO + 0.48;
-            const distParada = hzV + hzO + 1.9;
+            // Mismo carril o empalme en Y: solo ceder si `v` va claramente detrás de `o` (evita bloqueo mutuo lado a lado)
+            const esDetras = avance > avO + 0.25 || (Math.abs(avance - avO) <= 0.25 && j < i);
+            if (!esDetras) continue;
+            const latMax = hxV + hxO + 0.36;
+            const distParada = hzV + hzO + 1.65;
             if (lat < latMax) {
               if (avance < distParada) {
                 velDeseada = 0;
                 break;
               }
-              if (avance < distParada + 8.5) {
-                velDeseada = Math.min(velDeseada, Math.max(0, o.vel * ((avance - distParada) / 8.5)));
+              if (avance < distParada + 8.0) {
+                velDeseada = Math.min(velDeseada, Math.max(0, o.vel * ((avance - distParada) / 8.0)));
               }
             }
           } else if (alin > -0.65) {
-            // Cruce / intersección perpendicular: ceder el paso al vehículo que ya ocupa el cruce
+            // Cruce / intersección perpendicular: ceder al vehículo que ya ocupa o cruza primero
             const extAdel = Math.abs(fo.x * fx + fo.z * fz) * hzO + Math.abs(-fo.z * fx + fo.x * fz) * hxO;
             const extLat = Math.abs(-fo.x * fz + fo.z * fx) * hzO + Math.abs(fo.z * fz + fo.x * fx) * hxO;
-            const distCruce = hzV + extAdel + 2.3;
-            if (avance < distCruce + 3.2 && lat < hxV + extLat + 0.85) {
-              const avO = -(dx * fo.x + dz * fo.z);
-              const oTienePrioridad = avO < avance - 0.35 || (Math.abs(avO - avance) <= 0.35 && j < i);
+            const distCruce = hzV + extAdel + 1.9;
+            if (avance < distCruce + 3.0 && lat < hxV + extLat + 0.65) {
+              const oEnCamino = avance < hzV + extAdel + 0.65 && lat < hxV + extLat + 0.15;
+              const oTienePrioridad =
+                oEnCamino ||
+                (!rompiendoAtasco && (o.vel > 0.5 || avO < avance - 0.45 || (Math.abs(avO - avance) <= 0.45 && j < i)));
               if (oTienePrioridad) {
                 if (avance < distCruce) {
                   velDeseada = 0;
                   break;
                 }
-                velDeseada = Math.min(velDeseada, velDeseada * ((avance - distCruce) / 3.2));
+                velDeseada = Math.min(velDeseada, velDeseada * ((avance - distCruce) / 3.0));
               }
             }
           }
         }
       }
 
-      // Evitar atravesar vehículos estacionados si alguno invade el carril
+      // Evitar atravesar vehículos estacionados solo si invaden de verdad el carril activo
       if (estacionados && velDeseada > 0) {
         for (let k = 0; k < estacionados.length; k++) {
           const e = estacionados[k];
           const dx = e.x - v.x;
           const dz = e.z - v.z;
-          if (dx * dx + dz * dz > 14 * 14) continue;
+          if (dx * dx + dz * dz > 12 * 12) continue;
           const avance = dx * fx + dz * fz;
-          if (avance <= 0.2 || avance > hzV + 4.8) continue;
+          if (avance <= 0.25 || avance > hzV + 4.0) continue;
           const lat = Math.abs(-dx * fz + dz * fx);
           const [hxE, hzE] = e.caja || [0.95, 2.25];
-          if (lat < hxV + hxE + 0.22 && avance < hzV + hzE + 1.4) {
+          if (lat < hxV + hxE - 0.18 && avance < hzV + hzE + 1.1) {
             velDeseada = 0;
             break;
           }
@@ -1387,6 +1445,11 @@ export class SistemaTrafico {
             }
           }
         }
+      }
+
+      // Si un vehículo sigue bloqueado demasiado tiempo lejos de un semáforo en rojo, ceder avance suave
+      if (velDeseada === 0 && (v._tiempoAtascado || 0) > 4.2 && luzSem !== 'rojo') {
+        velDeseada = Math.min(2.6, v.carril.velMax * 0.35);
       }
 
       const tasa = velDeseada < v.vel ? 8.5 : 3.4;
@@ -1419,8 +1482,8 @@ export class SistemaTrafico {
       const yawObj = Math.atan2(-v.carril.ux, -v.carril.uz);
       v.yaw = interpolarAngulo(v.yaw, yawObj, Math.min(1, dt * 7.5));
 
-      // Planimetría exacta sobre la calzada renderizada (refresco escalonado cada 4 cuadros por vehículo)
-      if (v._yObj === undefined || ((i + this._cuadroTrafico) % 4 === 0 && v.vel > 0.05)) {
+      // Planimetría exacta sobre la calzada renderizada en cada cuadro para evitar saltos en pendientes
+      if (v._yObj === undefined || v.vel > 0.05) {
         const yCentro = this.cotaCarril(v.carril, v.x, v.z);
         const frenteAdel = frenteVehiculo(v.yaw);
         const yAdel = this.cotaCarril(v.carril, v.x + frenteAdel.x * 1.65, v.z + frenteAdel.z * 1.65);
@@ -1458,24 +1521,29 @@ export class SistemaTrafico {
           v.x += col.nx * empuje;
           v.z += col.nz * empuje;
           v.s = Math.max(0, v.s - empuje);
-          v.vel = 0;
-          v.frenando = true;
+          if ((v._tiempoAtascado || 0) <= 2.2) {
+            v.vel = 0;
+            v.frenando = true;
+          }
         } else if (oDetras && !vDetras) {
           o.x -= col.nx * empuje;
           o.z -= col.nz * empuje;
           o.s = Math.max(0, o.s - empuje);
-          o.vel = 0;
-          o.frenando = true;
+          if ((o._tiempoAtascado || 0) <= 2.2) {
+            o.vel = 0;
+            o.frenando = true;
+          }
         } else {
+          // Roce lateral en empalme: separar sin frenar a ambos a la vez para mantener el flujo
           v.x += col.nx * empuje * 0.5;
           v.z += col.nz * empuje * 0.5;
           o.x -= col.nx * empuje * 0.5;
           o.z -= col.nz * empuje * 0.5;
-          if (v.vel <= o.vel) {
-            v.vel = 0;
+          if (v.vel < o.vel - 0.2 && (v._tiempoAtascado || 0) <= 2.2) {
+            v.vel = Math.min(v.vel, 0.6);
             v.frenando = true;
-          } else {
-            o.vel = 0;
+          } else if ((o._tiempoAtascado || 0) <= 2.2) {
+            o.vel = Math.min(o.vel, 0.6);
             o.frenando = true;
           }
         }
@@ -1500,10 +1568,13 @@ export class SistemaTrafico {
     }
 
     this._cuadroTrafico = (this._cuadroTrafico || 0) + 1;
+    this._tiempoPolicia += dt;
     const flota = this.flota;
     flota.iniciar();
+    this.kitsPolicia.iniciar();
     let nSombra = 0;
     const limSombra2 = Math.min(flota.presupuesto.lejos, 120) ** 2;
+    const limPol2 = flota.presupuesto.cerca ** 2;
     for (const v of this.vehiculos) {
       _esc.set(1, 1, 1);
       _pos.set(v.x, v.y, v.z);
@@ -1516,6 +1587,9 @@ export class SistemaTrafico {
         const piloto = v._piloto || (v._piloto = {});
         flota.agregar('piloto', piloto, _mat4, v.color, d2);
       }
+      if (v.policia && d2 < limPol2) {
+        this.kitsPolicia.colocar(v.policia, v.x, v.y, v.z, v.yaw, v.pitch);
+      }
       if (d2 < limSombra2 && nSombra < this.capacidadMax) {
         const [largo, ancho] = HUELLA[v.tipo] || HUELLA[0];
         _pos.y += 0.028;
@@ -1524,6 +1598,16 @@ export class SistemaTrafico {
         this.mallaSombra.setMatrixAt(nSombra++, _mat4);
       }
     }
+    if (this.estacionados) {
+      for (const lista of [this.estacionados.autos, this.estacionados.motos]) {
+        for (const e of lista || []) {
+          if (!e.policia) continue;
+          const d2 = (e.x - focoX) ** 2 + (e.z - focoZ) ** 2;
+          if (d2 < limPol2) this.kitsPolicia.colocar(e.policia, e.x, e.y || 0, e.z, e.yaw, e.pitch || 0);
+        }
+      }
+    }
+    this.kitsPolicia.finalizar(this._tiempoPolicia);
     this.alDibujarFlota?.(flota, focoX, focoZ);
     flota.finalizar();
     this.mallaSombra.count = nSombra;
@@ -1534,6 +1618,7 @@ export class SistemaTrafico {
   disponer() {
     this._dispuesto = true;
     this.reiniciar();
+    this.kitsPolicia?.dispose();
     this.flota.disponer();
     this.mallaSombra.geometry.dispose();
     this.matSombra.map?.dispose();

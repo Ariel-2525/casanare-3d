@@ -1,4 +1,4 @@
-import { enZonaIntercambiador, INTERCAMBIADOR } from './intercambiador.js';
+import { enCorredorIntercambiador, enZonaIntercambiador, INTERCAMBIADOR } from './intercambiador.js';
 import * as THREE from 'three';
 import { CAJA_FLOTA, resolverOBB2D } from './colisiones.js';
 import { ANCHO_VIA_3D } from './mallas.js';
@@ -22,22 +22,31 @@ const PERFIL = {
   suv: 'camioneta',
   furgon: 'furgon',
   moto: 'moto',
+  bus: 'bus',
 };
-const VEL = { sedan: 21, pickup: 20.5, coupe: 26.5, suv: 21, furgon: 18, moto: 23 };
+const VEL = { sedan: 21, pickup: 20.5, coupe: 26.5, suv: 21, furgon: 18, moto: 23, bus: 16 };
 
 function claveToma(x, z) {
   return `${Math.round(x * 2) / 2},${Math.round(z * 2) / 2}`;
 }
 
+const NOMBRES_POLICIA = {
+  patrulla: 'Patrulla de Policía',
+  moto_policia: 'Moto de Policía',
+  bus_policia: 'Bus de Policía',
+  swat: 'Blindado SWAT',
+};
+
 export function estiloEstacionado(o) {
   const clave = o.clave || 'sedan';
   return {
-    nombre: NOMBRES[clave] || 'Vehículo',
+    nombre: (o.policia && NOMBRES_POLICIA[o.policia]) || NOMBRES[clave] || 'Vehículo',
     perfil: PERFIL[clave] || 'auto',
     color: o.color,
     velMax: VEL[clave] || 20,
     esTaxi: false,
     flota: clave,
+    policia: o.policia || null,
   };
 }
 
@@ -47,6 +56,7 @@ function hash(x, z, k = 0) {
 }
 
 function matrizDe(o, y) {
+  o.y = y;
   const q = new THREE.Quaternion().setFromAxisAngle(THREE.Object3D.DEFAULT_UP, o.yaw);
   o.matriz = new THREE.Matrix4().compose(new THREE.Vector3(o.x, y, o.z), q, new THREE.Vector3(1, 1, 1));
   return o;
@@ -172,7 +182,9 @@ export class SistemaEstacionados {
   actualizar(focoX, focoZ) {
     if (!this.mundo.proyeccion || this.mundo.celdas.size === 0) return;
     const { cx, cz } = this.mundo.proyeccion.celdaDe(focoX, focoZ);
-    if (this._version !== this.mundo.versionCeldas || this._cx !== cx || this._cz !== cz) {
+    const movio = this._focoX === undefined || Math.hypot(focoX - this._focoX, focoZ - this._focoZ) >= 36;
+    const vacio = this.autos.length === 0 && this._version !== this.mundo.versionCeldas;
+    if (vacio || movio || this._cx !== cx || this._cz !== cz) {
       this._version = this.mundo.versionCeldas;
       this._cx = cx;
       this._cz = cz;
@@ -184,8 +196,15 @@ export class SistemaEstacionados {
   }
 
   _juntarMotos() {
-    this.motos.length = 0;
     const candidatos = [];
+    const esAguazul = this.mundo.manifest?.id === INTERCAMBIADOR.ciudad;
+    if (esAguazul) {
+      // Motos de patrulla estacionadas junto a la Estación de Policía (Calle 18 x Carrera 18)
+      candidatos.push(
+        { x: 583.4, z: -617.6, yaw: 2.32, clave: 'moto', color: 0xf7f9fb, policia: 'moto_policia' },
+        { x: 585.0, z: -619.2, yaw: 2.32, clave: 'moto', color: 0xf7f9fb, policia: 'moto_policia' }
+      );
+    }
     for (const celda of this.mundo.celdas.values()) {
       for (const sitio of celda.domicilios || []) {
         const c = Math.cos(sitio.rot || 0);
@@ -201,7 +220,7 @@ export class SistemaEstacionados {
     const focoZ = this._focoZ || 0;
     candidatos.sort((a, b) => ((a.x - focoX) ** 2 + (a.z - focoZ) ** 2) - ((b.x - focoX) ** 2 + (b.z - focoZ) ** 2));
     const tope = Math.min(this.capacidad, Math.max(6, this.calidad.maxEstacionados ?? 8));
-    this.motos = this._estabilizar(this.motos, candidatos, tope, focoX, focoZ, 1.5);
+    this.motos = this._estabilizar(this.motos, candidatos, tope, focoX, focoZ, 1.5, false);
   }
 
   /** Verifica que el puesto de parqueo no quede encima de postes, faroles, árboles o mobiliario. */
@@ -243,22 +262,54 @@ export class SistemaEstacionados {
       this.mundo.proyeccion.celda,
       (t) => t === 'primaria' || t === 'secundaria' || t === 'terciaria' || t === 'residencial'
     );
+    // Detectar intersecciones (nodos compartidos por >= 3 segmentos) para no parquear en cruces ni empalmes
+    const gradoNodo = new Map();
+    const posNodo = new Map();
+    for (const s of segmentos) {
+      gradoNodo.set(s.na, (gradoNodo.get(s.na) || 0) + 1);
+      gradoNodo.set(s.nb, (gradoNodo.get(s.nb) || 0) + 1);
+      if (!posNodo.has(s.na)) posNodo.set(s.na, [s.ax, s.az]);
+      if (!posNodo.has(s.nb)) posNodo.set(s.nb, [s.bx, s.bz]);
+    }
+    const cruces = [];
+    for (const [k, g] of gradoNodo) {
+      if (g >= 3) cruces.push(posNodo.get(k));
+    }
+    const cercaDeCruce = (x, z) => {
+      for (let i = 0; i < cruces.length; i++) {
+        const dx = x - cruces[i][0], dz = z - cruces[i][1];
+        if (dx * dx + dz * dz < 18 * 18) return true;
+      }
+      return false;
+    };
+
     const tope = Math.min(this.capacidad, this.calidad.maxEstacionados ?? 8);
     const candidatos = [];
+    const esAguazul = this.mundo.manifest?.id === INTERCAMBIADOR.ciudad;
+    if (esAguazul && (focoX - 592) ** 2 + (focoZ + 622) ** 2 < 220 * 220) {
+      const yawCra18 = Math.atan2(-0.7888, 0.6146);
+      candidatos.push(
+        { x: 591.7, z: -615.5, yaw: yawCra18, clave: 'pickup', color: 0xf7f9fb, policia: 'patrulla' },
+        { x: 598.1, z: -620.5, yaw: yawCra18, clave: 'pickup', color: 0xf7f9fb, policia: 'patrulla' },
+        { x: 604.7, z: -625.7, yaw: yawCra18, clave: 'furgon', color: 0x1c2229, policia: 'swat' },
+        { x: 614.4, z: -633.3, yaw: yawCra18, clave: 'bus', color: 0xf7f9fb, policia: 'bus_policia' }
+      );
+    }
     for (const s of segmentos) {
-      if (s.largo < 16) continue;
+      if (s.largo < 18 || s.tipo === 'primaria') continue;
       const mx = (s.ax + s.bx) * 0.5;
       const mz = (s.az + s.bz) * 0.5;
-      if ((mx - focoX) ** 2 + (mz - focoZ) ** 2 > 150 * 150) continue;
+      if ((mx - focoX) ** 2 + (mz - focoZ) ** 2 > 180 * 180) continue;
       const ux = (s.bx - s.ax) / s.largo;
       const uz = (s.bz - s.az) / s.largo;
       const ancho = ANCHO_VIA_3D[s.tipo] || 6.2;
       const lado = hash(mx, mz) < 0.5 ? 1 : -1;
-      const off = ancho * 0.5 + 1.15;
-      for (let d = 8; d < s.largo - 8; d += 22) {
+      const off = ancho * 0.5 + 1.35;
+      for (let d = 10; d < s.largo - 10; d += 22) {
         const x = s.ax + ux * d - uz * off * lado;
         const z = s.az + uz * d + ux * off * lado;
-        if (this.mundo.manifest?.id === INTERCAMBIADOR.ciudad && enZonaIntercambiador(x, z)) continue;
+        if (esAguazul && (enZonaIntercambiador(x, z) || enCorredorIntercambiador(x, z))) continue;
+        if (cercaDeCruce(x, z)) continue;
         const yaw = Math.atan2(-ux * lado, -uz * lado);
         const clave = CLAVES[Math.floor(hash(x, z, 1) * CLAVES.length)];
         if (this._chocaConObstaculoFijo(x, z, yaw, clave, celdas)) continue;
@@ -272,17 +323,23 @@ export class SistemaEstacionados {
       }
     }
     candidatos.sort((a, b) => ((a.x - focoX) ** 2 + (a.z - focoZ) ** 2) - ((b.x - focoX) ** 2 + (b.z - focoZ) ** 2));
-    this.autos = this._estabilizar(this.autos, candidatos, tope, focoX, focoZ, 6.2);
+    this.autos = this._estabilizar(this.autos, candidatos, tope, focoX, focoZ, 6.2, this.autos.length > 0);
   }
 
-  /** Conserva los vehículos ya visibles para que una celda nueva no los mueva. */
-  _estabilizar(previos, candidatos, tope, focoX, focoZ, sepMin = 6.2) {
+  /** Conserva los vehículos ya visibles y solo agrega nuevos lejos del jugador para evitar pop-in. */
+  _estabilizar(previos, candidatos, tope, focoX, focoZ, sepMin = 6.2, evitarCerca = false) {
     const sep2 = sepMin * sepMin;
-    const salida = previos.filter((o) => (o.x - focoX) ** 2 + (o.z - focoZ) ** 2 < 220 * 220).slice(0, tope);
+    const minNuevo2 = evitarCerca ? 75 * 75 : 0;
+    const salida = previos.filter((o) => (o.x - focoX) ** 2 + (o.z - focoZ) ** 2 < 230 * 230).slice(0, tope);
     for (const c of candidatos) {
-      if (salida.length >= tope) break;
+      if (!c.policia && salida.length >= tope) break;
       if (this.tomados.has(claveToma(c.x, c.z))) continue;
+      if (!c.policia && minNuevo2 > 0 && (c.x - focoX) ** 2 + (c.z - focoZ) ** 2 < minNuevo2) continue;
       if (salida.some((o) => (o.x - c.x) ** 2 + (o.z - c.z) ** 2 < sep2)) continue;
+      if (c.policia && salida.length >= tope) {
+        const idxCivil = salida.findLastIndex((o) => !o.policia);
+        if (idxCivil >= 0) salida.splice(idxCivil, 1);
+      }
       salida.push(matrizDe(c, this.mundo.alturaSuperficie(c.x, c.z, true)));
     }
     return salida;

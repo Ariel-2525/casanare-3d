@@ -7,6 +7,7 @@ import {
   cargarPlantillaModelo,
   instanciarModeloAnimado,
 } from './modelos3d.js';
+import { crearChalecoPolicia3D, crearGorraPolicia3D } from './policia.js';
 
 const MODELOS_PEATON = [
   'hombre_casual',
@@ -476,6 +477,29 @@ export class SistemaPeatones {
       };
     }
 
+    if (rol === 'policia') {
+      const clave = elegirEntre(['hombre_trabajador', 'hombre_urbano', 'hombre_casual']);
+      return {
+        clave,
+        colores: {
+          skin: piel,
+          hair: cabello,
+          hair_blond: cabello,
+          hair_brown: cabello,
+          worker_vest: 0x176e3c,
+          worker_yellow: 0x5ae63a,
+          purple: 0x176e3c,
+          red_dark: 0x176e3c,
+          orange: 0x176e3c,
+          grey: 0x0f4426,
+          lightblue: 0x0f4426,
+          pants: 0x0f4426,
+          boots: 0x111519,
+          shoes: 0x111519,
+        },
+      };
+    }
+
     if (rol === 'domiciliario') {
       const clave = elegirEntre(['hombre_trabajador', 'hombre_urbano', 'hombre_casual']);
       const colDel = this._pick(COLORES_DELIVERY);
@@ -545,10 +569,11 @@ export class SistemaPeatones {
     };
   }
 
-  _crearPeaton(focoX, focoZ, inicial = false) {
+  _crearPeaton(focoX, focoZ, inicial = false, camDir = null) {
     if (this.tramos.length === 0 || this.plantillas.size === 0) return null;
-    const minD2 = inicial ? 5 * 5 : 18 * 18;
-    const maxD2 = 115 * 115;
+    const minD2 = inicial ? 5 * 5 : 48 * 48;
+    const minFrente2 = 66 * 66;
+    const maxD2 = 125 * 125;
 
     if (!this._tramosCercanos || Math.hypot(focoX - this._txC, focoZ - this._tzC) > 30) {
       this._txC = focoX;
@@ -560,13 +585,19 @@ export class SistemaPeatones {
     }
     if (this._tramosCercanos.length === 0) return null;
 
-    for (let intento = 0; intento < 20; intento++) {
+    for (let intento = 0; intento < 22; intento++) {
       const tramo = this._tramosCercanos[Math.floor(this._rand() * this._tramosCercanos.length)];
       const s = this._rand() * tramo.largo;
       const x = tramo.x0 + tramo.ux * s;
       const z = tramo.z0 + tramo.uz * s;
-      const d2 = (x - focoX) ** 2 + (z - focoZ) ** 2;
+      const dxF = x - focoX;
+      const dzF = z - focoZ;
+      const d2 = dxF * dxF + dzF * dzF;
       if (d2 < minD2 || d2 > maxD2) continue;
+      if (!inicial && camDir && d2 < minFrente2) {
+        const inv = 1 / (Math.sqrt(d2) || 1);
+        if (dxF * inv * camDir.x + dzF * inv * camDir.z > 0.25) continue;
+      }
       if (this.mundo.puntoDentroDeEdificio(x, z, 0.42)) continue;
       const col = this.mundo.colisiones;
       if (col && col.enCamino(x, z, x + tramo.ux * 2, z + tramo.uz * 2, RADIO_PEATON + 0.15)) continue;
@@ -574,11 +605,18 @@ export class SistemaPeatones {
 
       const rRol = this._rand();
       let rol = 'caminante';
-      if (rRol < 0.30) {
+      const esAguazul = this.mundo.manifest?.id === 'aguazul';
+      const enCorredor =
+        esAguazul &&
+        tramo.x0 > 1020 && tramo.x0 < 1220 && tramo.z0 > -1690 && tramo.z0 < -1120;
+      const cercaEstacionPolicia = esAguazul && (x - 589.8) ** 2 + (z + 611.3) ** 2 < 95 * 95;
+      if (this._rand() < (cercaEstacionPolicia ? 0.40 : 0.10)) {
+        rol = 'policia';
+      } else if (rRol < 0.30) {
         rol = 'comprador';
       } else if (rRol < 0.48) {
         rol = 'corredor';
-      } else if (rRol < 0.56 && !tramo.esParque) {
+      } else if (rRol < 0.56 && !tramo.esParque && tramo.tipo !== 'primaria' && !enCorredor) {
         rol = 'vendedor_carreta';
       } else if (rRol < 0.68) {
         rol = 'domiciliario';
@@ -603,6 +641,7 @@ export class SistemaPeatones {
       const esVendedor = rol === 'vendedor_carreta';
       const esDomiciliario = rol === 'domiciliario';
       const esComprador = rol === 'comprador';
+      const esPolicia = rol === 'policia';
 
       let propExtra = null;
       let bolsaMesh = null;
@@ -612,6 +651,10 @@ export class SistemaPeatones {
       } else if (esVendedor) {
         propExtra = crearCarreta3D();
         instancia.raiz.add(propExtra);
+      } else if (esPolicia) {
+        propExtra = crearGorraPolicia3D();
+        instancia.raiz.add(propExtra);
+        instancia.raiz.add(crearChalecoPolicia3D());
       }
 
       const llevaBolsa = esComprador && this._rand() < 0.55;
@@ -877,10 +920,10 @@ export class SistemaPeatones {
       return;
     }
 
-    const inicial = this.peatones.length < Math.min(10, this.objetivoActivos);
+    const camDir = jugador && jugador.camUx !== undefined ? { x: jugador.camUx, z: jugador.camUz } : null;
     let creados = 0;
-    while (this.peatones.length < this.objetivoActivos && creados < (inicial ? 2 : 1)) {
-      const p = this._crearPeaton(focoX, focoZ, inicial);
+    while (this.peatones.length < this.objetivoActivos && creados < 1) {
+      const p = this._crearPeaton(focoX, focoZ, false, camDir);
       if (!p) break;
       this.peatones.push(p);
       creados++;
@@ -1072,14 +1115,14 @@ export class SistemaPeatones {
           p.atasco = Math.max(0, p.atasco - dt * 2);
         }
       }
-      if (p._yObj === undefined || ((i + this._cuadro) % 4 === 0 && (p.velSuave > 0.05 || p.x !== antesX))) {
+      if (p._yObj === undefined || p.velSuave > 0.05 || p.x !== antesX) {
         p._yObj = this._cotaPeaton(p.tramo, p.x, p.z, p.y);
         if (p._yInit !== true) {
           p.y = p._yObj;
           p._yInit = true;
         }
       }
-      p.y += (p._yObj - p.y) * Math.min(1, dt * 16);
+      p.y += (p._yObj - p.y) * Math.min(1, dt * 11);
 
       if (p.velSuave > 0.05) {
         let hx = p.tramo.ux, hz = p.tramo.uz;

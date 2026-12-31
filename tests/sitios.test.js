@@ -18,10 +18,12 @@ const geoFlora = crearGeometriasFloraYMobiliario();
 const datosDe = (k) => JSON.parse(gunzipSync(readFileSync(new URL(`celdas/${k}.json.gz`, dir))));
 
 test('el registro de sitios permite agregar otro sin construirlos ahora', () => {
-  assert.equal(SITIOS.length, 2);
+  assert.equal(SITIOS.length, 3);
   assert.equal(SITIOS[0].id, 'alcaldia-aguazul');
   assert.equal(SITIOS[1].id, 'cruce-calle15-camilo-torres');
+  assert.equal(SITIOS[2].id, 'estacion_policia_aguazul');
   assert.equal(typeof SITIOS[0].construir, 'function');
+  assert.equal(typeof SITIOS[2].construir, 'function');
 });
 
 test('la Alcaldía respeta la manzana y retira los volúmenes genéricos', () => {

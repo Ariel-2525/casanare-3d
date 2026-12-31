@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { ANCHO_VIA_3D, NIVELES_URBANOS, construirCelda3D, crearGeometriasFloraYMobiliario, crearMaterialesMundo, crearRelieveCelda } from '../src/motor/mallas.js';
+import { sentidoUnicoIntercambiador } from '../src/motor/intercambiador.js';
 import { NIVELES_CALIDAD } from '../src/motor/calidad.js';
 import { IndiceSuperficie } from '../src/motor/superficie.js';
 
@@ -91,4 +92,52 @@ test('los andenes quedan por encima del relieve', () => {
     if (y < r(x, z)) bajo++;
   }
   assert.equal(bajo, 0);
+});
+
+test('los cruces y empalmes en pendiente de 4_-6 no generan escalones invisibles', () => {
+  const d = leer('aguazul', '4_-6');
+  const q = { ...NIVELES_CALIDAD.alto, etiquetas: false };
+  const mats = crearMaterialesMundo(new Proxy({}, { get: () => null }), q);
+  const man = JSON.parse(readFileSync(new URL('../public/datos/aguazul/manifest.json', import.meta.url)));
+  const c = construirCelda3D(d, man, q, mats, flora);
+  const viaSet = new Set([mats.viaLocal, mats.viaPrincipal, mats.viaUnidireccional, mats.viaJunta, mats.viaParche, mats.pasoCebra]);
+  const iv = indice(c.capas.filter((m) => viaSet.has(m.material)), d);
+  const rutas = [
+    [[1067.3, -1412.7], [1081.9, -1450.7]],
+    [[1076.8, -1413.9], [1081.9, -1450.7]],
+    [[1076.8, -1413.9], [1084.0, -1431.6]],
+    [[1067.3, -1412.7], [1076.8, -1413.9]],
+  ];
+  for (const [a, b] of rutas) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let prev = null;
+    for (let s = 0; s <= L; s += 1) {
+      const f = s / L;
+      const y = iv.consultar(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, true);
+      assert.ok(y > -Infinity);
+      if (prev !== null) assert.ok(Math.abs(y - prev) < 0.12, `salto vertical ${Math.abs(y - prev)} en s=${s}`);
+      prev = y;
+    }
+  }
+});
+
+test('las calzadas del intercambiador en 4_-6 respetan su sentido único y su demarcación', () => {
+  // Calzada occidental baja al sur (+Z)
+  assert.equal(sentidoUnicoIntercambiador('aguazul', 1067.3, -1412.7, 1051.9, -1274), 1);
+  assert.equal(sentidoUnicoIntercambiador('aguazul', 1081.3, -1542, 1067.3, -1412.7), 1);
+  assert.equal(sentidoUnicoIntercambiador('aguazul', 1081.9, -1450.7, 1067.3, -1412.7), 1);
+  // Calzada oriental sube al norte (-Z)
+  assert.equal(sentidoUnicoIntercambiador('aguazul', 1058.8, -1274, 1076.8, -1413.9), 1);
+  assert.equal(sentidoUnicoIntercambiador('aguazul', 1076.8, -1413.9, 1084.0, -1431.6), 1);
+  assert.equal(sentidoUnicoIntercambiador('aguazul', 1076.8, -1413.9, 1081.9, -1450.7), 1);
+  // Tramo invertido se detecta como -1 y el puente EJE sigue bidireccional (0)
+  assert.equal(sentidoUnicoIntercambiador('aguazul', 1076.8, -1413.9, 1058.8, -1274), -1);
+  assert.equal(sentidoUnicoIntercambiador('aguazul', 1081.9, -1450.7, 1110.8, -1542), 0);
+
+  const d = leer('aguazul', '4_-6');
+  const q = { ...NIVELES_CALIDAD.alto, etiquetas: false };
+  const mats = crearMaterialesMundo(new Proxy({}, { get: () => null }), q);
+  const man = JSON.parse(readFileSync(new URL('../public/datos/aguazul/manifest.json', import.meta.url)));
+  const c = construirCelda3D(d, man, q, mats, flora);
+  assert.ok(c.capas.some((m) => m.material === mats.viaUnidireccional));
 });

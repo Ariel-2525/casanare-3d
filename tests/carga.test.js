@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CacheCeldas, conLimite, conReintento } from '../src/motor/carga.js';
+import { CacheCeldas, cargarGLBConReintento, conLimite, conReintento } from '../src/motor/carga.js';
 import { celdasPorDelante } from '../src/motor/mundo.js';
 import { FLOTA_POR_TIPO, FLOTA_PRINCIPAL } from '../src/motor/flota.js';
 
@@ -59,4 +59,22 @@ test('el service worker sirve las celdas desde una caché versionada', () => {
   const sw = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
   assert.match(sw, /CACHE_CELDAS = `casanare-3d-celdas-\$\{VERSION_DATOS\}-\$\{REVISION_CELDAS\}`/);
   assert.match(sw, /primeroCache\(event, CACHE_CELDAS, MAX_CELDAS_CACHE\)/);
+  assert.match(sw, /CACHE_MODELOS = `casanare-3d-modelos-\$\{VERSION_MODELOS\}-\$\{REVISION_MODELOS\}`/);
+  assert.match(sw, /text\/html/);
+});
+
+test('cargarGLBConReintento salta la caché en el reintento tras un fallo inicial', async () => {
+  const urls = [];
+  const loaderFalso = {
+    load(url, ok, _prog, err) {
+      urls.push(url);
+      if (urls.length === 1) err(new Error('HTML inesperado'));
+      else ok({ scene: {} });
+    },
+  };
+  const gltf = await cargarGLBConReintento(loaderFalso, './modelos/flota_sedan.glb', 100);
+  assert.ok(gltf && gltf.scene);
+  assert.equal(urls.length, 2);
+  assert.equal(urls[0], './modelos/flota_sedan.glb');
+  assert.match(urls[1], /^\.\/modelos\/flota_sedan\.glb\?r=\d+$/);
 });

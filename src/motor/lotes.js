@@ -289,10 +289,12 @@ export class BloquesEstaticos {
   }
 
   /** Actualiza qué bloques se ven de cerca o de lejos. */
-  actualizar(camX, camZ, celdaM, distCerca, presupuestoMs = 6) {
+  actualizar(camX, camZ, celdaM, distCerca, presupuestoMs = 4) {
     const inicio = performance.now();
     const tam = celdaM * this.lado;
     let pendiente = false;
+    let reconstruidos = 0;
+    const limiteUno = Number.isFinite(presupuestoMs) && presupuestoMs <= 10;
     const orden = [...this.bloques.values()].map((b) => {
       const x0 = b.bx * tam, z0 = b.bz * tam;
       const dx = Math.max(x0 - camX, 0, camX - (x0 + tam));
@@ -301,10 +303,11 @@ export class BloquesEstaticos {
     }).sort((p, q) => p.d - q.d);
     for (const { b, d } of orden) {
       // Histéresis para que un bloque en el borde no alterne de nivel.
-      const umbral = b.modo === 'cerca' ? distCerca * 1.12 : distCerca;
+      const umbral = b.modo === 'cerca' ? distCerca * 1.15 : distCerca;
       const modo = d <= umbral ? 'cerca' : 'lejos';
       if (b.sucio || !b[modo]) {
-        if (performance.now() - inicio > presupuestoMs && (b.cerca || b.lejos)) {
+        const excedido = (limiteUno && reconstruidos >= 1) || (performance.now() - inicio > presupuestoMs);
+        if (excedido && (b.cerca || b.lejos)) {
           pendiente = true;
           continue;
         }
@@ -314,6 +317,7 @@ export class BloquesEstaticos {
         this.grupo.add(b[modo]);
         this._liberarGrupo(anterior);
         b.sucio = false;
+        reconstruidos++;
       }
       const otro = modo === 'cerca' ? 'lejos' : 'cerca';
       b[modo].visible = true;

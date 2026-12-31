@@ -19,6 +19,14 @@ import {
   ocupaCruce,
   ocupaInteriorCruce,
 } from './cruceCalle15.js';
+import {
+  ESTACION_POLICIA,
+  construirEstacionPolicia,
+  crearMaterialLetreroPolicia,
+  crearMaterialPoliciaSitio,
+  edificioEnPolicia,
+  enPoliciaAguazul,
+} from './estacionPolicia.js';
 import { prepararMalla } from './zonaCancha.js';
 
 /**
@@ -45,6 +53,15 @@ export const SITIOS = [
     edificioRetirado: edificioEnCruce,
     ocupa: ocupaCruce,
     ocupaInterior: ocupaInteriorCruce,
+  },
+  {
+    ...ESTACION_POLICIA,
+    construir: construirEstacionPolicia,
+    crearMaterial: crearMaterialPoliciaSitio,
+    crearMaterialLetrero: crearMaterialLetreroPolicia,
+    edificioRetirado: edificioEnPolicia,
+    ocupa: enPoliciaAguazul,
+    ocupaInterior: enPoliciaAguazul,
   },
 ];
 
@@ -80,6 +97,7 @@ export class SistemaSitios {
     this.materialMalla = null;
     this.materialCruce = null;
     this.materialLetrero = null;
+    this.materialesLetrero = new Map();
     this.cache = new Map();
   }
 
@@ -134,6 +152,11 @@ export class SistemaSitios {
       this.materialLetrero.map?.dispose();
       this.materialLetrero.dispose();
     }
+    for (const m of this.materialesLetrero.values()) {
+      m.map?.dispose();
+      m.dispose();
+    }
+    this.materialesLetrero.clear();
     this.material = crearMaterialAlcaldia();
     this.materialLadrillo = crearMaterialLadrilloAlcaldia();
     this.materialMalla = null;
@@ -226,8 +249,12 @@ export class SistemaSitios {
       }
     }
     if (modelo.geometriaLetrero && sitio.crearMaterialLetrero) {
-      if (!this.materialLetrero) this.materialLetrero = sitio.crearMaterialLetrero();
-      const letrero = new THREE.Mesh(modelo.geometriaLetrero, this.materialLetrero);
+      let matLet = this.materialesLetrero.get(sitio.id);
+      if (!matLet) {
+        matLet = sitio.crearMaterialLetrero();
+        this.materialesLetrero.set(sitio.id, matLet);
+      }
+      const letrero = new THREE.Mesh(modelo.geometriaLetrero, matLet);
       letrero.name = `${sitio.id}-letrero`;
       letrero.castShadow = false;
       letrero.receiveShadow = Boolean(this.calidad?.sombras);

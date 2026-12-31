@@ -453,6 +453,7 @@ function crearSparkGT(texSombra, calidad = null) {
     inst.raiz.clear();
     inst.raiz.add(malla);
     inst.alturaTechoTaxi = geo.boundingBox.max.y + 0.06;
+    if (activo === inst) letreroTaxi.position.set(0, inst.alturaTechoTaxi, 0.12);
   };
 
   const crearProcedural = (perfil, claveFlota) => {
@@ -493,10 +494,17 @@ function crearSparkGT(texSombra, calidad = null) {
       const lista = geometriaFlotaLista(flota, 'cerca');
       if (lista) montarFlota(inst, lista, mat);
       else {
-        cargarNivelFlota(flota, 'cerca').then((geo) => {
-          if (!vivo) return;
-          montarFlota(inst, geo, mat);
-        }).catch(() => {});
+        const cargarConReintento = (restantes) => {
+          cargarNivelFlota(flota, 'cerca')
+            .then((geo) => {
+              if (!vivo) return;
+              montarFlota(inst, geo, mat);
+            })
+            .catch(() => {
+              if (vivo && restantes > 0) setTimeout(() => cargarConReintento(restantes - 1), 2200);
+            });
+        };
+        cargarConReintento(3);
       }
     }
     return inst;

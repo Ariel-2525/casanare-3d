@@ -442,6 +442,35 @@ function texturaAsfaltoPrincipal(anisotropia) {
   return { mapa, relieve };
 }
 
+/** Calzada unidireccional de dos carriles: separador central blanco segmentado y ambas flechas hacia adelante. */
+function texturaAsfaltoUnidireccional(anisotropia) {
+  return crearCanvasTex(
+    1024,
+    1024,
+    (ctx, w, h) => {
+      crearAsfaltoBase(ctx, w, h, true, 207);
+      const rand = prng(209);
+      pintarCuneta(ctx, w, h);
+      pintarLinea(ctx, 50, -4, 18, h + 8, '#f6f3ea', rand);
+      pintarLinea(ctx, w - 68, -4, 18, h + 8, '#f6f3ea', rand);
+
+      // Separador de carriles del mismo sentido: línea blanca discontinua con tachas blancas
+      for (let y = 0; y < h; y += 128) {
+        pintarLinea(ctx, w / 2 - 7, y + 18, 14, 78, '#f4f1e8', rand);
+        if (y % 256 === 0) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(w / 2 - 3, y + 54, 6, 8);
+        }
+      }
+
+      // Ambos carriles avanzan en el mismo sentido (+V de la polilínea)
+      dibujarFlechaCarril(ctx, w * 0.27, h * 0.50, 0.92, true);
+      dibujarFlechaCarril(ctx, w * 0.73, h * 0.50, 0.92, true);
+    },
+    { anisotropia }
+  );
+}
+
 /** Asfalto granular oscuro sin demarcación, para los parches de intersección. */
 function texturaAsfaltoParche(anisotropia) {
   return crearCanvasTex(
@@ -2173,6 +2202,7 @@ export function crearBancoTexturas(anisotropia = 8, escala = 1) {
     mobiliarioRelieve: texturaRelieveMobiliario(anisotropia),
     loteUrbano: texturaLoteUrbano(anisotropia),
     asfaltoPrincipal: asfP.mapa,
+    asfaltoUnidireccional: texturaAsfaltoUnidireccional(anisotropia),
     asfaltoRelieve: asfP.relieve,
     asfaltoLocal: texturaAsfaltoLocal(anisotropia),
     asfaltoParche: texturaAsfaltoParche(anisotropia),

@@ -76,11 +76,12 @@ export function conLimite(promesa, ms, respaldo = null) {
   ]).finally(() => clearTimeout(timer));
 }
 
-/** Carga un GLB con límite de tiempo y un reintento. */
+/** Carga un GLB con límite de tiempo y un reintento (el reintento salta caché vieja). */
 export function cargarGLBConReintento(loader, url, limiteMs = 15000) {
-  return conReintento((signal) => new Promise((res, rej) => {
+  return conReintento((signal, intento) => new Promise((res, rej) => {
     signal.addEventListener('abort', () => rej(errorAbortado()), { once: true });
-    loader.load(url, res, undefined, rej);
+    const destino = intento > 0 ? `${url}${url.includes('?') ? '&' : '?'}r=${Date.now()}` : url;
+    loader.load(destino, res, undefined, rej);
   }), { limiteMs });
 }
 

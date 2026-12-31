@@ -35,8 +35,8 @@ const MANZANA = {
   oriente: [[476.3, -419.4], [425.5, -476.6], [360.0, -415.4], [414.8, -356.5]],
 };
 
-// Retirada de la Calle 15 para que el techo no cubra el portón.
-export const CANCHA_CUBIERTA = [[405.7, -486.1], [384.5, -508.4], [353.1, -478.5], [374.3, -456.2]];
+// Polígono exacto de la cancha cubierta en la cartografía (1_-2.json.gz), alineado sin desfase.
+export const CANCHA_CUBIERTA = [[387.7, -468.1], [366.5, -490.4], [335.1, -460.5], [356.3, -438.2]];
 
 // Perímetro de la manzana del colegio, metido respecto de vías y andenes.
 // Calle 15, Carrera 19, Calle 16, Carrera 21, Calle 18 y Carrera 18.
@@ -343,21 +343,24 @@ function campoAdoquin(acc, x, y, z, yaw, largo, ancho, tono = 'rojo') {
   }
 }
 
-function andenFranja(acc, suelo, x, z, yaw, largo, ancho) {
+function andenFranja(acc, suelo, x, z, yaw, largo, ancho, nxCalle, nzCalle) {
+  const co = Math.cos(yaw), si = Math.sin(yaw);
   const y = Math.max(
     sueloEn(suelo, x, z),
-    sueloEn(suelo, x + largo * 0.6, z),
-    sueloEn(suelo, x - largo * 0.6, z),
-  ) + 0.48;
+    sueloEn(suelo, x + co * largo * 0.65, z - si * largo * 0.65),
+    sueloEn(suelo, x - co * largo * 0.65, z + si * largo * 0.65),
+  ) + 0.30;
+  // Base asentada sobre la acera real (sin flotar) + adoquín rojo exclusivo del edificio institucional
+  acc.caja(x, y - 0.14, z, largo, 0.14, ancho, yaw, C.juntaAnden);
   campoAdoquin(acc, x, y, z, yaw, largo, ancho);
-  const ix = CRUCE_CALLE15.x, iz = CRUCE_CALLE15.z;
-  const haciaVia = Math.atan2(iz - z, ix - x);
-  acc.caja(
-    x + Math.cos(haciaVia) * (ancho + 0.08),
-    y + 0.055,
-    z + Math.sin(haciaVia) * (ancho + 0.08),
-    largo - 0.1, 0.06, 0.13, yaw, C.sardinel,
-  );
+  if (nxCalle !== undefined && nzCalle !== undefined) {
+    acc.caja(
+      x + nxCalle * (ancho + 0.06),
+      y - 0.04,
+      z + nzCalle * (ancho + 0.06),
+      largo - 0.06, 0.12, 0.14, yaw, C.sardinel,
+    );
+  }
 }
 
 function semaforo(acc, choques, suelo, x, z, yaw) {
@@ -389,16 +392,18 @@ function posteSolar(acc, choques, suelo, x, z) {
 
 function arbolPodado(acc, suelo, x, z, detalle = 0) {
   const y = sueloEn(suelo, x, z);
-  const segs = detalle ? 8 : 7;
-  const anillos = detalle ? 5 : 3;
+  const segs = detalle ? 8 : 6;
+  const anillos = detalle ? 4 : 3;
   const copa = detalle ? acc.esferaSuave.bind(acc) : acc.esfera.bind(acc);
-  acc.cilindro(x, y + 1.45, z, 0.11, 2.9, C.tronco, detalle ? 8 : 6);
-  acc.cilindro(x + 0.18, y + 2.55, z - 0.08, 0.05, 1.1, C.tronco, 5);
-  // Copa podada: lóbulos redondos, no un bloque.
-  copa(x, y + 3.35, z, 1.18, 0.92, 1.12, C.verde, segs, anillos);
-  copa(x + 0.62, y + 3.18, z - 0.22, 0.7, 0.58, 0.66, C.verdeClaro, segs, anillos);
-  copa(x - 0.58, y + 3.22, z + 0.28, 0.66, 0.54, 0.62, 0x27632c, detalle ? 8 : 6, anillos);
-  copa(x + 0.12, y + 3.82, z + 0.08, 0.58, 0.42, 0.54, C.verdeClaro, detalle ? 8 : 6, anillos);
+  acc.cilindro(x, y + 1.35, z, 0.13, 2.7, C.tronco, detalle ? 7 : 6);
+  acc.cilindro(x + 0.24, y + 2.35, z - 0.12, 0.06, 1.0, C.tronco, 5);
+  acc.cilindro(x - 0.22, y + 2.38, z + 0.14, 0.06, 0.95, C.tronco, 5);
+  // Copa ancha tipo almendro/mango podado en sombrilla (como en Calle 15 frente al colegio).
+  const esc = detalle ? 1.48 : 1.05;
+  copa(x, y + 3.05, z, 1.35 * esc, 0.72 * esc, 1.32 * esc, 0x266c2b, segs, anillos);
+  copa(x + 0.68 * esc, y + 2.95, z - 0.28 * esc, 0.84 * esc, 0.50 * esc, 0.82 * esc, 0x358234, segs, anillos);
+  copa(x - 0.66 * esc, y + 2.98, z + 0.32 * esc, 0.82 * esc, 0.48 * esc, 0.78 * esc, 0x1f5c25, segs, anillos);
+  copa(x + 0.08, y + 3.46, z + 0.06, 0.76 * esc, 0.38 * esc, 0.72 * esc, 0x45943c, segs, anillos);
 }
 
 function muralBodega(acc, x, y, z, yaw, lado = 1) {
@@ -528,6 +533,8 @@ function construirCerca(mallaPos, mallaNor, mallaCol, mallaUv, choques, suelo) {
   const colores = [];
   let postes = 0;
   for (let i = 0; i < P.length; i++) {
+    // El frente de la Calle 15 (tramo 0) lleva el muro real de ladrillo + paneles blancos/verdes y portón.
+    if (i === 0) continue;
     const a = P[i], b = P[(i + 1) % P.length];
     const Lado = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const n = Math.max(1, Math.round(Lado / 3.4));
@@ -643,73 +650,189 @@ function haciaCalle15() {
   if ((ENTRADA_COLEGIO.x - cx) * nx + (ENTRADA_COLEGIO.z - cz) * nz < 0) {
     nx = -nx; nz = -nz;
   }
-  return { ux: dx / L, uz: dz / L, nx, nz, yaw: Math.atan2(-dz, dx) };
+  return { ux: dx / L, uz: dz / L, nx, nz, yaw: Math.atan2(-dz, dx), largo: L };
 }
 
+/**
+ * Fachada real de la Institución Educativa Camilo Torres Restrepo · Sede Central sobre la Calle 15:
+ * muro en ladrillo a la vista con paneles alternados blancos y verde colegio, portón principal
+ * negro enmarcado en enchape gris, marquesina metálica a dos aguas, letrero Sede Central,
+ * mural y portones blancos hacia la Carrera 18, rampa de concreto y fila de árboles con materas verdes.
+ */
 function construirEntrada(acc, choques, suelo) {
-  const { ux, uz, nx, nz, yaw } = haciaCalle15();
+  const { ux, uz, nx, nz, yaw, largo } = haciaCalle15();
   const x = ENTRADA_COLEGIO.x, z = ENTRADA_COLEGIO.z;
   const y = sueloEn(suelo, x, z);
   const punto = (su, sn) => [x + ux * su + nx * sn, z + uz * su + nz * sn];
+  const medio = largo / 2;
 
-  // Muro blanco con zócalo de ladrillo, a lado y lado del portón.
-  for (const lado of [-1, 1]) {
-    const [mx, mz] = punto(lado * 8.2, 0.15);
-    acc.caja(mx, y + 0.38, mz, 3.5, 0.38, 0.16, yaw, 0xa24a32);
-    acc.caja(mx, y + 1.28, mz, 3.5, 0.55, 0.14, yaw, 0xffffff);
-    choques.push({ clave: 'muroEntrada', x: mx, z: mz, hx: 3.5, hz: 0.18, yaw, y, y0: y - 0.2, y1: y + 1.9 });
+  const colLadrillo = 0xb55338;
+  const colLadrilloBase = 0x7d3a27;
+  const colBlancoMuro = 0xf0f1ec;
+  const colVerdeColegio = 0x187b3b;
+  const colPilastra = 0x7f827c;
+  const colEnchape = 0x9aa0a4;
+  const colEnchapeOsc = 0x62686d;
+
+  // 1. Tramo izquierdo del portón hacia Carrera 19 (su > 0): muro de ladrillo + paneles alternados blanco/verde.
+  const inicioIzq = 3.55;
+  const finIzq = medio - 0.3;
+  const nTramosIzq = 7;
+  const anchoTramo = (finIzq - inicioIzq) / nTramosIzq;
+  for (let i = 0; i < nTramosIzq; i++) {
+    const s0 = inicioIzq + i * anchoTramo;
+    const s1 = s0 + anchoTramo;
+    const sm = (s0 + s1) / 2;
+    const [mx, mz] = punto(sm, 0.08);
+    const ym = sueloEn(suelo, mx, mz);
+    const hL = anchoTramo / 2 - 0.08;
+
+    // Pilastra divisoria gris de concreto
+    const [px, pz] = punto(s1, 0.08);
+    const yp = sueloEn(suelo, px, pz);
+    acc.caja(px, yp + 1.22, pz, 0.13, 1.22, 0.22, yaw, colPilastra);
+
+    if (i === 0) {
+      // Paño blanco continuo pegado al pilar izquierdo del portón (como en Street View)
+      acc.caja(mx, ym + 1.18, mz, hL, 1.18, 0.16, yaw, colBlancoMuro);
+    } else if (i === 1) {
+      // Reja peatonal oscura enmarcada junto al primer paño blanco
+      acc.caja(mx, ym + 1.15, mz, hL, 1.15, 0.10, yaw, 0x222629);
+      acc.caja(mx, ym + 1.15, mz, hL - 0.12, 1.02, 0.12, yaw, 0x7c2a24);
+      acc.caja(mx, ym + 2.28, mz, hL, 0.08, 0.16, yaw, colPilastra);
+    } else {
+      // Zócalo en ladrillo a la vista + panel superior alternado verde institucional / blanco
+      acc.caja(mx, ym + 0.12, mz, hL, 0.12, 0.19, yaw, colLadrilloBase);
+      acc.caja(mx, ym + 0.58, mz, hL, 0.36, 0.18, yaw, colLadrillo);
+      const colPanel = i % 2 === 0 ? colVerdeColegio : colBlancoMuro;
+      acc.caja(mx, ym + 1.62, mz, hL, 0.68, 0.15, yaw, colPanel);
+      acc.caja(mx, ym + 2.34, mz, hL + 0.04, 0.05, 0.20, yaw, colPilastra);
+    }
+    choques.push({ clave: 'muroEntrada', x: mx, z: mz, hx: anchoTramo / 2, hz: 0.22, yaw, y: ym, y0: ym - 0.2, y1: ym + 2.4 });
   }
 
-  // Portón metálico oscuro: marco y barrotes, sin losa que tape el vano.
-  acc.caja(x, y + 2.62, z, 3.15, 0.07, 0.05, yaw, 0x2a3034);
-  acc.caja(x, y + 0.1, z, 3.15, 0.08, 0.05, yaw, 0x2a3034);
-  acc.caja(x, y + 1.35, z, 0.06, 1.35, 0.05, yaw, 0x242a2e);
-  // Barrotes en lámina: el material del cruce es de doble cara y el cupo de triángulos no admite cajas.
+  // 2. Tramo derecho del portón hacia Carrera 18 (su < 0): ladrillo+blanco, mural "Siempre Camilistas", portones blancos.
+  {
+    // Paño 1 derecho: zócalo de ladrillo + panel blanco y franja verde colegio
+    const [m1x, m1z] = punto(-5.3, 0.08);
+    const y1 = sueloEn(suelo, m1x, m1z);
+    acc.caja(m1x, y1 + 0.12, m1z, 1.85, 0.12, 0.19, yaw, colLadrilloBase);
+    acc.caja(m1x, y1 + 0.58, m1z, 1.85, 0.36, 0.18, yaw, colLadrillo);
+    acc.caja(m1x, y1 + 1.62, m1z, 1.85, 0.68, 0.15, yaw, colBlancoMuro);
+    choques.push({ clave: 'muroEntrada', x: m1x, z: m1z, hx: 1.9, hz: 0.22, yaw, y: y1, y0: y1 - 0.2, y1: y1 + 2.4 });
+
+    // Franja verde + pilastra junto a los postes
+    const [m2x, m2z] = punto(-8.1, 0.08);
+    const y2 = sueloEn(suelo, m2x, m2z);
+    acc.caja(m2x, y2 + 0.58, m2z, 1.0, 0.58, 0.18, yaw, colLadrillo);
+    acc.caja(m2x, y2 + 1.62, m2z, 1.0, 0.68, 0.15, yaw, colVerdeColegio);
+    choques.push({ clave: 'muroEntrada', x: m2x, z: m2z, hx: 1.05, hz: 0.22, yaw, y: y2, y0: y2 - 0.2, y1: y2 + 2.4 });
+
+    // Paño blanco con escudo del colegio ("Siempre Camilistas")
+    const [m3x, m3z] = punto(-11.8, 0.08);
+    const y3 = sueloEn(suelo, m3x, m3z);
+    acc.caja(m3x, y3 + 1.24, m3z, 2.75, 1.24, 0.17, yaw, 0xeaeae2);
+    // Escudo estilizado en relieve sobre el muro blanco
+    const [ex, ez] = punto(-11.8, 0.27);
+    acc.caja(ex, y3 + 1.48, ez, 0.56, 0.62, 0.03, yaw, 0xb8352c);
+    acc.caja(ex, y3 + 1.56, ez, 0.48, 0.26, 0.04, yaw, colVerdeColegio);
+    acc.caja(ex, y3 + 1.32, ez, 0.42, 0.22, 0.04, yaw, 0xf2c94c);
+    choques.push({ clave: 'muroEntrada', x: m3x, z: m3z, hx: 2.8, hz: 0.22, yaw, y: y3, y0: y3 - 0.2, y1: y3 + 2.5 });
+
+    // Portones corredizos metálicos blancos con nervaduras hacia la esquina de Carrera 18
+    for (const sPort of [-17.4, -22.8]) {
+      const [px, pz] = punto(sPort, 0.08);
+      const yp = sueloEn(suelo, px, pz);
+      acc.caja(px, yp + 1.24, pz, 2.6, 1.24, 0.14, yaw, 0xe2e6e8);
+      for (const rib of [-1.6, -0.5, 0.5, 1.6]) {
+        const [rx, rz] = punto(sPort + rib, 0.23);
+        acc.caja(rx, yp + 1.24, rz, 0.06, 1.18, 0.04, yaw, 0xbcc4c8);
+      }
+      choques.push({ clave: 'muroEntrada', x: px, z: pz, hx: 2.65, hz: 0.22, yaw, y: yp, y0: yp - 0.2, y1: yp + 2.5 });
+    }
+    // Remate blanco con emblema verde hacia la esquina
+    const [m4x, m4z] = punto(-27.2, 0.08);
+    const y4 = sueloEn(suelo, m4x, m4z);
+    acc.caja(m4x, y4 + 1.18, m4z, 2.1, 1.18, 0.17, yaw, colBlancoMuro);
+    const [gx, gz] = punto(-27.2, 0.27);
+    acc.caja(gx, y4 + 1.35, gz, 0.72, 0.55, 0.03, yaw, colVerdeColegio);
+    choques.push({ clave: 'muroEntrada', x: m4x, z: m4z, hx: 2.15, hz: 0.22, yaw, y: y4, y0: y4 - 0.2, y1: y4 + 2.4 });
+  }
+
+  // 3. Portón principal metálico negro enmarcado con columnas grises enchapadas y marquesina a dos aguas.
+  for (const s of [-3.32, 3.32]) {
+    const [px, pz] = punto(s, 0.14);
+    acc.caja(px, y + 1.60, pz, 0.34, 1.60, 0.36, yaw, colEnchape);
+    // Estrías verticales del enchape gris de las columnas
+    for (const off of [-0.14, 0, 0.14]) {
+      const [sx, sz] = punto(s + off, 0.51);
+      acc.caja(sx, y + 1.60, sz, 0.025, 1.56, 0.02, yaw, colEnchapeOsc);
+    }
+  }
+  // Dintel superior enchapado gris
+  const [dxP, dzP] = punto(0, 0.14);
+  acc.caja(dxP, y + 3.06, dzP, 3.68, 0.20, 0.36, yaw, colEnchape);
+
+  // Hojas del portón metálico negro: zócalo sólido abajo, barrotes arriba y cartelera informativa verde/blanca
+  acc.caja(x, y + 0.62, z, 3.02, 0.62, 0.07, yaw, 0x1e2226);
+  acc.caja(x, y + 2.08, z, 3.02, 0.06, 0.07, yaw, 0x1e2226);
+  acc.caja(x, y + 1.08, z, 0.05, 1.08, 0.09, yaw, 0x14171a);
   for (let i = -8; i <= 8; i++) {
     const [bx, bz] = punto(i * 0.34, 0.03);
-    const hx = 0.038, hy = 1.22;
+    const hx = 0.035, hy = 0.45;
     acc.quad(
-      [bx - ux * hx, y + 1.35 - hy, bz - uz * hx],
-      [bx + ux * hx, y + 1.35 - hy, bz + uz * hx],
-      [bx + ux * hx, y + 1.35 + hy, bz + uz * hx],
-      [bx - ux * hx, y + 1.35 + hy, bz - uz * hx],
-      0x3a4348,
+      [bx - ux * hx, y + 1.62 - hy, bz - uz * hx],
+      [bx + ux * hx, y + 1.62 - hy, bz + uz * hx],
+      [bx + ux * hx, y + 1.62 + hy, bz + uz * hx],
+      [bx - ux * hx, y + 1.62 + hy, bz - uz * hx],
+      0x2f353b,
     );
   }
-  for (const s of [-3.35, 3.35]) {
-    const [px, pz] = punto(s, 0);
-    acc.caja(px, y + 1.55, pz, 0.16, 1.55, 0.16, yaw, 0x2c3338);
-  }
-  const [tx, tz] = punto(0, 0.55);
-  acc.caja(tx, y + 3.18, tz, 3.9, 0.1, 1.55, yaw, 0x2c3338);
-  acc.caja(tx, y + 3.04, tz, 3.75, 0.05, 1.4, yaw, 0xd8dde0);
-  const [fx, fz] = punto(0, 1.28);
-  acc.caja(fx, y + 3.08, fz, 3.9, 0.12, 0.06, yaw, 0x2a3034);
-  choques.push({ clave: 'porton', x, z, hx: 3.2, hz: 0.12, yaw, y, y0: y - 0.2, y1: y + 2.8 });
+  // Cartelera verde/blanca fijada en la hoja derecha del portón (visible en Street View)
+  const [cxP, czP] = punto(-0.78, 0.10);
+  acc.caja(cxP, y + 1.44, czP, 0.46, 0.56, 0.025, yaw, 0xf2f7f3);
+  acc.caja(cxP, y + 1.92, czP, 0.46, 0.08, 0.03, yaw, colVerdeColegio);
 
-  // Letrero blanco sobre el portón. El texto va en la malla aparte.
-  const [lx, lz] = punto(0, 0.22);
-  acc.caja(lx, y + 2.48, lz, 2.55, 0.42, 0.05, yaw, 0xf7f7f2);
+  // Marquesina metálica a dos aguas con perfil oscuro proyectada hacia Calle 15
+  const [tx, tz] = punto(0, 0.62);
+  acc.caja(tx, y + 3.24, tz, 4.15, 0.07, 1.65, yaw, 0x22272c);
+  techoDosAguas(acc, tx, y + 3.30, tz, 4.25, 1.72, yaw, 0.52, 0x3b4147);
+  choques.push({ clave: 'porton', x, z, hx: 3.35, hz: 0.20, yaw, y, y0: y - 0.2, y1: y + 3.2 });
 
-  // Rampa de concreto hacia la Calle 15.
-  const [r0x, r0z] = punto(0, 0.4);
-  const [r1x, r1z] = punto(0, 4.6);
+  // Respaldo del letrero institucional "SEDE CENTRAL" sobre el portón
+  const [lx, lz] = punto(0, 0.26);
+  acc.caja(lx, y + 2.52, lz, 2.96, 0.44, 0.04, yaw, 0xd8ebf2);
+
+  // 4. Rampa ancha de concreto y cuneta lateral desde Calle 15 hasta el portón
+  const [r0x, r0z] = punto(0, 0.35);
+  const [r1x, r1z] = punto(0, 5.2);
   const yCalle = sueloEn(suelo, r1x, r1z);
   acc.quad(
-    [r0x - ux * 2.3, y + 0.06, r0z - uz * 2.3],
-    [r0x + ux * 2.3, y + 0.06, r0z + uz * 2.3],
-    [r1x + ux * 2.3, yCalle + 0.04, r1z + uz * 2.3],
-    [r1x - ux * 2.3, yCalle + 0.04, r1z - uz * 2.3],
-    0xc8c2b6,
+    [r0x - ux * 3.1, y + 0.06, r0z - uz * 3.1],
+    [r0x + ux * 3.1, y + 0.06, r0z + uz * 3.1],
+    [r1x + ux * 3.4, yCalle + 0.05, r1z + uz * 3.4],
+    [r1x - ux * 3.4, yCalle + 0.05, r1z - uz * 3.4],
+    0xcac4b8,
   );
+  // Borde/cuneta de concreto a lado derecho de la rampa
+  const [cnX, cnZ] = punto(-3.35, 2.75);
+  acc.caja(cnX, (y + yCalle) / 2 + 0.05, cnZ, 0.22, 0.06, 2.4, yaw, 0xa8a398);
 
-  // Árboles podados con jardinera verde, sin bloques.
+  // Postes de servicios gemelos justo a la derecha de la rampa (como en Street View)
+  for (const [ps, pn, colP] of [[-5.1, 3.0, 0x9c988e], [-5.9, 3.1, 0x6b645c]]) {
+    const [ppx, ppz] = punto(ps, pn);
+    const ypp = sueloEn(suelo, ppx, ppz);
+    acc.cilindro(ppx, ypp + 3.6, ppz, 0.13, 7.2, colP, 6);
+  }
+
+  // 5. Fila de árboles frondosos de sombra en materas circulares verdes a lo largo de la Calle 15
   let arboles = 0;
-  for (const s of [-6.4, -4.5, 4.5, 6.4]) {
-    const [ax, az] = punto(s, 1.7);
+  for (const s of [-22.0, -14.8, -9.2, 6.2, 12.6, 19.2, 25.4]) {
+    const [ax, az] = punto(s, 2.55);
     const ya = sueloEn(suelo, ax, az);
-    acc.cilindro(ax, ya + 0.28, az, 0.72, 0.46, 0x2f7a38, 8);
-    acc.cilindro(ax, ya + 0.52, az, 0.62, 0.08, 0x3d8f42, 8);
+    // Matera circular pintada de verde oscuro (rasgo icónico de la Calle 15 frente al colegio)
+    acc.cilindro(ax, ya + 0.24, az, 0.88, 0.44, 0x1a6335, 10);
+    acc.cilindro(ax, ya + 0.46, az, 0.78, 0.06, 0x3b3328, 10);
     arbolPodado(acc, suelo, ax, az, 1);
     arboles++;
   }
@@ -838,10 +961,10 @@ function construirCanchaFutbol(acc, suelo) {
 
 function geometriaLetrero(suelo) {
   const { ux, uz, nx, nz } = haciaCalle15();
-  const x = ENTRADA_COLEGIO.x + nx * 0.3;
-  const z = ENTRADA_COLEGIO.z + nz * 0.3;
-  const y = sueloEn(suelo, ENTRADA_COLEGIO.x, ENTRADA_COLEGIO.z) + 2.48;
-  const hx = 2.45, hy = 0.38;
+  const x = ENTRADA_COLEGIO.x + nx * 0.31;
+  const z = ENTRADA_COLEGIO.z + nz * 0.31;
+  const y = sueloEn(suelo, ENTRADA_COLEGIO.x, ENTRADA_COLEGIO.z) + 2.52;
+  const hx = 2.90, hy = 0.42;
   const p = (sx, sy) => [x + ux * sx, y + sy, z + uz * sx];
   const pos = [
     ...p(-hx, -hy), ...p(hx, -hy), ...p(hx, hy),
@@ -876,23 +999,24 @@ function construirCubierta(acc, choques, suelo) {
     acc.cilindro(x, ys + alto / 2, z, 0.18, alto, C.metalOsc, 6);
     choques.push({ clave: 'columnaCancha', x, z, r: 0.24, y: ys, y0: ys - 0.3, y1: ys + alto });
   }
-  const dx = poly[1][0] - poly[0][0], dz = poly[1][1] - poly[0][1];
-  const yaw = yawDe(dx, dz);
-  const largo = Math.hypot(poly[1][0] - poly[0][0], poly[1][1] - poly[0][1]);
-  const ancho = Math.hypot(poly[3][0] - poly[0][0], poly[3][1] - poly[0][1]);
+  // Cumbrera alineada con el eje largo real de la cancha (poly[0] -> poly[3], ~43.4 m) y ancho ~30.8 m.
+  const dxL = poly[3][0] - poly[0][0], dzL = poly[3][1] - poly[0][1];
+  const yaw = yawDe(dxL, dzL);
+  const largo = Math.hypot(dxL, dzL);
+  const ancho = Math.hypot(poly[1][0] - poly[0][0], poly[1][1] - poly[0][1]);
   const co = Math.cos(yaw), si = Math.sin(yaw);
-  // El techo se queda sobre la cancha. El alero anterior llegaba hasta el portón y lo tapaba.
-  acc.caja(cx, y + alto + 0.1, cz, largo / 2 + 0.25, 0.08, 0.08, yaw, C.metal);
-  acc.caja(cx, y + alto + 0.1, cz, 0.08, 0.08, ancho / 2 + 0.25, yaw, C.metal);
+
+  acc.caja(cx, y + alto + 0.1, cz, largo / 2 + 0.3, 0.09, 0.09, yaw, C.metal);
+  acc.caja(cx, y + alto + 0.1, cz, 0.09, 0.09, ancho / 2 + 0.3, yaw, C.metal);
   for (let i = -3; i <= 3; i++) {
     const ox = co * (i * largo / 7), oz = -si * (i * largo / 7);
-    acc.caja(cx + ox, y + alto + 0.72, cz + oz, 0.055, 0.055, ancho / 2 + 0.2, yaw, C.metalOsc);
+    acc.caja(cx + ox, y + alto + 0.72, cz + oz, 0.06, 0.06, ancho / 2 + 0.25, yaw, C.metalOsc);
     acc.caja(cx + ox, y + alto + 0.38, cz + oz, 0.04, 0.34, 0.04, yaw, C.metal);
   }
-  techoDosAguas(acc, cx, y + alto, cz, largo / 2 + 0.35, ancho / 2 + 0.35, yaw, 1.55, C.cubierta);
+  techoDosAguas(acc, cx, y + alto, cz, largo / 2 + 0.4, ancho / 2 + 0.4, yaw, 1.85, C.cubierta);
   for (let i = -4; i <= 4; i++) {
     const ox = co * (i * largo / 9), oz = -si * (i * largo / 9);
-    acc.caja(cx + ox, y + alto + 0.82, cz + oz, 0.045, 0.03, ancho / 2 + 0.3, yaw, C.cubiertaBaja);
+    acc.caja(cx + ox, y + alto + 0.94, cz + oz, 0.05, 0.03, ancho / 2 + 0.35, yaw, C.cubiertaBaja);
   }
   return columnas.length;
 }
@@ -932,8 +1056,8 @@ export function construirCruceCalle15(suelo) {
     }
     placa(acc, x, y, z, yawCarrera, -3.2, 1.7, 6.24, 1.2, 1.15, 0.08, C.vidrio);
     const [px, pz] = local(x, z, yawCarrera, -11.2, 8.4);
-    const yp = sueloEn(suelo, px, pz) + 0.46;
-    campoAdoquin(acc, px, yp, pz, yawCarrera, 6.2, 4.4, 'gris');
+    const yp = sueloEn(suelo, px, pz) + 0.30;
+    campoAdoquin(acc, px, yp, pz, yawCarrera, 5.8, 3.8, 'gris');
     piezas.institucional = 1;
   }
 
@@ -983,31 +1107,31 @@ export function construirCruceCalle15(suelo) {
     piezas.casa = 1;
   }
 
+  // Acera en adoquín rojo EXCLUSIVAMENTE frente al edificio institucional azul/blanco (ESQUINAS.oriente).
+  // Las demás esquinas conservan sus andenes naturales de concreto sin invadir las calzadas.
   const perpCarrera = [0.6934, 0.7205];
   const perpCalle = [0.7317, -0.6816];
-  const franjas = [];
-  for (const lado of [-1, 1]) {
-    for (const avance of [-20.5, 20.5]) {
-      franjas.push([
-        CRUCE_CALLE15.x + CR_NE[0] * avance + perpCarrera[0] * lado * 5.55,
-        CRUCE_CALLE15.z + CR_NE[1] * avance + perpCarrera[1] * lado * 5.55,
-        yawCarrera, 13.6, 2.35,
-      ]);
-      franjas.push([
-        CRUCE_CALLE15.x + CL_NW[0] * avance + perpCalle[0] * lado * 5.55,
-        CRUCE_CALLE15.z + CL_NW[1] * avance + perpCalle[1] * lado * 5.55,
-        yawCalle, 13.6, 2.35,
-      ]);
-    }
-  }
-  for (const [x, z, yaw, largo, ancho] of franjas) andenFranja(acc, suelo, x, z, yaw, largo, ancho);
-  for (const sc of [-1, 1]) {
-    for (const sl of [-1, 1]) {
-      const x = CRUCE_CALLE15.x + perpCarrera[0] * sc * 5.7 + perpCalle[0] * sl * 5.7;
-      const z = CRUCE_CALLE15.z + perpCarrera[1] * sc * 5.7 + perpCalle[1] * sl * 5.7;
-      andenFranja(acc, suelo, x, z, yawCarrera, 3.6, 3.6);
-    }
-  }
+  // Franja sobre Carrera 18 (borde noroccidental del edificio azul/blanco)
+  andenFranja(
+    acc, suelo,
+    CRUCE_CALLE15.x + CR_NE[0] * 17.5 + perpCarrera[0] * 5.05,
+    CRUCE_CALLE15.z + CR_NE[1] * 17.5 + perpCarrera[1] * 5.05,
+    yawCarrera, 10.2, 1.12, -perpCarrera[0], -perpCarrera[1],
+  );
+  // Franja sobre Calle 15 (borde suroccidental del edificio azul/blanco)
+  andenFranja(
+    acc, suelo,
+    CRUCE_CALLE15.x + CL_NW[0] * -12.0 + perpCalle[0] * 6.25,
+    CRUCE_CALLE15.z + CL_NW[1] * -12.0 + perpCalle[1] * 6.25,
+    yawCalle, 6.8, 1.95, -perpCalle[0], -perpCalle[1],
+  );
+  // Esquina de unión del andén rojo en el vértice del edificio azul/blanco
+  andenFranja(
+    acc, suelo,
+    CRUCE_CALLE15.x + CR_NE[0] * 6.1 + perpCarrera[0] * 5.05,
+    CRUCE_CALLE15.z + CR_NE[1] * 6.1 + perpCarrera[1] * 5.05,
+    yawCarrera, 1.55, 1.12, -perpCarrera[0], -perpCarrera[1],
+  );
 
   const semaforos = [
     [366.8, -412.4, yawCarrera],
@@ -1155,15 +1279,59 @@ export function crearMaterialLetreroCruce() {
   lienzo.width = 1024;
   lienzo.height = 256;
   const ctx = lienzo.getContext('2d');
-  ctx.fillStyle = '#f7f7f2';
+  // Fondo celeste claro institucional igual al letrero real de Sede Central
+  const grad = ctx.createLinearGradient(0, 0, 0, lienzo.height);
+  grad.addColorStop(0, '#eef7fb');
+  grad.addColorStop(0.55, '#d3ecf4');
+  grad.addColorStop(1, '#bfe2ee');
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, lienzo.width, lienzo.height);
-  ctx.fillStyle = '#1f7a3a';
+
+  // Marco superior/inferior sutil
+  ctx.strokeStyle = '#6da6b8';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(4, 4, lienzo.width - 8, lienzo.height - 8);
+
+  // Escudo institucional a la izquierda
+  ctx.save();
+  ctx.translate(92, 128);
+  ctx.beginPath();
+  ctx.moveTo(-48, -62);
+  ctx.lineTo(48, -62);
+  ctx.lineTo(48, 8);
+  ctx.quadraticCurveTo(0, 68, 0, 68);
+  ctx.quadraticCurveTo(-48, 28, -48, 8);
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#147a44';
+  ctx.stroke();
+  ctx.fillStyle = '#147a44';
+  ctx.fillRect(-38, -52, 76, 36);
+  ctx.fillStyle = '#f2c94c';
+  ctx.beginPath();
+  ctx.arc(0, -34, 14, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#c0392b';
+  ctx.fillRect(-26, -6, 52, 22);
+  ctx.restore();
+
+  // Textos reales del aviso
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 72px sans-serif';
-  ctx.fillText('SEDE CENTRAL', lienzo.width / 2, 78);
-  ctx.font = 'bold 42px sans-serif';
-  ctx.fillText('CAMILO TORRES RESTREPO', lienzo.width / 2, 168);
+  ctx.fillStyle = '#152534';
+  ctx.font = 'bold 31px sans-serif';
+  ctx.fillText('INSTITUCIÓN EDUCATIVA CAMILO TORRES RESTREPO', 558, 52);
+
+  ctx.fillStyle = '#335266';
+  ctx.font = '600 18px sans-serif';
+  ctx.fillText('AGUAZUL · CASANARE · RESOLUCIÓN DE APROBACIÓN OFICIAL', 558, 92);
+
+  ctx.fillStyle = '#0f8a58';
+  ctx.font = '900 78px sans-serif';
+  ctx.fillText('SEDE CENTRAL', 558, 174);
+
   const mapa = new THREE.CanvasTexture(lienzo);
   mapa.colorSpace = THREE.SRGBColorSpace;
   mapa.anisotropy = 4;

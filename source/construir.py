@@ -1698,8 +1698,9 @@ def construir_municipio(
                         manzanas.append(m_pieza)
 
                     # Determinar si la manzana es urbana para dotarla de andén perimetral continuo
+                    rad_urb = 120.0 if cid == "aguazul" else 38.0
                     es_bloque_urbano = sub.area <= 32000.0 and (
-                        tree_edif is not None and len(tree_edif.query(sub.buffer(38.0))) > 0
+                        tree_edif is not None and len(tree_edif.query(sub.buffer(rad_urb))) > 0
                     )
                     if es_bloque_urbano:
                         bloques_con_acera.append(sub)
@@ -1707,7 +1708,7 @@ def construir_municipio(
                             nucleo_lotes = segura(sub.buffer(-ancho_acera, join_style=2, mitre_limit=2.0))
                             if nucleo_lotes is not None and not nucleo_lotes.is_empty:
                                 anillo_acera = segura(sub.difference(nucleo_lotes))
-                                for l_sub in extraer_poligonos(nucleo_lotes, area_min=140.0):
+                                for l_sub in extraer_poligonos(nucleo_lotes, area_min=75.0 if cid == "aguazul" else 140.0):
                                     lotes_manzana_relleno.append(l_sub)
                             else:
                                 anillo_acera = sub
@@ -1808,7 +1809,8 @@ def construir_municipio(
     rellenos_total = 0
 
     for manzana in lotes_manzana_relleno:
-        if manzana.area > 28000.0 or manzana.area < 200.0:
+        min_area_m = 85.0 if cid == "aguazul" else 200.0
+        if manzana.area > 28000.0 or manzana.area < min_area_m:
             continue
 
         # Respetar parques, plazas, canchas y agua
@@ -1841,12 +1843,13 @@ def construir_municipio(
                     pass
 
         cobertura = area_edif / manzana.area
-        if cobertura >= 0.30:
+        if cobertura >= 0.58:
             continue
 
         tiene_vecinos = len(edifs_locales) > 0
         if not tiene_vecinos and tree_edif is not None:
-            tiene_vecinos = len(tree_edif.query(manzana.buffer(50.0))) > 0
+            radio_vec = 120.0 if cid == "aguazul" else 50.0
+            tiene_vecinos = len(tree_edif.query(manzana.buffer(radio_vec))) > 0
         if not tiene_vecinos:
             continue
 
@@ -1854,15 +1857,17 @@ def construir_municipio(
         coords_m = list(manzana.simplify(0.35, preserve_topology=True).exterior.coords)
         casas_manzana: list[Polygon] = []
         edifs_bloque_buf = [p.buffer(1.1) for p in edifs_locales]
+        max_casas = 48 if (cid == "aguazul" and manzana.area > 7000.0) else 28
+        largo_min = 6.0 if cid == "aguazul" else 9.5
 
         for i in range(len(coords_m) - 1):
-            if len(casas_manzana) >= 28 or cobertura >= 0.40:
+            if len(casas_manzana) >= max_casas or cobertura >= 0.62:
                 break
             x0, z0 = coords_m[i]
             x1, z1 = coords_m[i + 1]
             dx, dz = x1 - x0, z1 - z0
             largo = math.hypot(dx, dz)
-            if largo < 9.5:
+            if largo < largo_min:
                 continue
             ux, uz = dx / largo, dz / largo
             nx1, nz1 = -uz, ux
@@ -1874,29 +1879,37 @@ def construir_municipio(
             else:
                 continue
 
-            pos = 1.6
-            while pos + 6.8 < largo - 1.2 and len(casas_manzana) < 28 and cobertura < 0.40:
+            pos = 1.1 if cid == "aguazul" else 1.6
+            frente_min = 4.6 if cid == "aguazul" else 6.4
+            while pos + frente_min < largo - 0.8 and len(casas_manzana) < max_casas and cobertura < 0.62:
                 r1 = ruido_determinista(x0 + ux * pos, z0 + uz * pos, "lotew")
                 r2 = ruido_determinista(x0 + ux * pos, z0 + uz * pos, "loted")
-                frente = 6.5 + r1 * 2.8
-                fondo = 8.6 + r2 * 3.4
-                retiro = 0.35 + r1 * 0.55
-                if pos + frente > largo - 1.0:
+                frente = min(largo - pos - 0.8, 6.0 + r1 * 2.8)
+                if frente < 4.4:
+                    break
+                fondo_base = 8.4 + r2 * 3.4
+                retiro = 0.55 + r1 * 0.65
+                if pos + frente > largo - 0.6:
                     break
 
                 bx = x0 + ux * pos + nx * retiro
                 bz = z0 + uz * pos + nz * retiro
-                lote = Polygon(
-                    [
-                        (bx, bz),
-                        (bx + ux * frente, bz + uz * frente),
-                        (bx + ux * frente + nx * fondo, bz + uz * frente + nz * fondo),
-                        (bx + nx * fondo, bz + nz * fondo),
-                    ]
-                )
-                pos += frente + 1.1 + r2 * 1.0
+                lote = None
+                for fondo in (fondo_base, 6.2, 4.6):
+                    cand = Polygon(
+                        [
+                            (bx, bz),
+                            (bx + ux * frente, bz + uz * frente),
+                            (bx + ux * frente + nx * fondo, bz + uz * frente + nz * fondo),
+                            (bx + nx * fondo, bz + nz * fondo),
+                        ]
+                    )
+                    if manzana.contains(cand):
+                        lote = cand
+                        break
+                pos += frente + 0.85 + r2 * 0.85
 
-                if not manzana.contains(lote):
+                if lote is None:
                     continue
                 choca = False
                 for eb in edifs_bloque_buf:
@@ -1926,6 +1939,8 @@ def construir_municipio(
                     continue
 
                 c_lote = lote.centroid
+                if cid == "aguazul" and 1024 <= c_lote.x <= 1280 and -1792 <= c_lote.y <= -1280:
+                    continue
                 alt = estimar_altura("Completado urbano", lote.area, c_lote.x, c_lote.y)
                 edificios.append(
                     {
@@ -1941,6 +1956,76 @@ def construir_municipio(
                 casas_manzana.append(lote)
                 cobertura += lote.area / manzana.area
                 rellenos_total += 1
+
+        # Respaldo para manzanas urbanas de Aguazul que quedaron sin ninguna edificación
+        if cid == "aguazul" and len(edifs_locales) == 0 and len(casas_manzana) == 0:
+            c_m = manzana.representative_point()
+            if not (1024 <= c_m.x <= 1280 and -1792 <= c_m.y <= -1280):
+                lote_fb = Polygon([
+                    (c_m.x - 2.6, c_m.y - 2.6),
+                    (c_m.x + 2.6, c_m.y - 2.6),
+                    (c_m.x + 2.6, c_m.y + 2.6),
+                    (c_m.x - 2.6, c_m.y + 2.6),
+                ])
+                if manzana.contains(lote_fb) and not any(ex.intersects(lote_fb) for ex in excl_locales):
+                    alt = estimar_altura("Completado urbano", lote_fb.area, c_m.x, c_m.y)
+                    edificios.append(
+                        {
+                            "poly": lote_fb,
+                            "c": c_m,
+                            "alt": alt,
+                            "n": "",
+                            "u": "Completado urbano",
+                            "f": "relleno",
+                            "e": 1,
+                        }
+                    )
+                    rellenos_total += 1
+
+    if cid == "aguazul" and manzanas:
+        edif_act = [e["poly"] for e in edificios]
+        tree_act = STRtree(edif_act) if edif_act else None
+        for m in manzanas:
+            if m.area > 28000.0 or m.area < 120.0:
+                continue
+            cm = m.representative_point()
+            if 1024 <= cm.x <= 1280 and -1792 <= cm.y <= -1280:
+                continue
+            area_ex = 0.0
+            if tree_excl is not None:
+                for idx_ex in tree_excl.query(m):
+                    ep = excl_polys[idx_ex]
+                    try:
+                        if ep.intersects(m):
+                            area_ex += ep.intersection(m).area
+                    except Exception:
+                        pass
+            if area_ex > 0.35 * m.area:
+                continue
+            if tree_act is not None and any(edif_act[idx].intersects(m) for idx in tree_act.query(m)):
+                continue
+            nuc = segura(m.buffer(-1.8, join_style=2, mitre_limit=2.0)) or m
+            pt_fb = nuc.representative_point()
+            for r_fb in (2.8, 2.2):
+                lote_fb = Polygon([
+                    (pt_fb.x - r_fb, pt_fb.y - r_fb),
+                    (pt_fb.x + r_fb, pt_fb.y - r_fb),
+                    (pt_fb.x + r_fb, pt_fb.y + r_fb),
+                    (pt_fb.x - r_fb, pt_fb.y + r_fb),
+                ])
+                if m.contains(lote_fb) and (tree_excl is None or not any(excl_polys[idx].intersects(lote_fb) for idx in tree_excl.query(lote_fb))):
+                    alt = estimar_altura("Completado urbano", lote_fb.area, pt_fb.x, pt_fb.y)
+                    edificios.append({
+                        "poly": lote_fb,
+                        "c": pt_fb,
+                        "alt": alt,
+                        "n": "",
+                        "u": "Completado urbano",
+                        "f": "relleno",
+                        "e": 1,
+                    })
+                    rellenos_total += 1
+                    break
 
     log(f"[{cid}] Completado urbano: +{rellenos_total} casas de relleno (total edificios: {len(edificios)})")
 

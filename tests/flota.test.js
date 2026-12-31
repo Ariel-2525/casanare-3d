@@ -54,6 +54,19 @@ test('cada arquetipo de la flota trae pintura, vidrio, llantas y luces dentro de
   }
 });
 
+test('los GLB de flota son glTF 2.0 estándar y cargan sin Meshopt ni WebAssembly', async () => {
+  const loaderPuro = new GLTFLoader();
+  for (const clave of ['sedan', 'moto', 'coupe', 'pickup', 'suv', 'piloto']) {
+    const archivo = CATALOGO_FLOTA[clave].cerca.split('/').pop();
+    const buf = readFileSync(new URL(`../public/modelos/${archivo}`, import.meta.url));
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const gltf = await new Promise((resolve, reject) => loaderPuro.parse(ab, '', resolve, reject));
+    const geo = leerGeometriaFlota(gltf);
+    assert.ok(geo.index.count >= 300, `${clave} sin geometría válida`);
+    geo.dispose();
+  }
+});
+
 test('el presupuesto de la flota crece con la calidad y se recorta en el teléfono', () => {
   const bajo = presupuestoFlota(resolverCalidad('bajo', false));
   const medio = presupuestoFlota(resolverCalidad('medio', false));
